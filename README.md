@@ -162,8 +162,8 @@ tests, Plasma's widgets (`ci/forks.sh`), `./package.sh`, then
 project.ini's `Notes` become latest.json's notes, which XPlasma's update box
 shows. The builds of Plasma's widgets are kept in the
 bucket (`cache/forks/`) under a hash of each series' patched source, image
-and build script, so a series is only compiled again (an hour or more) when
-one of those changes.
+and build script, so a series is only compiled again when one of those
+changes; the series build side by side, sharing the machine's compile jobs.
 
 Once, with the Tigris CLI (`npm install -g @tigrisdata/cli`, `tigris login`):
 

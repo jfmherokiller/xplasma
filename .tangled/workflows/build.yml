@@ -6,9 +6,10 @@
 #                    releases/N/, latest/XPlasma-Setup, and latest.json --
 #                    what XPlasma's update check reads (UpdatesUrl)
 #
-# The builds of Plasma's widgets are the slow part (an hour or more a
-# series); ci/forks.sh keeps them in the bucket and rebuilds a series only
-# when its patched source or its image changes.
+# The builds of Plasma's widgets are the slow part (each series' image,
+# then its compile; the series side by side); ci/forks.sh keeps them in the
+# bucket and rebuilds a series only when its patched source or its image
+# changes.
 #
 # Set up once (see README, "CI"): the bucket, public; an Editor key for it
 # in this repository's secrets as TIGRIS_STORAGE_ACCESS_KEY_ID and
