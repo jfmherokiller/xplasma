@@ -8,5 +8,9 @@
 #   ci/xplasma.sh fork-info 6.8
 set -eu
 here="$(cd "$(dirname "$0")/.." && pwd)"
-exec "${CONTAINER:-podman}" run --rm -v "$here:$here" -w "$PWD" -e LC_ALL=C.UTF-8 -e QT_QPA_PLATFORM=offscreen \
+container="${CONTAINER:-podman}"
+# (Docker as the user, not root: what it writes stays the user's)
+as_user=
+[ "$container" = docker ] && as_user="--user $(id -u):$(id -g) -e HOME=/tmp"
+exec "$container" run --rm $as_user -v "$here:$here" -w "$PWD" -e LC_ALL=C.UTF-8 -e QT_QPA_PLATFORM=offscreen \
     localhost/xplasma-release:2 sh -c 'LD_LIBRARY_PATH=$QT6_DIR/lib exec "$0" "$@"' "$here/build/release/bin/xplasma" "$@"

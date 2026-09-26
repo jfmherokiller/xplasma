@@ -33,6 +33,9 @@ jobs="${JOBS:-$(awk '/MemAvailable/ { print int($2 / 1100000) }' /proc/meminfo)}
 [ "${jobs:-0}" -ge 1 ] || jobs=1
 [ "$jobs" -le "$(nproc)" ] || jobs=$(nproc)
 container="${CONTAINER:-podman}"
+# (Docker as the user, not root: build/ stays the user's -- see build.sh)
+as_user=
+[ "$container" = docker ] && as_user="--user $(id -u):$(id -g) -e HOME=/tmp"
 xplasma="${XPLASMA:-$here/build/dev/bin/xplasma}"
 [ $# -gt 0 ] || { echo "usage: $0 SERIES..." >&2; exit 2; }
 if [ -z "${XPLASMA:-}" ]; then
@@ -69,7 +72,7 @@ for series in "$@"; do
         version="$(printf '%s\n' "$info" | awk -v p="$project" '$1 == "source" && $2 == p { print $3 }')"
         targets="$(printf '%s\n' "$info" | awk -v p="$project" '$1 == "target" && $2 == p { print $3 }' | tr '\n' ' ')"
         echo "building $project $version: $targets"
-        "$container" run --rm -v "$root":/w:z -w /w -e CCACHE_DIR=/w/ccache "$image" sh -c "
+        "$container" run --rm $as_user -v "$root":/w:z -w /w -e CCACHE_DIR=/w/ccache "$image" sh -c "
             set -e
             if [ ! -f build/$project/build.ninja ]; then
                 cmake -S work/$project-$version -B build/$project -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \

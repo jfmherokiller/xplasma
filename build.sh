@@ -19,8 +19,13 @@ case "$mode" in
   release) image=localhost/xplasma-release:2;  prefix6='$QT6_DIR'; prefix5='$QT5_DIR' ;;
   *) echo "usage: $0 dev|release" >&2; exit 2 ;;
 esac
-# (CONTAINER=docker where there's no podman: CI)
-"${CONTAINER:-podman}" run --rm -v "$root:/src" -w /src "$image" sh -ec "
+# (CONTAINER=docker where there's no podman: CI. Docker runs as root unless
+# told otherwise, and what it wrote here would be root's; rootless podman is
+# the user already.)
+container="${CONTAINER:-podman}"
+as_user=
+[ "$container" = docker ] && as_user="--user $(id -u):$(id -g) -e HOME=/tmp"
+"$container" run --rm $as_user -v "$root:/src" -w /src "$image" sh -ec "
 for m in 6 5; do
   if [ \$m = 6 ]; then qt=$prefix6; else qt=$prefix5; fi
   cmake -S . -B build/$mode-qt\$m -G Ninja -DQT_MAJOR=\$m \

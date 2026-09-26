@@ -48,7 +48,7 @@ steps:
 
   - name: "Test"
     command: |
-      docker run --rm -v "$PWD:$PWD" -w "$PWD" -e LC_ALL=C.UTF-8 -e QT_QPA_PLATFORM=offscreen localhost/xplasma-release:2 \
+      docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" -e LC_ALL=C.UTF-8 -e QT_QPA_PLATFORM=offscreen localhost/xplasma-release:2 \
         sh -c 'export LD_LIBRARY_PATH=$QT6_DIR/lib QT_PLUGIN_PATH=$QT6_DIR/plugins HOME=$(mktemp -d); build/release-qt6/tests/app/test-app'
 
   - name: "Plasma's widgets"
