@@ -154,14 +154,13 @@ tests, Plasma's widgets (`ci/forks.sh`), `./package.sh`, then
 `ci/publish.sh` into a public Tigris bucket, every object at
 `https://xplasma.t3.tigrisfiles.io/KEY` (`TIGRIS_PUBLIC_URL`):
 
-| Push | Goes to |
+| A push to trunk | Goes to |
 |------|---------|
-| trunk | `builds/COMMIT/XPlasma-Setup`, `builds/trunk/XPlasma-Setup` |
-| tag `vN` | `releases/N/XPlasma-Setup` and `SHA256SUMS`, `latest/XPlasma-Setup`, `latest.json` |
+| every one | `builds/COMMIT/XPlasma-Setup`, `builds/trunk/XPlasma-Setup` |
+| with a `Version` not yet released | also `releases/N/XPlasma-Setup` and `SHA256SUMS`, `latest/XPlasma-Setup`, `latest.json` |
 
-A tag has to be `v` and project.ini's `Version`, not yet released; its
-message (`git tag -a v2 -m "What's new"`) becomes latest.json's notes, which
-XPlasma's update box shows. The builds of Plasma's widgets are kept in the
+project.ini's `Notes` become latest.json's notes, which XPlasma's update box
+shows. The builds of Plasma's widgets are kept in the
 bucket (`cache/forks/`) under a hash of each series' patched source, image
 and build script, so a series is only compiled again (an hour or more) when
 one of those changes.
@@ -179,8 +178,8 @@ as `TIGRIS_STORAGE_ACCESS_KEY_ID` and `TIGRIS_STORAGE_SECRET_ACCESS_KEY`,
 `UpdatesUrl=PUBLIC_URL/latest.json` (and `IssuesUrl`, the repository's
 issues).
 
-A release, then: `Version` one higher in project.ini, committed; `git tag
--a vN -m "notes"`; push the commit and the tag.
+A release, then: `Version` one higher and new `Notes` in project.ini,
+committed and pushed.
 
 ## Licence
 
