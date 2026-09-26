@@ -10,6 +10,9 @@ cli() { npx -y @tigrisdata/cli@3.13.0 "$@"; }
 if [ ! -f "$HOME/.tigris/config.json" ]; then
     : "${TIGRIS_STORAGE_ACCESS_KEY_ID:?no Tigris access key: set it in the repository's secrets}"
     : "${TIGRIS_STORAGE_SECRET_ACCESS_KEY:?no Tigris secret: set it in the repository's secrets}"
-    cli configure --access-key "$TIGRIS_STORAGE_ACCESS_KEY_ID" --access-secret "$TIGRIS_STORAGE_SECRET_ACCESS_KEY" >/dev/null
+    # (--endpoint too: without a terminal, configure asks for it otherwise --
+    # "requires interactive input" -- default or not)
+    cli configure --access-key "$TIGRIS_STORAGE_ACCESS_KEY_ID" --access-secret "$TIGRIS_STORAGE_SECRET_ACCESS_KEY" \
+        --endpoint https://t3.storage.dev >/dev/null
 fi
 cli "$@"
