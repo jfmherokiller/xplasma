@@ -39,10 +39,18 @@ environment:
   TIGRIS_BUCKET: "xplasma"
   TIGRIS_PUBLIC_URL: "https://xplasma.t3.tigrisfiles.io"
   CONTAINER: "docker"
+  # "1" publishes (ci/publish.sh); anything else builds without it
+  PUBLISH: "0"
 
 steps:
+  - name: "Machine"
+    command: |
+      nproc; free -m; df -h; findmnt -T /var/lib/docker || true
+      grep -w overlay /proc/filesystems || echo "no overlay in the kernel"
+      docker info 2>&1 | grep -iE 'storage|driver|snapshotter|root dir|cpus|memory' || true
+
   - name: "Build image"
-    command: docker build -t localhost/xplasma-release:2 -f containers/release.Containerfile containers
+    command: timeout 15m docker build -t localhost/xplasma-release:2 -f containers/release.Containerfile containers
 
   - name: "Build"
     command: ./build.sh release
@@ -61,4 +69,5 @@ steps:
       ./package.sh release
 
   - name: "Publish"
-    command: ci/publish.sh
+    command: |
+      if [ "$PUBLISH" = 1 ]; then ci/publish.sh; else echo "not published (PUBLISH=$PUBLISH)"; fi
