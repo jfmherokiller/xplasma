@@ -28,6 +28,13 @@ endif()
 find_package(Qt${QT_MAJOR} REQUIRED COMPONENTS Core Gui Widgets)
 set(QT Qt${QT_MAJOR})
 
+# Linux release builds need libstdc++ ahead of Qt to avoid binding sized
+# operator delete to the Qt Company's versioned symbol (see check-abi.sh).
+# FreeBSD's Clang toolchain uses libc++ and has no libstdc++ to link here.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  set(XPLASMA_STDCXX_LINK stdc++)
+endif()
+
 # The app (Qt 6 only) and the archive libraries it links: third-party code
 # first, before the project's own warning flags.
 if(QT_MAJOR EQUAL 6)
@@ -64,7 +71,7 @@ add_library(xplasma MODULE
 # (_ZdlPvm@Qt_5): linked after Qt, the plugin binds it there and then fails
 # to resolve it on every distribution's Qt 5, which doesn't. check-abi.sh
 # guards against this whole class.
-target_link_libraries(xplasma PRIVATE stdc++ xplasma-core ${QT}::Widgets)
+target_link_libraries(xplasma PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-core ${QT}::Widgets)
 set_target_properties(xplasma PROPERTIES PREFIX "lib" OUTPUT_NAME xplasma)
 # Installs where the app looks for the prebuilt plugin (paths::shippedStylePlugin):
 #   <prefix>/lib/xplasma/qt<N>/styles/libxplasma.so
@@ -78,10 +85,10 @@ add_executable(xplasma-gallery src/tools/gallery.cpp)
 target_link_libraries(xplasma-gallery PRIVATE ${QT}::Widgets)
 
 add_executable(xplasma-render src/tools/render.cpp)
-target_link_libraries(xplasma-render PRIVATE stdc++ xplasma-core)
+target_link_libraries(xplasma-render PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-core)
 
 add_executable(xplasma-dump src/tools/dump.cpp)
-target_link_libraries(xplasma-dump PRIVATE stdc++ xplasma-core)
+target_link_libraries(xplasma-dump PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-core)
 
 # --- the app: CLI, editor and the library under them (Qt 6) ------------------------
 if(QT_MAJOR EQUAL 6)
@@ -90,7 +97,7 @@ endif()
 
 # --- tests ------------------------------------------------------------------------
 add_executable(test-core tests/core/test_core.cpp)
-target_link_libraries(test-core PRIVATE stdc++ xplasma-core)
+target_link_libraries(test-core PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-core)
 if(QT_MAJOR EQUAL 6)
   add_subdirectory(tests/app)
 endif()

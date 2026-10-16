@@ -74,11 +74,13 @@ bool install(const QString &from, const QString &to, QString *error)
             return fail(error, QStringLiteral("can't install %1").arg(to + file.mid(from.size())));
         }
     }
+#ifdef RENAME_EXCHANGE
     const QByteArray a = QFile::encodeName(fresh), b = QFile::encodeName(to);
     if (QFileInfo(to).isDir() && ::renameat2(AT_FDCWD, a.constData(), AT_FDCWD, b.constData(), RENAME_EXCHANGE) == 0) {
         QDir(fresh).removeRecursively();   // (the old one, now)
         return true;
     }
+#endif
     QDir(to).removeRecursively();   // (none there, or a filesystem that can't swap)
     if (!QDir().rename(fresh, to)) {
         QDir(fresh).removeRecursively();

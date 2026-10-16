@@ -560,6 +560,10 @@ QString writePanelTheme(const Look &look, const QString &directory, QString *err
     for (auto it = controls.cbegin(); it != controls.cend(); ++it)
         pkg.write(QStringLiteral("widgets/%1.svg").arg(it.key()), svg(it.value()));
     pkg.write(QStringLiteral("colors"), colors(look, art));
+    // XP's popups draw their own opaque art. Plasma's blur and background
+    // contrast otherwise tint pixels outside the Start menu's rounded edge.
+    pkg.write(QStringLiteral("plasmarc"), QByteArray("[BlurBehindEffect]\nenabled=false\n"
+                                                   "[ContrastEffect]\nenabled=false\n"));
     QJsonObject meta = pluginMetadata(id, look.name + QLatin1String(" (taskbar)"),
                                       QStringLiteral("The taskbar of the Windows XP look \"%1\", made by XPlasma").arg(look.name));
     meta.insert(QStringLiteral("X-Plasma-API-Minimum-Version"), QStringLiteral("6.0"));

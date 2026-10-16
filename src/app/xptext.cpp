@@ -237,6 +237,22 @@ double displayScale()
         if (status.open(QIODevice::ReadOnly) && status.readAll().trimmed() == "connected")
             connected << c.fileName().section(QLatin1Char('-'), 1);
     }
+    // FreeBSD has no /sys/class/drm. KScreen reports the connector names
+    // that KWin uses in the output configuration on either platform.
+    if (connected.isEmpty()) {
+        host::Options options;
+        options.timeoutMs = 3000;
+        // The CLI uses Qt's offscreen platform; KScreen needs the desktop's
+        // platform to query outputs and exit normally.
+        const QJsonObject report = QJsonDocument::fromJson(host::run({QStringLiteral("env"), QStringLiteral("-u"),
+                                                                        QStringLiteral("QT_QPA_PLATFORM"),
+                                                                        QStringLiteral("kscreen-doctor"), QStringLiteral("-j")}, options).out).object();
+        for (const QJsonValue &output : report.value(QLatin1String("outputs")).toArray()) {
+            const QJsonObject o = output.toObject();
+            if (o.value(QLatin1String("connected")).toBool())
+                connected << o.value(QLatin1String("name")).toString();
+        }
+    }
     return displayScale(config.readAll(), connected);
 }
 

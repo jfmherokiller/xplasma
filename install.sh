@@ -1,8 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Install a build (./build.sh dev|release) onto this machine.
+# Install a build (./build.sh dev|native|release) onto this machine.
 #
-#   ./install.sh [dev|release] [PREFIX]      default: dev, ~/.local
+#   ./install.sh [dev|native|release] [PREFIX]      default: dev, ~/.local
 #
 # Copies build/<mode>/ into PREFIX -- bin/xplasma, bin/xplasma-edit, the style
 # plugins and the builds of Plasma's widgets under lib/xplasma/, and the

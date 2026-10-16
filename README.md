@@ -33,15 +33,39 @@ xp2plasma carried.
 
 ## Building
 
-The host needs no compiler; everything builds in podman.
+The Linux dev and release builds run in podman, so the host needs no compiler.
 
-```sh
-podman build -t xplasma-dev:3.8.1x -f containers/dev.Containerfile containers   # once
-podman build -t xplasma-release:2  -f containers/release.Containerfile containers  # once
+```console
+$ podman build -t xplasma-dev:3.8.1x -f containers/dev.Containerfile containers   # once
+$ podman build -t xplasma-release:2  -f containers/release.Containerfile containers  # once
 
-./build.sh dev       # host-matched Qt, for iterating: build/dev-qt{6,5}/
-./build.sh release   # Qt 6.6.3 / 5.15.2: the portable, shipping build
+$ ./build.sh dev       # host-matched Qt, for iterating: build/dev-qt{6,5}/
+$ ./build.sh release   # Qt 6.6.3 / 5.15.2: the portable, shipping build
 ```
+
+### FreeBSD native build
+
+On FreeBSD, build against the installed Qt and KDE Plasma libraries. In
+addition to the Qt 5/6 and Plasma development packages, install the build
+tools used here:
+
+```console
+# pkg install cmake ninja qt5-qmake qt5-buildtools kf6-extra-cmake-modules intltool
+```
+
+Then, as your desktop user:
+
+```console
+$ ./build.sh native
+$ ./build-forks.sh 6.7       # use the series reported by plasmashell --version
+$ ./build.sh native          # copy the new widget builds into build/native
+$ ./install.sh native        # install into ~/.local
+```
+
+`build/native/` contains the installed tree before the last step. Set
+`QT_MAJORS=6` for a Qt 6 only iteration; the full build also makes the Qt 5
+style plugin. The native Plasma widget builds use this machine's Qt and KDE
+libraries and need rebuilding after those libraries change.
 
 Each installs into `build/<mode>/`: `bin/xplasma` (the CLI), `bin/xplasma-edit`
 (XPlasma Properties), the style plugins in `lib/xplasma/qt{6,5}/styles/`, and
@@ -58,10 +82,10 @@ non-Qt symbol bound to a Qt version (the Qt Company's 5.15 binaries export sized
 `operator delete`, which is why libstdc++ is linked first), only the plugin
 entry points exported, glibc no newer than 2.34.
 
-```sh
-QT_PLUGIN_PATH=$PWD/build/dev/lib/xplasma/qt6 build/dev-qt6/xplasma-probe --out /tmp/probe.png
-QT_PLUGIN_PATH=$PWD/build/dev/lib/xplasma/qt6 dolphin -style XPlasma
-XPLASMA_SAFE=1 …    # the plugin draws nothing of its own (classic only)
+```console
+$ QT_PLUGIN_PATH=$PWD/build/dev/lib/xplasma/qt6 build/dev-qt6/xplasma-probe --out /tmp/probe.png
+$ QT_PLUGIN_PATH=$PWD/build/dev/lib/xplasma/qt6 dolphin -style XPlasma
+$ XPLASMA_SAFE=1 …    # the plugin draws nothing of its own (classic only)
 ```
 
 ## Installing and running
@@ -75,34 +99,34 @@ copy already downloaded), takes out what XPlasma uses, installs XPlasma into
 launch XPlasma. Choosing a look is XPlasma Properties' job, never the
 wizard's. Run again, it repairs or removes XPlasma.
 
-```sh
-./build.sh release && ./package.sh     # build/XPlasma-Setup
+```console
+$ ./build.sh release && ./package.sh     # build/XPlasma-Setup
 ```
 
 From a checkout, for development:
 
-```sh
-./install.sh [dev|release] [PREFIX]    # default: dev into ~/.local
-xplasma setup --download-media         # or --media PATH/TO/XP.iso (or its I386 folder)
-xplasma check                          # whether this desktop can take the XP look (--json for Setup)
-xplasma list                           # the styles, themes and Classic schemes it found
-xplasma apply ~/.local/share/xplasma/assets/themes/Luna/Luna.theme
-xplasma apply 'classic:Windows Standard'   # LOOK: a .msstyles[:VARIANT_INI], a .theme, or classic:SCHEME
-xplasma reset                          # back to Plasma's own look
-xplasma-edit                           # XPlasma Properties: Themes, Desktop, Appearance, Pointers, Sounds (also in the app menu)
-xplasma-edit --date-time               # Date and Time Properties (double-click the clock)
-xplasma-edit --sounds                  # ... opened on its Sounds tab: XP's sound schemes
-xplasma-edit --check-updates --now     # XP's update globe, if project.ini's UpdatesUrl names a higher release number (run at login)
-xplasma sounds 'Windows Default'       # or 'No Sounds', a saved scheme, or off (kept off by later applies)
+```console
+$ ./install.sh [dev|native|release] [PREFIX]    # default: dev into ~/.local
+$ xplasma setup --download-media         # or --media PATH/TO/XP.iso (or its I386 folder)
+$ xplasma check                          # whether this desktop can take the XP look (--json for Setup)
+$ xplasma list                           # the styles, themes and Classic schemes it found
+$ xplasma apply ~/.local/share/xplasma/assets/themes/Luna/Luna.theme
+$ xplasma apply 'classic:Windows Standard'   # LOOK: a .msstyles[:VARIANT_INI], a .theme, or classic:SCHEME
+$ xplasma reset                          # back to Plasma's own look
+$ xplasma-edit                           # XPlasma Properties: Themes, Desktop, Appearance, Pointers, Sounds (also in the app menu)
+$ xplasma-edit --date-time               # Date and Time Properties (double-click the clock)
+$ xplasma-edit --sounds                  # ... opened on its Sounds tab: XP's sound schemes
+$ xplasma-edit --check-updates --now     # XP's update globe, if project.ini's UpdatesUrl names a higher release number (run at login)
+$ xplasma sounds 'Windows Default'       # or 'No Sounds', a saved scheme, or off (kept off by later applies)
 ```
 
 From Plasma 6.5 on, Plasma builds some of its widgets (the tray,
 notifications, the task manager) into their plugins, where a home-folder copy
 can't stand in for them. XPlasma builds its own of those from Plasma's source,
-one per Plasma series, in that series' container:
+one per Plasma series, using a container on Linux or the host on FreeBSD:
 
-```sh
-./build-forks.sh 6.6 6.7   # build/plasma/SERIES/out: the tray, notifications, task manager and panel per Plasma series
+```console
+$ ./build-forks.sh 6.6 6.7   # build/plasma/SERIES/out: the tray, notifications, task manager and panel per Plasma series
 ```
 
 Apply installs the build that loads in the running Plasma, or refuses the
@@ -132,14 +156,14 @@ it moves them into its own places on first run, leaving symlinks behind
 
 ## Tests
 
-```sh
-build/dev-qt6/test-core                              # the core
-build/dev-qt6/tests/app/test-app                     # the C++ app (run on the host to include the XP ISO)
-build/dev-qt6/tests/app/test-startmenu               # the Start menu's QML, drawn offscreen
-tests/app/plasmoid_smoke.sh THEME.json               # the Start plasmoid loaded by Plasma (host only)
-QT_QPA_PLATFORM=offscreen build/dev-qt6/src/app/xplasma-edit --screenshots OUT   # every tab of the editor
-tests/oracle/styles_matrix.py OUT                     # the style against real XP (needs refharness/vm.sh)
-./fuzz.sh [SECONDS]                                   # the core's parsers under libFuzzer
+```console
+$ build/dev-qt6/test-core                              # the core
+$ build/dev-qt6/tests/app/test-app                     # the C++ app (run on the host to include the XP ISO)
+$ build/dev-qt6/tests/app/test-startmenu               # the Start menu's QML, drawn offscreen
+$ tests/app/plasmoid_smoke.sh THEME.json               # the Start plasmoid loaded by Plasma (host only)
+$ QT_QPA_PLATFORM=offscreen build/dev-qt6/src/app/xplasma-edit --screenshots OUT   # every tab of the editor
+$ tests/oracle/styles_matrix.py OUT                     # the style against real XP (needs refharness/vm.sh)
+$ ./fuzz.sh [SECONDS]                                   # the core's parsers under libFuzzer
 ```
 
 Tests that need the official styles or the XP media find them where setup
@@ -167,9 +191,9 @@ changes; the series build side by side, sharing the machine's compile jobs.
 
 Once, with the Tigris CLI (`npm install -g @tigrisdata/cli`, `tigris login`):
 
-```sh
-tigris buckets create BUCKET --public
-tigris access-keys create xplasma-ci --bucket BUCKET --role Editor
+```console
+$ tigris buckets create BUCKET --public
+$ tigris access-keys create xplasma-ci --bucket BUCKET --role Editor
 ```
 
 then the key's ID and secret into the Tangled repository's Settings → Secrets

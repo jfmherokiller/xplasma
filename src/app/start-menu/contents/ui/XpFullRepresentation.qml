@@ -41,6 +41,27 @@ Item {
             && root.Window.window.topPadding === undefined
         restoreMode: Binding.RestoreBindingOrValue
     }
+    // Plasma 6.4+ AppletPopup has no NoBackground mode. Its background item
+    // also supplies KWin's blur/contrast mask, which tints transparent pixels
+    // even when the item is invisible. Clear its SVG so both frame and mask
+    // disappear; the padding then becomes zero and our artwork fills the popup.
+    Binding {
+        target: root.Window.window?.contentItem?.children[0]?.children[0] ?? null
+        property: "imagePath"
+        value: ""
+        when: root.Window.window !== null && root.Window.window.topPadding !== undefined
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+    // CompactApplet draws a theme separator along the popup's panel edge.
+    // The XP footer already meets the taskbar, so that line is an exposed
+    // light strip below the menu artwork.
+    Binding {
+        target: root.Window.window?.mainItem?.children.find(child => child.imagePath === "widgets/line") ?? null
+        property: "visible"
+        value: false
+        when: root.Window.window !== null && root.Window.window.topPadding !== undefined
+        restoreMode: Binding.RestoreBindingOrValue
+    }
     Component {
         id: nativeIcon
         Kirigami.Icon { source: parent.iconSource; smooth: false }

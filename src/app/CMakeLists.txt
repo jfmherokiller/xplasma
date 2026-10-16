@@ -83,12 +83,12 @@ qt_add_resources(xplasma-app "scripts" PREFIX /scripts BASE scripts FILES ${scri
 
 # The CLI. (The target name `xplasma` is the style plugin's.)
 add_executable(xplasma-cli cli/main.cpp)
-target_link_libraries(xplasma-cli PRIVATE stdc++ xplasma-app)
+target_link_libraries(xplasma-cli PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-app)
 set_target_properties(xplasma-cli PROPERTIES OUTPUT_NAME xplasma)
 
 # Regenerates data/schemes from the XP ISO (a dev tool; not installed).
 add_executable(xplasma-schemes ${PROJECT_SOURCE_DIR}/src/tools/schemes.cpp)
-target_link_libraries(xplasma-schemes PRIVATE stdc++ xplasma-app)
+target_link_libraries(xplasma-schemes PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-app)
 
 # The editor: Qt Widgets, in the system's own widget style.
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
@@ -106,7 +106,7 @@ add_executable(xplasma-edit
   editor/setupdialog.cpp
   editor/jobs.cpp
 )
-target_link_libraries(xplasma-edit PRIVATE stdc++ xplasma-app Qt6::Widgets)
+target_link_libraries(xplasma-edit PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-app Qt6::Widgets)
 # (the About tab's licence and notices, as :/licenses/...)
 qt_add_resources(xplasma-edit "licenses" PREFIX /licenses BASE ${PROJECT_SOURCE_DIR}
                  FILES ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/THIRD-PARTY-NOTICES)
@@ -116,7 +116,7 @@ set_tests_properties(editor-screenshots PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=o
 # The Setup wizard: a program of its own, which carries XPlasma (package.sh
 # appends the release tree to it) and isn't installed with it.
 add_executable(xplasma-setup wizard/main.cpp wizard/art.cpp)
-target_link_libraries(xplasma-setup PRIVATE stdc++ xplasma-app Qt6::Widgets)
+target_link_libraries(xplasma-setup PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-app Qt6::Widgets)
 add_test(NAME setup-screenshots COMMAND xplasma-setup --screenshots ${CMAKE_BINARY_DIR}/setup-screenshots)
 set_tests_properties(setup-screenshots PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 

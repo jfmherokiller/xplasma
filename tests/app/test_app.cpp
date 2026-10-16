@@ -43,6 +43,7 @@
 #include <QApplication>
 #include <QGuiApplication>
 #include <QDirIterator>
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -1154,7 +1155,7 @@ private Q_SLOTS:
                  0);
         const QString pkg = m_home.filePath(QStringLiteral("pkg"));
         QString error;
-        QVERIFY2(archive::extract(tar, pkg, {}, &error), qPrintable(error));
+        QVERIFY2(xpl::archive::extract(tar, pkg, {}, &error), qPrintable(error));
         QVERIFY(installer::isPackage(pkg) || QFileInfo::exists(pkg + QLatin1String("/bin/xplasma")));
         QFile::setPermissions(pkg + QLatin1String("/bin/xplasma"), QFile::permissions(pkg + QLatin1String("/bin/xplasma")) | QFile::ExeOwner);
         const QString prefix = m_home.filePath(QStringLiteral("prefix"));
@@ -1440,9 +1441,11 @@ private Q_SLOTS:
         qputenv("XDG_DATA_DIRS", saved);
         QVERIFY(!applied);
         QVERIFY2(error.contains(QLatin1String("nothing was changed")), qPrintable(error));
-        // (The built-in widgets: no build of them for this Plasma, whichever it is.)
+        // The isolated data path hides the desktop package and Aurorae.
+        // A build of the built-in widgets may or may not be available here.
         QVERIFY2((error.contains(QLatin1String("which Plasma")) || error.contains(QLatin1String("no build"))
-                  || error.contains(QLatin1String("builds of Plasma's widgets")))
+                  || error.contains(QLatin1String("builds of Plasma's widgets"))
+                  || error.contains(QLatin1String("org.kde.desktopcontainment")))
                      && error.contains(QLatin1String("Aurorae")),
                  qPrintable(error));
         // (Only asking which Plasma it is.)
