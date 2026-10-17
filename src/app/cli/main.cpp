@@ -275,7 +275,7 @@ int pointerSchemes(const QString &name, bool shadow, const QString &out)
     }
     if (!out.isEmpty()) {
         int size = 0;
-        if (!pointers::writeTheme(*it, shadow, out, &size, &error)) {
+        if (!pointers::writeTheme(*it, shadow, out, &size, &error, State::load().settings.value(QStringLiteral("pointerOutline")).toBool(true))) {
             err() << "xplasma: " << error << Qt::endl;
             return 1;
         }

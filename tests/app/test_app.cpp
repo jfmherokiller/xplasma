@@ -2053,6 +2053,29 @@ private Q_SLOTS:
         QCOMPARE(f.at(3), QStringLiteral("\"%10%\\cursors\\a.cur,,b.ani\""));
     }
 
+    void pointerOutline()
+    {
+        QImage image(3, 3, QImage::Format_ARGB32);
+        image.fill(Qt::transparent);
+        image.setPixel(0, 0, qRgba(0, 0, 0, 255));
+        image.setPixel(2, 2, qRgba(255, 255, 255, 255));
+        const auto outlined = pointers::withOutline({{image, QPoint(0, 0), 75}, {image, QPoint(2, 2), 125}});
+        QCOMPARE(outlined.size(), 2);
+        QCOMPARE(outlined[0].image.size(), QSize(5, 5));
+        QCOMPARE(outlined[0].hotspot, QPoint(1, 1));
+        QCOMPARE(outlined[1].hotspot, QPoint(3, 3));
+        QCOMPARE(outlined[0].delayMs, 75);
+        QCOMPARE(outlined[1].delayMs, 125);
+        QCOMPARE(qAlpha(outlined[0].image.pixel(0, 0)), 0);
+        QCOMPARE(qAlpha(outlined[0].image.pixel(4, 4)), 0);
+        QCOMPARE(qAlpha(outlined[0].image.pixel(2, 2)), 0);
+        for (const QPoint &point : {QPoint(0, 1), QPoint(1, 0), QPoint(2, 1), QPoint(1, 2), QPoint(4, 3), QPoint(3, 4)})
+            QCOMPARE(outlined[0].image.pixel(point), qRgba(136, 136, 136, 136));
+        QCOMPARE(outlined[0].image.pixel(1, 1), qRgba(0, 0, 0, 255));
+        QCOMPARE(outlined[0].image.pixel(3, 3), qRgba(255, 255, 255, 255));
+        QCOMPARE(qAlpha(outlined[0].image.pixel(4, 0)), 0);
+    }
+
     void pointerSchemesFromTheMedia()
     {
         // XP's 19 schemes, each naming a file per role (or Windows Default's),

@@ -53,12 +53,14 @@ Scheme defaultScheme();
 
 // A role's cursor in a scheme (Windows Default's where it names none).
 QList<CursorFrame> frames(const Scheme &scheme, int role, QString *error = nullptr);
+// A one-pixel translucent gray outline, with padded frames and shifted hotspots.
+QList<CursorFrame> withOutline(const QList<CursorFrame> &frames);
 // XP's pointer shadow under a cursor's frames.
 QList<CursorFrame> withShadow(const QList<CursorFrame> &frames);
 
 // The theme, into `dir` (its index.theme and cursors/); `size` is what it
 // should be shown at (the Normal Select cursor's).
-bool writeTheme(const Scheme &scheme, bool shadow, const QString &dir, int *size, QString *error = nullptr);
+bool writeTheme(const Scheme &scheme, bool shadow, const QString &dir, int *size, QString *error = nullptr, bool outline = true);
 
 // What's applied (the scheme, and whether pointers have shadows), from state.
 std::optional<std::pair<Scheme, bool>> applied(const State &state);

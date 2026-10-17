@@ -28,7 +28,9 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTimer>
@@ -220,6 +222,7 @@ DisplayProperties::DisplayProperties(QWidget *parent)
     // Pointers: what XPlasma applied, or "(None)" (Plasma's own).
     m_pointerSchemes = pointers::schemes();
     m_appliedPointers = pointers::applied(state);
+    m_appliedPointerOutline = m_pointerOutline = state.settings.value(QStringLiteral("pointerOutline")).toBool(true);
     if (m_appliedPointers) {
         m_pointers = m_appliedPointers->first;
         m_pointerShadow = m_appliedPointers->second;
@@ -388,13 +391,18 @@ QWidget *DisplayProperties::pointersTab()
     layout->addLayout(top);
     layout->addWidget(new QLabel(QStringLiteral("Customize:")));
     m_pointerList = new QListWidget;
-    m_pointerList->setIconSize(QSize(32, 32));
+    // Reserve the outline's padding even when it is off, so toggling it
+    // neither rescales the cursors nor changes the list's row heights.
+    m_pointerList->setIconSize(QSize(34, 34));
     layout->addWidget(m_pointerList, 1);
     auto *row = new QHBoxLayout;
-    m_pointerShadowBox = new QCheckBox(QStringLiteral("Enable pointer shadow"));
+    m_pointerOutlineBox = new QCheckBox(QStringLiteral("Outline"));
+    m_pointerOutlineBox->setToolTip(QStringLiteral("A subtle gray outline keeps pointers visible on dark backgrounds."));
+    m_pointerShadowBox = new QCheckBox(QStringLiteral("Shadow"));
     m_pointerDefault = new QPushButton(QStringLiteral("Use Default"));
     m_pointerBrowse = new QPushButton(QStringLiteral("Browse..."));
     row->addWidget(m_pointerShadowBox);
+    row->addWidget(m_pointerOutlineBox);
     row->addStretch(1);
     row->addWidget(m_pointerDefault);
     row->addWidget(m_pointerBrowse);
@@ -417,6 +425,11 @@ QWidget *DisplayProperties::pointersTab()
     connect(m_pointerList, &QListWidget::currentRowChanged, this, [this] {
         m_previewFrame = 0;
         previewPointer();
+    });
+    connect(m_pointerOutlineBox, &QCheckBox::toggled, this, [this](bool on) {
+        m_pointerOutline = on;
+        showPointers();
+        pointersChanged();
     });
     connect(m_pointerShadowBox, &QCheckBox::toggled, this, [this](bool on) {
         m_pointerShadow = on;
@@ -462,10 +475,13 @@ QList<CursorFrame> DisplayProperties::pointerFrames(int role)
 {
     const pointers::Scheme scheme = m_pointers.value_or(pointers::defaultScheme());
     const QString file = scheme.files.value(role);
-    const QString key = (file.isEmpty() ? QStringLiteral("default:%1").arg(role) : file) + (m_pointerShadow ? QStringLiteral("+shadow") : QString());
+    const QString key = (file.isEmpty() ? QStringLiteral("default:%1").arg(role) : file) + (m_pointerShadow ? QStringLiteral("+shadow") : QString())
+                        + (m_pointerOutline ? QStringLiteral("+outline") : QString());
     auto it = m_cursorCache.find(key);
     if (it == m_cursorCache.end()) {
         QList<CursorFrame> frames = pointers::frames(scheme, role);
+        if (m_pointerOutline)
+            frames = pointers::withOutline(frames);
         if (m_pointerShadow)
             frames = pointers::withShadow(frames);
         it = m_cursorCache.insert(key, frames);
@@ -477,8 +493,10 @@ void DisplayProperties::showPointers()
 {
     // "(None)" shows Windows Default's, unchosen: Plasma's own pointers stay.
     const int current = qMax(0, m_pointerList->currentRow());
+    const int scroll = m_pointerList->verticalScrollBar()->value();
     m_pointerList->clear();
     m_pointerShadowBox->setChecked(m_pointerShadow);
+    m_pointerOutlineBox->setChecked(m_pointerOutline);
     if (m_pointerSchemes.isEmpty()) {
         m_pointerList->setEnabled(false);
         m_pointerShadowBox->setEnabled(false);
@@ -489,8 +507,15 @@ void DisplayProperties::showPointers()
     for (int role = 0; role < pointers::RoleCount; ++role) {
         const QList<CursorFrame> frames = pointerFrames(role);
         auto *item = new QListWidgetItem(pointers::roleName(role));
-        if (!frames.isEmpty())
-            item->setIcon(QIcon(QPixmap::fromImage(frames.first().image)));
+        if (!frames.isEmpty()) {
+            const QImage &image = frames.first().image;
+            QPixmap icon(image.size().expandedTo(m_pointerList->iconSize()));
+            icon.fill(Qt::transparent);
+            QPainter painter(&icon);
+            painter.drawImage((icon.width() - image.width()) / 2, (icon.height() - image.height()) / 2, image);
+            painter.end();
+            item->setIcon(QIcon(icon));
+        }
         m_pointerList->addItem(item);
     }
     m_pointerList->setEnabled(m_pointers.has_value());
@@ -498,6 +523,7 @@ void DisplayProperties::showPointers()
     m_pointerDefault->setEnabled(m_pointers.has_value());
     m_pointerBrowse->setEnabled(m_pointers.has_value());
     m_pointerList->setCurrentRow(current);
+    m_pointerList->verticalScrollBar()->setValue(scroll);
     m_previewFrame = 0;
     previewPointer();
 }
@@ -527,6 +553,8 @@ void DisplayProperties::pointersChanged()
 
 bool DisplayProperties::pointersDiffer() const
 {
+    if (m_pointerOutline != m_appliedPointerOutline)
+        return true;
     if (!m_pointers)
         return m_appliedPointers.has_value();
     return !m_appliedPointers || !(m_appliedPointers->first == *m_pointers) || m_appliedPointers->second != m_pointerShadow;
@@ -910,12 +938,14 @@ bool DisplayProperties::apply()
     if (ok && pointersChanged) {
         LiveSession session;
         State state = State::load();
+        state.settings.insert(QStringLiteral("pointerOutline"), m_pointerOutline);
         if (m_pointers)
             ok = pointers::apply(session, state, *m_pointers, m_pointerShadow, &error);
         else
             pointers::revert(session, state);
         if (ok) {
             state.save();
+            m_appliedPointerOutline = m_pointerOutline;
             m_appliedPointers.reset();
             if (m_pointers)
                 m_appliedPointers = std::pair(*m_pointers, m_pointerShadow);
@@ -1007,5 +1037,3 @@ bool DisplayProperties::saveScreenshots(const QString &dir)
 }
 
 } // namespace xpl::editor
-
-

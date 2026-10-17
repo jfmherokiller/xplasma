@@ -100,6 +100,7 @@ private:
     QList<pointers::Scheme> m_pointerSchemes;
     std::optional<pointers::Scheme> m_pointers;
     bool m_pointerShadow = true;
+    bool m_pointerOutline = true, m_appliedPointerOutline = true;
     std::optional<std::pair<pointers::Scheme, bool>> m_appliedPointers;
     // The Start button's extras (label, logo) as edited, and as applied.
     StartButtonExtras m_startExtras, m_appliedStartExtras;
@@ -125,7 +126,7 @@ private:
     QComboBox *m_pointerScheme;
     QListWidget *m_pointerList;
     QLabel *m_pointerPreview;
-    QCheckBox *m_pointerShadowBox;
+    QCheckBox *m_pointerShadowBox, *m_pointerOutlineBox;
     QPushButton *m_pointerDefault, *m_pointerBrowse;
     QTimer *m_pointerTimer;
     // Sounds

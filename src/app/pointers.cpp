@@ -230,6 +230,36 @@ QList<CursorFrame> frames(const Scheme &scheme, int role, QString *error)
     return {};
 }
 
+QList<CursorFrame> withOutline(const QList<CursorFrame> &frames)
+{
+    QList<CursorFrame> out;
+    for (const CursorFrame &f : frames) {
+        const QImage src = f.image.convertToFormat(QImage::Format_ARGB32);
+        // Pad every edge so pointers touching the canvas retain their outline.
+        QImage img(src.width() + 2, src.height() + 2, QImage::Format_ARGB32);
+        img.fill(Qt::transparent);
+        for (int y = 0; y < img.height(); ++y)
+            for (int x = 0; x < img.width(); ++x) {
+                int alpha = 0;
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        // Only edge neighbors: leave diagonal corners open.
+                        if (dx != 0 && dy != 0)
+                            continue;
+                        const int sx = x - 1 + dx, sy = y - 1 + dy;
+                        if (sx >= 0 && sy >= 0 && sx < src.width() && sy < src.height())
+                            alpha = qMax(alpha, qAlpha(src.pixel(sx, sy)));
+                    }
+                img.setPixel(x, y, qRgba(136, 136, 136, (alpha * 136 + 127) / 255));
+            }
+        QPainter p(&img);
+        p.drawImage(1, 1, src);
+        p.end();
+        out.append({img, f.hotspot + QPoint(1, 1), f.delayMs});
+    }
+    return out;
+}
+
 QList<CursorFrame> withShadow(const QList<CursorFrame> &frames)
 {
     // A soft copy of the cursor's shape, a little down and to the right,
@@ -263,7 +293,7 @@ QList<CursorFrame> withShadow(const QList<CursorFrame> &frames)
     return out;
 }
 
-bool writeTheme(const Scheme &scheme, bool shadow, const QString &dir, int *size, QString *error)
+bool writeTheme(const Scheme &scheme, bool shadow, const QString &dir, int *size, QString *error, bool outline)
 {
     QDir(dir).removeRecursively();
     int nominal = 32;
@@ -274,10 +304,12 @@ bool writeTheme(const Scheme &scheme, bool shadow, const QString &dir, int *size
                 *error = QStringLiteral("no cursor for %1").arg(roleName(role));
             return false;
         }
-        if (shadow)
-            f = withShadow(f);
         if (role == Arrow)
             nominal = f.first().image.width();
+        if (outline)
+            f = withOutline(f);
+        if (shadow)
+            f = withShadow(f);
         const QStringList names = xcursorNames(role);
         const QString main = dir + QLatin1String("/cursors/") + names.first();
         if (!write(main, xcursor(f, nominal))) {
@@ -314,11 +346,12 @@ bool apply(Session &session, State &state, const Scheme &scheme, bool shadow, QS
 {
     // A theme id per scheme: Plasma's tool won't re-apply the name that's
     // set, and the compositor keeps cursors by it.
-    const QByteArray key = QJsonDocument(scheme.toJson()).toJson(QJsonDocument::Compact) + (shadow ? "+shadow" : "");
+    const bool outline = state.settings.value(QStringLiteral("pointerOutline")).toBool(true);
+    const QByteArray key = QJsonDocument(scheme.toJson()).toJson(QJsonDocument::Compact) + (shadow ? "+shadow" : "") + (outline ? "+outline-8888-v2" : "");
     const QString id = QLatin1String(kThemeId) + QLatin1Char('-')
                        + QString::fromLatin1(QCryptographicHash::hash(key, QCryptographicHash::Sha1).toHex().left(8));
     int size = 32;
-    if (!writeTheme(scheme, shadow, iconsDir() + QLatin1Char('/') + id, &size, error))
+    if (!writeTheme(scheme, shadow, iconsDir() + QLatin1Char('/') + id, &size, error, outline))
         return false;
     linkLegacy(id);
     const QStringList mouse{QStringLiteral("Mouse")};
