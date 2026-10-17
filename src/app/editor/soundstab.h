@@ -64,6 +64,7 @@ private:
     QString currentEvent() const;
     void play();
     void stop();
+    void startPlayer();
     void saveAs();
     void deleteScheme();
     void updateApply();
@@ -81,6 +82,8 @@ private:
     QPushButton *m_play = nullptr;
     QPushButton *m_browse = nullptr;
     QProcess *m_player = nullptr;
+    QStringList m_players, m_playErrors;
+    QString m_playFile;
     QIcon m_playIcon, m_stopIcon, m_speaker;
 
     sounds::Scheme m_scheme;                    // what's shown

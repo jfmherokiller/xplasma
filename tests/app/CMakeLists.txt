@@ -12,3 +12,8 @@ if(Qt6Quick_FOUND)
   target_link_libraries(test-startmenu PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-app Qt6::Quick Qt6::Widgets Qt6::Test)
   add_test(NAME test-startmenu COMMAND test-startmenu)
 endif()
+
+add_executable(test-soundstab test_soundstab.cpp ${PROJECT_SOURCE_DIR}/src/app/editor/soundstab.cpp)
+target_link_libraries(test-soundstab PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-app Qt6::Widgets Qt6::Test)
+add_test(NAME test-soundstab COMMAND test-soundstab)
+set_tests_properties(test-soundstab PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)

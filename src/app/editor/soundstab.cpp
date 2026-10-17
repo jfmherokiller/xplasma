@@ -43,13 +43,18 @@ QIcon glyph(int id)
     if (!bmp)
         return QIcon();
     QImage im = bmp->convertToFormat(QImage::Format_ARGB32);
+    QRect ink;
     for (int y = 0; y < im.height(); ++y) {
         auto *line = reinterpret_cast<QRgb *>(im.scanLine(y));
         for (int x = 0; x < im.width(); ++x)
             if (qGray(line[x]) > 128)
                 line[x] = 0;
+            else
+                ink |= QRect(x, y, 1, 1);
     }
-    return QIcon(QPixmap::fromImage(im));
+    // XP's bitmap includes button padding. Keep just the glyph so a
+    // compact button can draw it at its original pixel size.
+    return QIcon(QPixmap::fromImage(ink.isEmpty() ? im : im.copy(ink)));
 }
 
 QIcon icon16(const QString &file, int group)
@@ -65,12 +70,13 @@ QString soundLabel(const QString &sound)
 }
 
 // A player for a sound file: PipeWire's, PulseAudio's, ALSA's.
-QStringList playerFor(const QString &file)
+QStringList availablePlayers()
 {
+    QStringList players;
     for (const char *p : {"pw-play", "paplay", "aplay"})
         if (const QString exe = QStandardPaths::findExecutable(QLatin1String(p)); !exe.isEmpty())
-            return {exe, file};
-    return {};
+            players << exe;
+    return players;
 }
 
 // XP's Save Scheme As: "Save this sound scheme as:", a name, OK, Cancel.
@@ -187,10 +193,12 @@ void SoundsTab::build()
     soundRow->addWidget(m_sounds, 1);
     m_soundsLabel->setBuddy(m_sounds);
     m_play = new QPushButton;
+    m_play->setObjectName(QStringLiteral("soundPreview"));
+    m_play->setAccessibleName(QStringLiteral("Play sound"));
     m_play->setToolTip(QStringLiteral("Play and Stop Toggle"));
     m_play->setIcon(m_playIcon);
-    m_play->setIconSize(QSize(23, 23));
-    m_play->setFixedWidth(du(0, 0, 15, 14).width() + 8);
+    m_play->setIconSize(QSize(16, 16));
+    m_play->setFixedSize(du(0, 0, 15, 14).width(), m_sounds->sizeHint().height());
     soundRow->addWidget(m_play);
     m_browse = sized(new QPushButton(QStringLiteral("&Browse...")));
     soundRow->addWidget(m_browse);
@@ -397,16 +405,55 @@ void SoundsTab::play()
         return;
     QString error;
     const QString file = sounds::soundFile(sound, &error);
-    const QStringList argv = file.isEmpty() ? QStringList() : playerFor(file);
-    if (argv.isEmpty()) {
-        QMessageBox::warning(this, window()->windowTitle(), file.isEmpty() ? error : QStringLiteral("Windows cannot play the sound %1: there's no sound player here "
-                                                                                   "(pw-play, paplay or aplay).").arg(soundLabel(sound)));
+    if (file.isEmpty()) {
+        QMessageBox::warning(this, window()->windowTitle(), error);
         return;
     }
+    m_players = availablePlayers();
+    m_playErrors.clear();
+    m_playFile = file;
+    startPlayer();
+}
+
+void SoundsTab::startPlayer()
+{
+    if (m_players.isEmpty()) {
+        const QString reason = m_playErrors.isEmpty()
+            ? QStringLiteral("No sound player is installed (pw-play, paplay or aplay).")
+            : m_playErrors.join(QLatin1Char('\n'));
+        QMessageBox::warning(this, window()->windowTitle(),
+                             QStringLiteral("Cannot play %1.\n\n%2").arg(QFileInfo(m_playFile).fileName(), reason));
+        return;
+    }
+    const QString program = m_players.takeFirst();
     m_player = new QProcess(this);
-    connect(m_player, &QProcess::finished, this, [this] { stop(); });
-    m_player->start(argv.first(), argv.mid(1));
+    QProcess *player = m_player;
+    // An installed player may have no running audio server. Try the next
+    // backend on failure; keep the stop button working throughout.
+    const auto failed = [this, player, program](const QString &reason) {
+        if (m_player != player)
+            return;
+        m_playErrors << QStringLiteral("%1: %2").arg(QFileInfo(program).fileName(), reason);
+        stop();
+        startPlayer();
+    };
+    connect(player, &QProcess::errorOccurred, this, [player, failed](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            failed(player->errorString());
+    });
+    connect(player, &QProcess::finished, this, [this, player, failed](int code, QProcess::ExitStatus status) {
+        if (status == QProcess::NormalExit && code == 0) {
+            stop();
+            return;
+        }
+        QString reason = QString::fromLocal8Bit(player->readAllStandardError()).trimmed();
+        if (reason.isEmpty())
+            reason = status == QProcess::CrashExit ? QStringLiteral("Player crashed.") : QStringLiteral("Player exited with code %1.").arg(code);
+        failed(reason);
+    });
     m_play->setIcon(m_stopIcon);
+    m_play->setAccessibleName(QStringLiteral("Stop sound"));
+    player->start(program, {m_playFile});
 }
 
 void SoundsTab::stop()
@@ -421,8 +468,10 @@ void SoundsTab::stop()
         p->waitForFinished(1000);
     }
     p->deleteLater();
-    if (m_play)
+    if (m_play) {
         m_play->setIcon(m_playIcon);
+        m_play->setAccessibleName(QStringLiteral("Play sound"));
+    }
 }
 
 void SoundsTab::saveAs()
