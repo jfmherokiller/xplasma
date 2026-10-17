@@ -276,7 +276,10 @@ QString launchCommand(const QString &program, const QStringList &arguments)
     for (const QString &a : arguments)
         words << quote(a);
     const QString run = words.join(QLatin1Char(' '));
-    return QStringLiteral("systemd-run --user --collect --quiet -- %1 || %1").arg(run);
+    // Plasma's executable engine owns its foreground process and kills it
+    // when the shell stops. Without systemd, leave that process immediately
+    // and keep the editor's streams independent of the engine's pipes.
+    return QStringLiteral("systemd-run --user --collect --quiet -- %1 || { nohup %1 </dev/null >/dev/null 2>&1 & }").arg(run);
 }
 
 // Up to Plasma 6.3 the tray was two packages: org.kde.plasma.systemtray a

@@ -1316,6 +1316,37 @@ private Q_SLOTS:
         QVERIFY(none.contains(QLatin1String("if (null === null)")));
     }
 
+    void launchWithoutSystemd()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString systemd = dir.filePath(QStringLiteral("systemd-run"));
+        const QString editor = dir.filePath(QStringLiteral("editor's script"));
+        const QString ready = dir.filePath(QStringLiteral("ready"));
+        const QString release = dir.filePath(QStringLiteral("release"));
+        const QString done = dir.filePath(QStringLiteral("done"));
+        writeFile(systemd, "#!/bin/sh\nexit 1\n");
+        writeFile(editor, "#!/bin/sh\nprintf ready > \"$1\"\n"
+                          "for attempt in 1 2 3 4 5 6 7 8 9 10; do\n"
+                          "  if [ -f \"$2\" ]; then printf survived > \"$3\"; exit 0; fi\n"
+                          "  sleep 1\ndone\nexit 1\n");
+        QVERIFY(QFile::setPermissions(systemd, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        QVERIFY(QFile::setPermissions(editor, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        QProcess launcher;
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("PATH"), dir.path() + QLatin1Char(':') + env.value(QStringLiteral("PATH")));
+        launcher.setProcessEnvironment(env);
+        launcher.start(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), overrides::launchCommand(editor, {ready, release, done})});
+        QVERIFY(launcher.waitForStarted());
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(ready), 5000);
+        // The editor is still working when Plasma's foreground launcher exits.
+        const bool detached = launcher.state() == QProcess::NotRunning || launcher.waitForFinished(2000);
+        writeFile(release, "go");
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(done), 5000);
+        QVERIFY2(detached, "Properties remained attached to Plasma's executable engine");
+        QCOMPARE(launcher.exitCode(), 0);
+    }
+
     void overridesPatchThisPlasma()
     {
         // The anchors hold against the Plasma on this machine.
@@ -1332,7 +1363,7 @@ private Q_SLOTS:
         // What the clock runs on a double-click: the editor, quoted, as its own unit.
         const QString run = QStringLiteral("'/opt/it'\\''s here/xplasma-edit' '--date-time'");
         QCOMPARE(overrides::launchCommand(QStringLiteral("/opt/it's here/xplasma-edit"), {QStringLiteral("--date-time")}),
-                 QStringLiteral("systemd-run --user --collect --quiet -- %1 || %1").arg(run));
+                 QStringLiteral("systemd-run --user --collect --quiet -- %1 || { nohup %1 </dev/null >/dev/null 2>&1 & }").arg(run));
         QFile patchedTray(plasmoids + QLatin1String("/org.kde.plasma.systemtray/contents/ui/main.qml"));
         QVERIFY(patchedTray.open(QIODevice::ReadOnly));
         const QByteArray text = patchedTray.readAll();
@@ -1357,8 +1388,11 @@ private Q_SLOTS:
         QVERIFY(layer.open(QIODevice::ReadOnly));
         const QByteArray desktop = layer.readAll();
         QVERIFY(desktop.contains("text: \"XPlasma Properties\""));
-        QVERIFY2(desktop.contains(R"(connectSource("systemd-run --user --collect --quiet -- '/opt/it'\\''s here/xplasma-edit' || '/opt/it'\\''s here/xplasma-edit'"))"),
-                 desktop.mid(desktop.indexOf("connectSource"), 160).constData());
+        const QByteArray command = QJsonDocument(QJsonArray{overrides::launchCommand(QStringLiteral("/opt/it's here/xplasma-edit"))})
+                                       .toJson(QJsonDocument::Compact).trimmed();
+        const QByteArray invocation = "connectSource(" + command.mid(1, command.size() - 2) + ")";
+        QVERIFY2(desktop.contains(invocation),
+                 desktop.mid(desktop.indexOf("connectSource"), 240).constData());
         QVERIFY(desktop.contains("Plasmoid.contextualActions.push(xpPropertiesAction)") && !desktop.contains("@LAUNCH@") && !desktop.contains("{{"));
         QFile folderView(plasmoids + QLatin1String("/org.kde.desktopcontainment/contents/ui/FolderView.qml"));
         QVERIFY(folderView.open(QIODevice::ReadOnly));

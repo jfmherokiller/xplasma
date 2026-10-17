@@ -59,7 +59,7 @@ void removeDesktopMenu(const QString &plasmoids);
 // `themes` is where the Aurorae themes are (their rc files say which want a
 // shadow); `target` the override's path (~/.local/share/kwin/aurorae/aurorae.qml).
 // A shell command starting `program` as its own transient systemd unit (so
-// the shell restarting doesn't take it along), or directly without systemd.
+// the shell restarting doesn't take it along), or in the background without systemd.
 QString launchCommand(const QString &program, const QStringList &arguments = {});
 
 bool installTitleShadows(const QString &themes, const QString &target, QString *error = nullptr);
