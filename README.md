@@ -186,13 +186,16 @@ Python left: `python3 -m venv .venv && .venv/bin/pip install -r requirements-dev
 
 ## CI
 
-`.tangled/workflows/build.yml` runs on Tangled's CI (a spindle, on its
+`.tangled/workflows/build.yml` runs only when manually triggered on `trunk`;
+pushes do not start CI. It runs on Tangled's CI (a spindle, on its
 microVM engine with Docker): the release image, `./build.sh release`, the
 tests, Plasma's widgets (`ci/forks.sh`), `./package.sh`, then
-`ci/publish.sh` into a public Tigris bucket, every object at
+optionally `ci/publish.sh` into a public Tigris bucket. Publishing is disabled
+by default (`PUBLISH: "0"` in the workflow); set it to `"1"` to publish
+every object at
 `https://xplasma.t3.tigrisfiles.io/KEY` (`TIGRIS_PUBLIC_URL`):
 
-| A push to trunk | Goes to |
+| A manual run with publishing enabled | Goes to |
 |------|---------|
 | every one | `builds/COMMIT/XPlasma-Setup`, `builds/trunk/XPlasma-Setup` |
 | with a `Version` not yet released | also `releases/N/XPlasma-Setup` and `SHA256SUMS`, `latest/XPlasma-Setup`, `latest.json` |

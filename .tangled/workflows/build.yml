@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # XPlasma-Setup built, tested and put in a public Tigris bucket (ci/):
 #
-#   every push       builds/COMMIT/ and builds/trunk/XPlasma-Setup
+# Manual runs only; publishing is disabled unless PUBLISH=1 below.
+#   every published run  builds/COMMIT/ and builds/trunk/XPlasma-Setup
 #   a new Version    (project.ini's, not yet released) that release too:
 #                    releases/N/, latest/XPlasma-Setup, and latest.json --
 #                    what XPlasma's update check reads (UpdatesUrl)
@@ -17,7 +18,7 @@
 # below.
 
 when:
-  - event: ["push", "manual"]
+  - event: ["manual"]
     branch: ["trunk"]
 
 engine: microvm
