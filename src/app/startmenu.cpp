@@ -2,6 +2,8 @@
 #include "app/startmenu.h"
 
 #include "app/media.h"
+#include "app/powerdialog.h"
+#include <QCoreApplication>
 #include "app/package.h"
 #include "app/startbutton.h"
 #include "app/startpanel.h"
@@ -104,6 +106,20 @@ QJsonObject writeStartTheme(const Look &look, const QString &directory, QString 
         }
         images.insert(QLatin1String(state), QUrl::fromLocalFile(file).toString());
     }
+    const QJsonObject power = writePowerDialog(look, directory, error);
+    if (power.isEmpty()) return {};
+    theme.insert(QStringLiteral("powerDialog"), power);
+    const QString editor = QCoreApplication::applicationDirPath() + QLatin1String("/xplasma-edit");
+    auto shellWord = [](QString word) -> QString {
+        word.replace(QLatin1Char('\''), QLatin1String("'\\''"));
+        return QLatin1Char('\'') + word + QLatin1Char('\'');
+    };
+    // Foreground: Plasma collects the result only after the helper has
+    // released its grabs. If the shell exits, its process cleanup releases
+    // the helper's grabs too. Do not use the detached editor launch command.
+    const QString powerCommand = shellWord(QFileInfo(editor).isExecutable() ? editor : QStringLiteral("xplasma-edit"))
+        + QStringLiteral(" --power-dialog ") + shellWord(QDir(directory).absoluteFilePath(QStringLiteral("theme.json")));
+    theme.insert(QStringLiteral("powerCommand"), powerCommand);
     theme.insert(QStringLiteral("button"), images);
     theme.insert(QStringLiteral("look"), look.name);
     if (const QString picture = writeUserPicture(directory); !picture.isEmpty())

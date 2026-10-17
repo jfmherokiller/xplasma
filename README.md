@@ -154,12 +154,26 @@ library, saved schemes, the downloaded XP media) instead of fetching it again:
 it moves them into its own places on first run, leaving symlinks behind
 (`src/app/adopt.cpp`). Nothing Microsoft-copyrighted is in this repository.
 
+The Start menu's **Turn Off Computer** opens XP's chooser: Stand By, Turn
+Off, Restart, and Cancel. Hold Shift for Hibernate when supported. The art
+comes from the user's XP media; KDE handles the chosen session action.
+On X11, the desktop freezes and fades to grayscale, with keyboard and pointer
+input held by the chooser until Cancel, Escape, or a power choice. The same
+chooser runs on KDE Wayland using KWin screenshots and one LayerShellQt overlay
+per monitor. Wayland builds need LayerShellQt development files; without them,
+the chooser remains available without the desktop effect. Install the desktop
+entries as well as the binary: KWin uses them to authorize screenshot access.
+Compositor-reserved shortcuts remain under KWin’s control.
+After updating an existing installation, reapply the look to generate the
+new dialog assets and update the Start plasmoid.
+
 ## Tests
 
 ```console
 $ build/dev-qt6/test-core                              # the core
 $ build/dev-qt6/tests/app/test-app                     # the C++ app (run on the host to include the XP ISO)
 $ build/dev-qt6/tests/app/test-startmenu               # the Start menu's QML, drawn offscreen
+$ QT_QPA_PLATFORM=offscreen build/dev-qt6/tests/app/test-powerprompt  # shared power chooser
 $ tests/app/plasmoid_smoke.sh THEME.json               # the Start plasmoid loaded by Plasma (host only)
 $ QT_QPA_PLATFORM=offscreen build/dev-qt6/src/app/xplasma-edit --screenshots OUT   # every tab of the editor
 $ tests/oracle/styles_matrix.py OUT                     # the style against real XP (needs refharness/vm.sh)

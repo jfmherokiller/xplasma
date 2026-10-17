@@ -8,3 +8,4 @@ Icon=preferences-system-time
 Terminal=false
 Categories=Settings;
 Keywords=Windows;XP;date;time;clock;time zone;XPlasma;
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2

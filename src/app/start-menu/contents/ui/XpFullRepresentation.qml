@@ -70,6 +70,7 @@ Item {
         id: backend
         launcher: root.launcher
         onCloseRequested: root.launcher.expanded = false
+        onPowerRequested: root.launcher.showPowerDialog()
         onBrowseRequested: (sourceModel, title, categories) => {
             submenu.sourceModel = sourceModel;
             submenu.title = title;

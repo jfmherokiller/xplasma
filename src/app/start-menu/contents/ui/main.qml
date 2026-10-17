@@ -15,6 +15,7 @@ import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.private.kicker as Kicker
 import org.kde.kirigami as Kirigami
+import org.kde.plasma.plasma5support as P5Support
 
 PlasmoidItem {
     id: start
@@ -75,6 +76,42 @@ PlasmoidItem {
     Component {
         id: xpMenu
         XpFullRepresentation { launcher: start; focus: true }
+    }
+
+    PowerActions { id: powerActions }
+    function showPowerDialog() {
+        start.expanded = false;
+        // Both platforms use the same helper UI; only its desktop adapter differs.
+        if (start.themeData.powerCommand) desktopPower.start();
+    }
+
+    Timer {
+        id: desktopPower
+        interval: 150
+        onTriggered: {
+            const session = powerActions.session;
+            const actions = [];
+            if (session.canSuspend) actions.push("suspend");
+            if (session.canHibernate) actions.push("hibernate");
+            if (session.canShutdown) actions.push("shutdown");
+            if (session.canReboot) actions.push("reboot");
+            if (actions.length) powerRunner.connectSource(start.themeData.powerCommand
+                + " --power-capabilities " + actions.join(","));
+        }
+    }
+    P5Support.DataSource {
+        id: powerRunner
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source);
+            if (data["exit code"] === 0 && data["exit status"] === 0) {
+                const action = String(data.stdout || "").trim();
+                // perform rechecks capabilities and only accepts known actions.
+                if (action) powerActions.perform(action);
+            } else if (data["exit code"] !== 3) {
+                console.warn("XPlasma power chooser failed:", data.stderr);
+            }
+        }
     }
 
     Kicker.ProcessRunner { id: processRunner }

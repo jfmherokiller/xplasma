@@ -8,3 +8,4 @@ Icon=preferences-desktop-theme
 Terminal=false
 Categories=Settings;DesktopSettings;
 Keywords=Windows;XP;Luna;Royale;Classic;theme;msstyles;Plasma;XPlasma;sounds;Display Properties;
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2

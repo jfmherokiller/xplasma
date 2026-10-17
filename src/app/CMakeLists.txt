@@ -39,6 +39,7 @@ add_library(xplasma-app STATIC
   gdifont.cpp
   icons.cpp
   startpanel.cpp
+  powerdialog.cpp
   startmenu.cpp
   session.cpp
   xptext.cpp
@@ -94,6 +95,8 @@ target_link_libraries(xplasma-schemes PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-app
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 add_executable(xplasma-edit
   editor/main.cpp
+  editor/powerprompt.cpp
+  editor/powerdesktop.cpp
   editor/displayproperties.cpp
   editor/datetime.cpp
   editor/soundstab.cpp
@@ -128,3 +131,17 @@ install(FILES data/fyi.hotsocket.xplasma.desktop data/fyi.hotsocket.xplasma.date
 install(FILES data/fyi.hotsocket.xplasma.updates.desktop DESTINATION share/xplasma/autostart)
 # (the licence and the third-party notices, with the programs)
 install(FILES ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/THIRD-PARTY-NOTICES DESTINATION share/licenses/xplasma)
+
+# LayerShellQt's public interface keeps compositor-specific surfaces out of the chooser.
+find_package(LayerShellQt QUIET)
+function(xplasma_power_wayland target)
+  if(TARGET LayerShellQt::Interface)
+    target_sources(${target} PRIVATE ${PROJECT_SOURCE_DIR}/src/app/editor/powerdesktop_wayland.cpp)
+    target_compile_definitions(${target} PRIVATE XPLASMA_LAYER_SHELL)
+    target_link_libraries(${target} PRIVATE LayerShellQt::Interface)
+  endif()
+endfunction()
+xplasma_power_wayland(xplasma-edit)
+if(NOT TARGET LayerShellQt::Interface)
+  message(WARNING "LayerShellQt unavailable: power dialog will not cover the Wayland desktop")
+endif()

@@ -8,9 +8,11 @@
 #include "app/overrides.h"
 #include "app/paths.h"
 #include "app/startpanel.h"
+#include "app/powerdialog.h"
 #include "app/state.h"
 
 #include <QDir>
+#include <QFontDatabase>
 #include <QApplication>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -102,6 +104,42 @@ private Q_SLOTS:
         QVERIFY(menu->findChild<QQuickItem *>(QStringLiteral("footer")));
         if (!m_out.isEmpty())
             image.save(m_out + QLatin1String("/startmenu-luna.png"));
+    }
+
+    void powerDispatch()
+    {
+        QQmlEngine engine;
+        QQmlComponent mock(&engine);
+        mock.setData(R"(import QtQuick
+            QtObject {
+                property bool canSuspend: true
+                property bool canHibernate: true
+                property bool canShutdown: true
+                property bool canReboot: true
+                property string called: ""
+                property int confirmation: -1
+                function suspend() { called = "suspend"; }
+                function hibernate() { called = "hibernate"; }
+                function requestShutdown(mode) { called = "shutdown"; confirmation = mode; }
+                function requestReboot(mode) { called = "reboot"; confirmation = mode; }
+            })", QUrl());
+        std::unique_ptr<QObject> session(mock.create());
+        QVERIFY2(session, qPrintable(mock.errorString()));
+        const QString path = QCoreApplication::applicationDirPath() + QLatin1String("/../../../../src/app/start-menu/contents/ui/PowerActions.qml");
+        QQmlComponent component(&engine, QUrl::fromLocalFile(QFileInfo(path).absoluteFilePath()));
+        if (component.errorString().contains(QLatin1String("is not installed"))) QSKIP("KDE session module is not installed");
+        std::unique_ptr<QObject> dialog(component.createWithInitialProperties({
+            {QStringLiteral("session"), QVariant::fromValue(session.get())}}));
+        QVERIFY2(dialog, qPrintable(component.errorString()));
+        for (const QString &action : {QStringLiteral("suspend"), QStringLiteral("hibernate"), QStringLiteral("shutdown"), QStringLiteral("reboot")}) {
+            QVERIFY(QMetaObject::invokeMethod(dialog.get(), "perform", Q_ARG(QVariant, action)));
+            QCOMPARE(session->property("called").toString(), action);
+        }
+        QCOMPARE(session->property("confirmation").toInt(), 0); // chooser is the confirmation
+        session->setProperty("called", QString());
+        session->setProperty("canShutdown", false);
+        QVERIFY(QMetaObject::invokeMethod(dialog.get(), "perform", Q_ARG(QVariant, QStringLiteral("shutdown"))));
+        QVERIFY(session->property("called").toString().isEmpty());
     }
 
     void everyFileCompiles()
@@ -352,6 +390,8 @@ int main(int argc, char **argv)
     qputenv("QT_QPA_PLATFORM", "offscreen");
     // (A QApplication: the right-click menu is a real QMenu.)
     QApplication app(argc, argv);
+    // Resolve XP fonts before the tests switch HOME to their scratch directory.
+    QFontDatabase::families();
     TestStartMenu test;
     return QTest::qExec(&test, argc, argv);
 }

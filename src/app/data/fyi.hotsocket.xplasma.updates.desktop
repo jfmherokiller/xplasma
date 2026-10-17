@@ -8,3 +8,4 @@ Terminal=false
 NoDisplay=true
 OnlyShowIn=KDE;
 X-KDE-autostart-phase=2
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2

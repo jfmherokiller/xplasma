@@ -17,3 +17,19 @@ add_executable(test-soundstab test_soundstab.cpp ${PROJECT_SOURCE_DIR}/src/app/e
 target_link_libraries(test-soundstab PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-app Qt6::Widgets Qt6::Test)
 add_test(NAME test-soundstab COMMAND test-soundstab)
 set_tests_properties(test-soundstab PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+
+add_executable(test-powerprompt test_powerprompt.cpp
+  ${PROJECT_SOURCE_DIR}/src/app/editor/powerprompt.cpp
+  ${PROJECT_SOURCE_DIR}/src/app/editor/powerdesktop.cpp)
+target_link_libraries(test-powerprompt PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-app Qt6::Widgets Qt6::Test)
+add_dependencies(test-powerprompt xplasma-edit)
+add_test(NAME test-powerprompt COMMAND test-powerprompt)
+set_tests_properties(test-powerprompt PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+find_package(X11 QUIET)
+if(TARGET X11::Xtst)
+  target_compile_definitions(test-powerprompt PRIVATE XPLASMA_TEST_X11)
+  target_link_libraries(test-powerprompt PRIVATE X11::X11 X11::Xtst)
+endif()
+
+find_package(LayerShellQt QUIET)
+xplasma_power_wayland(test-powerprompt)

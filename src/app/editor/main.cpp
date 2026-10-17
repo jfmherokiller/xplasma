@@ -12,6 +12,7 @@
 #include "app/adopt.h"
 #include "app/desktop.h"
 #include "app/editor/datetime.h"
+#include "app/editor/powerprompt.h"
 #include "app/editor/displayproperties.h"
 #include "app/editor/updatenotifier.h"
 
@@ -104,7 +105,13 @@ int main(int argc, char **argv)
     parser.addOption(checkUpdates);
     const QCommandLineOption now(QStringLiteral("now"), QStringLiteral("With --check-updates: check even if checked today."));
     parser.addOption(now);
+    const QCommandLineOption powerDialog(QStringLiteral("power-dialog"), QStringLiteral("Power chooser; prints the selected action after closing."), QStringLiteral("THEME_JSON"));
+    const QCommandLineOption powerCapabilities(QStringLiteral("power-capabilities"), QStringLiteral("Available power actions, comma separated."), QStringLiteral("ACTIONS"));
+    parser.addOption(powerDialog);
+    parser.addOption(powerCapabilities);
     parser.process(app);
+    if (parser.isSet(powerDialog))
+        return xpl::editor::runPowerPrompt(parser.value(powerDialog), parser.value(powerCapabilities).split(QLatin1Char(','), Qt::SkipEmptyParts));
     if (parser.isSet(checkUpdates) && parser.isSet(screenshots))
         return xpl::editor::saveUpdateScreenshot(parser.value(screenshots)) ? 0 : 1;
     if (parser.isSet(checkUpdates)) {

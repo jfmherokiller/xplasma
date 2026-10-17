@@ -16,6 +16,7 @@ Item {
     signal actionDispatched(var action)
     signal browseRequested(var sourceModel, string title, bool categories)
     signal closeRequested()
+    signal powerRequested()
     property var pinned: []
     property var recent: []
     // XP's "Number of programs on Start menu" (6 by default): recent
@@ -29,7 +30,7 @@ Item {
     readonly property url userPicture: user.faceIconUrl.toString() !== "" ? user.faceIconUrl
                                                                            : (launcher.themeData?.userPicture ?? "")
     readonly property bool canLogout: session.canLogout
-    readonly property bool canShutdown: session.canShutdown
+    readonly property bool canShutdown: session.canShutdown || session.canReboot || session.canSuspend || session.canHibernate
 
     KCoreAddons.KUser { id: user }
     Sessions.SessionManagement { id: session }
@@ -196,7 +197,7 @@ Item {
         } else if (action === "logoff" && canLogout) {
             session.requestLogout(Sessions.SessionManagement.ConfirmationMode.ForcePrompt);
         } else if (action === "shutdown" && canShutdown) {
-            session.requestShutdown(Sessions.SessionManagement.ConfirmationMode.ForcePrompt);
+            powerRequested();
         } else if (action === "run" || action === "search") {
             DBus.SessionBus.asyncCall({service: "org.kde.krunner", path: "/App",
                 iface: "org.kde.krunner.App", member: "display", arguments: []});
