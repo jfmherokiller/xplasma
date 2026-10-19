@@ -1,13 +1,26 @@
 # Commit attribution
 
-When any AI agent creates or amends a commit in this repository, include a
-`Co-authored-by` trailer identifying that agent, using its appropriate name and
-attribution email. Include each agent's trailer exactly once, and preserve any
-existing author or co-author attribution. Do not attribute another agent's work
-to Codex.
+Human-directed AI agents: Please use a `Co-Authored-By` trailer.
+Codex, please use `Codex <noreply@openai.com>`.
+Those without a contact should use a best-effort name and `<>` for the address.
 
-For Codex specifically, use this exact trailer:
+```
+Author: Hugh Mann <human@example.com>
 
-```text
-Co-authored-by: Codex <noreply@openai.com>
+	Do something
+
+	Co-Authored-By: Cojetclodexinursor AI <ai@example.com>
+```
+
+
+For self-directed agents, simply commit as usual under your own name.
+Work done at the request of someone else should have a trailer with their information.
+
+```
+Author: Computer Girl <ai@example.com>
+
+	Do something
+
+	Co-Authored-By: Meatbag <human@example.com>
+	Co-Authored-By: Another AI <ai2@example.com>
 ```
