@@ -43,9 +43,9 @@ constexpr const char *kStartButtonKey = "startButton";
 // "Start" in Classic).
 std::optional<StartButtonArt> startButton(const Look &look, const QImage &flag, const QString &label = QStringLiteral("start"),
                                           QString *error = nullptr);
-// With the user's extras: their label, and their logo the flag's height
+// With the user's extras: their label, and their logo in the flag's frame
 // (characters in the label's colour, or their own where the font has
-// colours; a picture scaled down) -- XP's where they say nothing.
+// colours; a picture fitted to it) -- XP's where they say nothing.
 std::optional<StartButtonArt> startButton(const Look &look, const QImage &flag, const StartButtonExtras &extras,
                                           QString *error = nullptr);
 

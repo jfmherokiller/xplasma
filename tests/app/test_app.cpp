@@ -815,7 +815,8 @@ private Q_SLOTS:
         QCOMPARE(classicArt->normal.height(), 30);
 
         // Extras: none is XP's own button; a longer label, a wider one; a
-        // logo of characters or a picture in the flag's place, its height.
+        // logo of characters or a picture in the flag's frame, which keeps
+        // the flag's room (and so the space before the label) the same.
         const auto plain = xpl::startButton(*look, flag, StartButtonExtras{}, &error);
         QVERIFY2(plain, qPrintable(error));
         QCOMPARE(plain->normal, art->normal);
@@ -823,6 +824,9 @@ private Q_SLOTS:
         QVERIFY(longer && longer->normal.width() > art->normal.width());
         const auto emoji = xpl::startButton(*look, flag, StartButtonExtras{QStringLiteral("fart"), QStringLiteral("\U0001F427"), {}}, &error);
         QVERIFY(emoji);
+        const auto fart = xpl::startButton(*look, flag, StartButtonExtras{QStringLiteral("fart"), {}, {}}, &error);
+        QVERIFY(fart);
+        QCOMPARE(emoji->normal.size(), fart->normal.size());
         QVERIFY(emoji->normal.pixel(10, 5) != qRgb(255, 0, 0));   // no flag
         QImage picture(40, 40, QImage::Format_ARGB32);
         picture.fill(qRgba(0, 255, 0, 255));
@@ -830,8 +834,18 @@ private Q_SLOTS:
         QVERIFY(picture.save(file));
         const auto pictured = xpl::startButton(*look, flag, StartButtonExtras{{}, QStringLiteral("ignored"), file}, &error);
         QVERIFY(pictured);
+        QCOMPARE(pictured->normal.size(), art->normal.size());
         QCOMPARE(pictured->normal.pixel(10, 5), qRgb(0, 255, 0));
-        QCOMPARE(pictured->normal.pixel(29, 24), qRgb(0, 255, 0));   // 20 tall and wide, where the flag was 25 x 20
+        QCOMPARE(pictured->normal.pixel(29, 24), qRgb(0, 255, 0));   // 20 tall and wide, in the flag's 25 x 20 frame
+        QImage margined = flag;
+        for (int y = 0; y < margined.height(); ++y)
+            for (int x = 20; x < margined.width(); ++x)
+                margined.setPixel(x, y, qRgba(0, 0, 0, 0));
+        const auto xpMargined = xpl::startButton(*look, margined, QStringLiteral("start"), &error);
+        const auto customMargined = xpl::startButton(*look, margined, StartButtonExtras{{}, {}, file}, &error);
+        QVERIFY(xpMargined && customMargined);
+        QCOMPARE(customMargined->normal.size(), xpMargined->normal.size());
+        QCOMPARE(customMargined->normal.pixel(30, 5), xpMargined->normal.pixel(30, 5));   // the flag's clear margin, kept
         // A picture that's gone: XP's flag.
         const auto gone = xpl::startButton(*look, flag, StartButtonExtras{{}, {}, file + QLatin1String(".gone")}, &error);
         QVERIFY(gone && gone->normal == art->normal);

@@ -122,15 +122,27 @@ QImage characters(const QString &text, int height, const QColor &colour)
     return big.copy(box).scaledToHeight(height, Qt::SmoothTransformation);
 }
 
-// A picture as a logo: `height` tall (no wider than three times that).
-QImage picture(const QString &file, int height)
+// A logo in a flag's frame: scaled to fit, at the frame's left -- where
+// XP's flag has its picture, with its clear margin to the right -- and
+// centred in the frame's height.
+QImage inFrame(QImage logo, const QSize &frame)
 {
-    const QImage image(file);
-    if (image.isNull())
+    if (logo.isNull() || frame.isEmpty())
         return QImage();
-    const QImage scaled = image.scaledToHeight(height, Qt::SmoothTransformation);
-    return (scaled.width() > 3 * height ? image.scaled(3 * height, height, Qt::KeepAspectRatio, Qt::SmoothTransformation) : scaled)
-        .convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    if (logo.size() == frame)
+        return logo;
+    logo = logo.scaled(frame, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    QImage out(frame, QImage::Format_ARGB32_Premultiplied);
+    out.fill(Qt::transparent);
+    QPainter p(&out);
+    p.drawImage(0, (frame.height() - logo.height()) / 2, logo);
+    return out;
+}
+
+// A picture as a logo, fitted to the flag's frame.
+QImage picture(const QString &file, const QSize &frame)
+{
+    return inFrame(QImage(file), frame).convertToFormat(QImage::Format_ARGB32_Premultiplied);
 }
 
 std::optional<StartButtonArt> styleButton(const Look &look, QImage flag, const QString &label, const QString &logoText,
@@ -150,8 +162,9 @@ std::optional<StartButtonArt> styleButton(const Look &look, QImage flag, const Q
     const QStringList off = r.property(normal, u"textshadowoffset").value_or(QStringLiteral("1, 1")).split(QLatin1Char(','));
     const QPoint shadowOffset(off.value(0).trimmed().toInt(), off.value(1, off.value(0)).trimmed().toInt());
     const QString shadowType = r.property(normal, u"textshadowtype").value_or(QString());
-    if (const QImage logo = characters(logoText, flag.height(), QColor(text)); !logoText.isEmpty() && !logo.isNull())
-        flag = logo;
+    const QSize frame = flag.size();
+    if (const QImage logo = characters(logoText, frame.height(), QColor(text)); !logoText.isEmpty() && !logo.isNull())
+        flag = inFrame(logo, frame);
 
     // Measured (Luna, 800 x 600): the button is its content margins round
     // the flag and the label with a pixel either side of it, 2px taller than
@@ -159,7 +172,7 @@ std::optional<StartButtonArt> styleButton(const Look &look, QImage flag, const Q
     // content's left, centred.
     const QMargins cm = r.contentMargins(normal);
     const int textWidth = gdiTextWidth(font, label) + 2;
-    const QSize size(cm.left() + flag.width() + textWidth + cm.right(), kTaskbarHeight + 2);
+    const QSize size(cm.left() + frame.width() + textWidth + cm.right(), kTaskbarHeight + 2);
     const QRect content = QRect(QPoint(), size).marginsRemoved(cm);
 
     StartButtonArt art;
@@ -170,7 +183,7 @@ std::optional<StartButtonArt> styleButton(const Look &look, QImage flag, const Q
             QPainter p(&img);
             p.setRenderHint(QPainter::TextAntialiasing);
             p.drawImage(content.left(), content.top() + (content.height() - flag.height()) / 2, flag);
-            const QRect labelRect(content.left() + flag.width(), content.top(), textWidth, content.height());
+            const QRect labelRect(content.left() + frame.width(), content.top(), textWidth, content.height());
             drawLabel(p, labelRect, label, font, QColor(text), shadowType, QColor(shadow), shadowOffset);
         }
         *out[state - 1] = img.copy(0, 0, size.width(), kTaskbarHeight);
@@ -186,14 +199,15 @@ std::optional<StartButtonArt> classicButton(const Look &look, QImage flag, const
 {
     const ClassicScheme &s = look.system;
     const QPalette pal = s.palette();
-    if (const QImage logo = characters(logoText, flag.height(), s.colour(u"ButtonText")); !logoText.isEmpty() && !logo.isNull())
-        flag = logo;
+    const QSize frame = flag.size();
+    if (const QImage logo = characters(logoText, frame.height(), s.colour(u"ButtonText")); !logoText.isEmpty() && !logo.isNull())
+        flag = inFrame(logo, frame);
     QFont font(s.metrics.messageFont.face);
     font.setPixelSize(-s.metrics.messageFont.height);
     font.setBold(true);
     font = gdiFont(font);
     const int textWidth = gdiTextWidth(font, label) + 2;
-    const QRect button(2, 4, 2 + flag.width() + 1 + textWidth + 2, 22);
+    const QRect button(2, 4, 2 + frame.width() + 1 + textWidth + 2, 22);
     StartButtonArt art;
     QImage *out[] = {&art.normal, &art.hover, &art.pressed};
     for (int state = 0; state < 3; ++state) {
@@ -205,7 +219,7 @@ std::optional<StartButtonArt> classicButton(const Look &look, QImage flag, const
         const QPoint shift = down ? QPoint(1, 1) : QPoint();
         p.drawImage(button.topLeft() + QPoint(2, (button.height() - flag.height()) / 2) + shift, flag);
         p.setRenderHint(QPainter::TextAntialiasing);
-        drawLabel(p, QRect(button.left() + 2 + flag.width() + 1, button.top(), textWidth, button.height()).translated(shift),
+        drawLabel(p, QRect(button.left() + 2 + frame.width() + 1, button.top(), textWidth, button.height()).translated(shift),
                   label, font, s.colour(u"ButtonText"), QString(), QColor(), QPoint());
         p.end();
         *out[state] = img;
@@ -235,7 +249,7 @@ std::optional<StartButtonArt> startButton(const Look &look, const QImage &flag, 
     QString logoText = extras.logoText;
     if (!extras.logoFile.isEmpty()) {
         // (A picture that's gone or unreadable: XP's flag, not no button.)
-        if (const QImage pic = picture(extras.logoFile, flag.height()); !pic.isNull())
+        if (const QImage pic = picture(extras.logoFile, flag.size()); !pic.isNull())
             logo = pic;
         logoText.clear();
     }
