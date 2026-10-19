@@ -22,7 +22,7 @@ xp2plasma carried.
 | `src/app/` | The app: the library under everything (archives, host programs, state, the theme library, the generators, apply and reset, setup), the `xplasma` CLI and the `xplasma-edit` editor (`editor/`). `data/schemes/` holds XP's 36 stock Classic schemes, decoded from its `HIVEDEF.INF` by `xplasma-schemes`. |
 | `src/app/start-menu/` | XPlasma's Start plasmoid (`fyi.hotsocket.xplasma.start`): the Start button and XP's menu on Plasma's own application models. Only its data changes with the look. |
 | `src/third_party/` | libarchive, built static and linked in (ZIP, RAR, 7z, TAR, XP's CAB-compressed files). |
-| `src/tools/` | `xplasma-render` (oracle renders, `--export`), `xplasma-dump`, `xplasma-gallery`, `xplasma-probe`. |
+| `src/tools/` | `xplasma-render` (oracle renders, `--export`), `xplasma-dump`, `xplasma-gallery`, `xplasma-probe`, and `xplasma-icons-sheet` (XP icon/toolbar contact sheets). |
 | `tests/core/` | The core's unit test and fuzz targets, with their vectors. |
 | `tests/app/` | QtTest for the app. |
 | `tests/oracle/` | Dev tooling (Python) that holds the style against the Windows XP reference VM (`styles_matrix.py`, …). |
@@ -181,8 +181,23 @@ $ ./fuzz.sh [SECONDS]                                   # the core's parsers und
 ```
 
 Tests that need the official styles or the XP media find them where setup
-imported them, and skip when they are absent. The oracle tooling is the only
-Python left: `python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt`.
+imported them, and skip when they are absent. Optional Python oracle tools use
+`python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt`;
+the C++ contact-sheet tool below needs no Python packages.
+
+To identify XP resources by eye, use the C++ contact-sheet tool (built with
+the app; it reads your XP media through the same PE and bitmap decoders):
+
+```console
+$ QT_QPA_PLATFORM=offscreen build/native-qt6/src/app/xplasma-icons-sheet shell32.dll /tmp/icons.png 130-160
+$ QT_QPA_PLATFORM=offscreen build/native-qt6/src/app/xplasma-icons-sheet shell32.dll /tmp/toolbar.png --bitmaps 214 216
+```
+
+The first sheet labels icon-group IDs; `--bitmaps` divides toolbar strips
+into square glyphs labelled `resource:zero-based-cell` (for example `214:28`
+is Explorer's Up button). Pass an XP DLL path instead of `shell32.dll` to
+inspect a file outside the imported media cache. This is a dev tool and
+isn't installed with XPlasma.
 
 ## CI
 

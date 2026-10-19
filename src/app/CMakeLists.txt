@@ -91,6 +91,10 @@ set_target_properties(xplasma-cli PROPERTIES OUTPUT_NAME xplasma)
 add_executable(xplasma-schemes ${PROJECT_SOURCE_DIR}/src/tools/schemes.cpp)
 target_link_libraries(xplasma-schemes PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-app)
 
+# Inspect XP icon groups or toolbar strips as labelled contact sheets (dev tool).
+add_executable(xplasma-icons-sheet ${PROJECT_SOURCE_DIR}/src/tools/icons.cpp)
+target_link_libraries(xplasma-icons-sheet PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-app)
+
 # The editor: Qt Widgets, in the system's own widget style.
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 add_executable(xplasma-edit

@@ -73,6 +73,8 @@ const Mapping kMap[] = {
     {"mmsys.cpl", 3004, "Categories", "preferences-desktop-sound"},   // (Sounds and Audio Devices' own)   // (Date and Time's own; shell32 275 is the pie of Performance and Maintenance)
     {"shell32.dll", 4, "Applications", "system-file-manager"},
     {"shell32.dll", 152, "MimeTypes", "text-plain text-x-generic"},
+    // XP's .bat icon, also for Unix shell scripts: both are command files.
+    {"shell32.dll", 153, "MimeTypes", "application-x-bat application-x-shellscript text-x-script text-x-shellscript"},
     {"shell32.dll", 1, "MimeTypes", "application-x-executable application-octet-stream unknown"},
     {"shell32.dll", 224, "MimeTypes", "video-x-generic"},
     {"shell32.dll", 225, "MimeTypes", "audio-x-generic"},
@@ -314,6 +316,29 @@ QString writeIconTheme(const QString &directory, const QString &inheritFrom, con
                                             {src.batteryFrame >= 0 ? QStringLiteral("frame") : QStringLiteral("group"),
                                              src.batteryFrame >= 0 ? src.batteryFrame : src.group},
                                             {QStringLiteral("sizes"), sizes}});
+    }
+
+    // XP Explorer's Back, Forward and Up aren't icon groups: they're cells
+    // 0, 1 and 28 in shell32's toolbar strips, with native 16/24px art.
+    const auto smallStrip = media::bitmap(QStringLiteral("shell32.dll"), 216, error);
+    const auto largeStrip = media::bitmap(QStringLiteral("shell32.dll"), 214, error);
+    if (!smallStrip || !largeStrip || smallStrip->height() != 16 || largeStrip->height() != 24
+        || smallStrip->width() < 29 * 16 || largeStrip->width() < 29 * 24) {
+        if (error && error->isEmpty())
+            *error = QStringLiteral("shell32.dll has no Explorer navigation toolbar strip");
+        return QString();
+    }
+    for (const auto &[name, cell] : {std::pair("go-previous", 0), std::pair("go-next", 1), std::pair("go-up", 28)}) {
+        for (const auto &[size, strip] : {std::pair(16, &*smallStrip), std::pair(24, &*largeStrip)}) {
+            const QString folder = QStringLiteral("%1x%1/actions").arg(size);
+            directories.insert(folder, {size, QStringLiteral("Actions")});
+            pkg.write(folder + QLatin1Char('/') + QLatin1String(name) + QLatin1String(".png"),
+                      strip->copy(cell * size, 0, size, size));
+        }
+        provenance.insert(QLatin1String(name), QJsonObject{{QStringLiteral("file"), QStringLiteral("shell32.dll")},
+                                                      {QStringLiteral("bitmaps"), QJsonArray{216, 214}},
+                                                      {QStringLiteral("cell"), cell},
+                                                      {QStringLiteral("sizes"), QJsonArray{16, 24}}});
     }
 
     // The shortcut arrow (shell32's overlay, 30). XP lays the whole overlay

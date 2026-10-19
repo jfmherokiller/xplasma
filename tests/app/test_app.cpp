@@ -861,6 +861,26 @@ private Q_SLOTS:
             QVERIFY(QFileInfo::exists(theme + QLatin1Char('/') + QLatin1String(size) + QLatin1String("/places/folder.png")));
         QVERIFY(!QFileInfo::exists(theme + QLatin1String("/96x96/places/folder.png")));
         QCOMPARE(QImage(theme + QLatin1String("/32x32/places/folder.png")).size(), QSize(32, 32));
+        // Dolphin's shell-script and batch MIME names use XP's batch icon,
+        // not the generic document or the inherited terminal glyph.
+        const auto mimeIcon = [&](const char *name) {
+            return QImage(theme + QLatin1String("/32x32/mimetypes/") + QLatin1String(name) + QLatin1String(".png"));
+        };
+        const QImage script = mimeIcon("application-x-shellscript");
+        QCOMPARE(script.size(), QSize(32, 32));
+        QVERIFY(script != mimeIcon("text-plain"));
+        for (const char *name : {"application-x-bat", "text-x-script", "text-x-shellscript"})
+            QCOMPARE(mimeIcon(name), script);
+        // XP Explorer's navigation art is a toolbar bitmap strip, not an icon
+        // group. Keep its separate 16/24px drawings and the exact cell order.
+        for (const auto &[size, bitmap] : {std::pair(16, 216), std::pair(24, 214)}) {
+            const auto strip = media::bitmap(QStringLiteral("shell32.dll"), bitmap, &error);
+            QVERIFY2(strip, qPrintable(error));
+            for (const auto &[name, cell] : {std::pair("go-previous", 0), std::pair("go-next", 1), std::pair("go-up", 28)}) {
+                const QImage nav(theme + QStringLiteral("/%1x%1/actions/").arg(size) + QLatin1String(name) + QLatin1String(".png"));
+                QCOMPARE(nav, strip->copy(cell * size, 0, size, size));
+            }
+        }
         // Battery frames come from batmeter's image lists, keyed.
         const QImage battery(theme + QLatin1String("/16x16/status/battery-050.png"));
         QCOMPARE(battery.size(), QSize(16, 16));
