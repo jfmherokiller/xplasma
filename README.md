@@ -27,50 +27,83 @@ xp2plasma carried.
 | `tests/app/` | QtTest for the app. |
 | `tests/oracle/` | Dev tooling (Python) that holds the style against the Windows XP reference VM (`styles_matrix.py`, …). |
 | `refharness/` | The programs that run inside the XP VM and dump what real uxtheme draws. |
-| `containers/` | Build containers: the dev image (host-matched toolchain), the release image (oldest supported Qt), and one per Plasma series for `build-forks.sh`. |
+| `containers/` | Legacy CI images for dev, portable release, and per-series widget builds; normal native builds do not use them. |
+| `sdk-linux.sh`, `cmake/sdk/`, `cmake/toolchains/` | Pinned, container-free Linux target SDK and host-native cross toolchain. |
 | `project.ini` | The project's own settings: its release number (a whole number, one up per release: Setup offers Update over a lower one), its issue tracker, where it checks for a newer XPlasma, and the Internet Archive. The build writes them into `app/project.h`. |
 | `docs/xp2plasma/` | xp2plasma's README and visual notes, kept for reference. |
 
 ## Building
 
-The Linux dev and release builds run in podman, so the host needs no compiler.
+The normal build uses the host's Qt and KDE development packages on either
+FreeBSD or Linux; no container or Linuxulator is needed. CMake and Ninja are
+required. `build.sh`, `install.sh` and `package.sh` always take a target;
+none has a default. Build only the app and styles with `./build.sh native`,
+or name the Plasma series whose patched widgets should be included in the
+same staging tree:
 
 ```console
-$ podman build -t xplasma-dev:3.8.1x -f containers/dev.Containerfile containers   # once
-$ podman build -t xplasma-release:2  -f containers/release.Containerfile containers  # once
-
-$ ./build.sh dev       # host-matched Qt, for iterating: build/dev-qt{6,5}/
-$ ./build.sh release   # Qt 6.6.3 / 5.15.2: the portable, shipping build
+$ ./build.sh native 6.7        # use the series reported by plasmashell --version
+$ ./install.sh native          # install the staged tree into ~/.local
 ```
 
-### FreeBSD native build
+`build/native/` is replaced only after the requested builds succeed. It
+contains exactly the requested Plasma series, not every old fork output under
+`build/plasma/`. Run `./build.sh native` without a series to stage just the app and
+styles. `build-forks.sh SERIES...` also builds the widget outputs on its own,
+but does not change the staged tree. The widget builds are tied to the host's
+Qt/KDE versions and need rebuilding after those libraries change.
+`QT_MAJORS=6 ./build.sh native` is a Qt 6-only iteration, not a complete install;
+`install.sh` requires both Qt style plugins.
+An app/style-only install leaves previously installed widget forks in place;
+pass a series to rebuild and replace them.
 
-On FreeBSD, build against the installed Qt and KDE Plasma libraries. In
-addition to the Qt 5/6 and Plasma development packages, install the build
-tools used here:
+On FreeBSD, install the Qt 5/6 and Plasma development packages and:
 
 ```console
 # pkg install cmake ninja qt5-qmake qt5-buildtools kf6-extra-cmake-modules intltool
 ```
 
-Then, as your desktop user:
+On Linux, use the distribution's matching Qt 5/6 and KDE/Plasma development
+packages plus CMake and Ninja for the normal native build.
+
+### Cross-building Linux from FreeBSD (work in progress)
+
+The `linux` mode builds the Qt 6 app and Qt 6/5 style plugins as
+Linux ELF **on FreeBSD** without running Linux programs or using
+`/compat/linux`. It downloads checksum-pinned Rocky 9 glibc 2.34/GCC
+development RPM payloads and Qt 6.6.3 / 5.15.2 Linux libraries into the
+ignored `build/sdk/`. It builds matching Qt 6 code generators **natively**
+from source; Qt 5 uses native 5.15.x `moc`, `qmake`, and `rcc` (the FreeBSD
+`qt5-buildtools` package). Native Clang/LLD links against the isolated
+target sysroot. Prerequisites: CMake 3.24+, Ninja, curl, bsdtar, host-native
+LLVM with resource headers (on FreeBSD, `llvm19`), and Qt 5 build tools:
 
 ```console
-$ ./build.sh native
-$ ./build-forks.sh 6.7       # use the series reported by plasmashell --version
-$ ./build.sh native          # copy the new widget builds into build/native
-$ ./install.sh native        # install into ~/.local
+$ XPLASMA_HOST_CC=/usr/local/bin/clang19 XPLASMA_HOST_CXX=/usr/local/bin/clang++19 ./build.sh linux
 ```
 
-`build/native/` contains the installed tree before the last step. Set
-`QT_MAJORS=6` for a Qt 6 only iteration; the full build also makes the Qt 5
-style plugin. The native Plasma widget builds use this machine's Qt and KDE
-libraries and need rebuilding after those libraries change.
+`./sdk-linux.sh` can provision the SDK independently; `./build.sh linux`
+runs it as needed. All sources and checksums are in
+`cmake/sdk/linux-x86_64-qt6.6.3.sources`. `XPLASMA_QT5_HOST_BIN` can name
+another native Qt 5.15.x `bin/` directory. A release is all or nothing, and
+Plasma's widgets can't be cross-built yet: `./build.sh linux` builds the app
+and both styles into `build/linux-qt{6,5}/` and runs `check-abi.sh` on them,
+then stops without staging `build/linux/`. `./package.sh linux` takes only a
+`build/linux/` holding every Plasma series in `forks.json`. No Linux binary is
+executed on FreeBSD.
 
-Each installs into `build/<mode>/`: `bin/xplasma` (the CLI), `bin/xplasma-edit`
-(XPlasma Properties), the style plugins in `lib/xplasma/qt{6,5}/styles/`, and
-the launcher in `share/applications/`. The app is Qt 6 only; the style is built
-for both majors. Nothing else is needed on the host: archives (the XP ISO, its
+The legacy portable `release` mode still uses a container in CI while its
+remaining target SDKs and widget builds are being replaced:
+
+```console
+$ podman build -t xplasma-release:2 -f containers/release.Containerfile containers
+$ ./build.sh release
+```
+
+Complete builds stage into `build/<mode>/`: `bin/xplasma` (the CLI),
+`bin/xplasma-edit` (XPlasma Properties), style plugins in
+`lib/xplasma/qt{6,5}/styles/`, and desktop entries. The app uses Qt 6;
+the style is built for both majors. Archives (the XP ISO, its
 CAB-compressed files, the theme packs' ZIPs) are read by the linked-in
 libarchive and XPlasma's own ISO 9660 reader.
 
@@ -83,8 +116,8 @@ non-Qt symbol bound to a Qt version (the Qt Company's 5.15 binaries export sized
 entry points exported, glibc no newer than 2.34.
 
 ```console
-$ QT_PLUGIN_PATH=$PWD/build/dev/lib/xplasma/qt6 build/dev-qt6/xplasma-probe --out /tmp/probe.png
-$ QT_PLUGIN_PATH=$PWD/build/dev/lib/xplasma/qt6 dolphin -style XPlasma
+$ QT_PLUGIN_PATH=$PWD/build/native/lib/xplasma/qt6 build/native-qt6/xplasma-probe --out /tmp/probe.png
+$ QT_PLUGIN_PATH=$PWD/build/native/lib/xplasma/qt6 dolphin -style XPlasma
 $ XPLASMA_SAFE=1 …    # the plugin draws nothing of its own (classic only)
 ```
 
@@ -100,13 +133,13 @@ launch XPlasma. Choosing a look is XPlasma Properties' job, never the
 wizard's. Run again, it repairs or removes XPlasma.
 
 ```console
-$ ./build.sh release && ./package.sh     # build/XPlasma-Setup
+$ ./build.sh release && ./package.sh release   # build/XPlasma-Setup
 ```
 
 From a checkout, for development:
 
 ```console
-$ ./install.sh [dev|native|release] [PREFIX]    # default: dev into ~/.local
+$ ./install.sh native|dev|release [PREFIX]   # PREFIX defaults to ~/.local
 $ xplasma setup --download-media         # or --media PATH/TO/XP.iso (or its I386 folder)
 $ xplasma check                          # whether this desktop can take the XP look (--json for Setup)
 $ xplasma list                           # the styles, themes and Classic schemes it found
@@ -122,11 +155,12 @@ $ xplasma sounds 'Windows Default'       # or 'No Sounds', a saved scheme, or of
 
 From Plasma 6.5 on, Plasma builds some of its widgets (the tray,
 notifications, the task manager) into their plugins, where a home-folder copy
-can't stand in for them. XPlasma builds its own of those from Plasma's source,
-one per Plasma series, using a container on Linux or the host on FreeBSD:
+can't stand in for them. XPlasma builds its own from Plasma's source, one
+per Plasma series, against this host's installed development libraries:
 
 ```console
-$ ./build-forks.sh 6.6 6.7   # build/plasma/SERIES/out: the tray, notifications, task manager and panel per Plasma series
+$ ./build.sh native 6.7        # build and stage this host's series, then ./install.sh native
+$ ./build-forks.sh 6.7        # build the fork output alone, without staging
 ```
 
 Apply installs the build that loads in the running Plasma, or refuses the
@@ -170,12 +204,12 @@ new dialog assets and update the Start plasmoid.
 ## Tests
 
 ```console
-$ build/dev-qt6/test-core                              # the core
-$ build/dev-qt6/tests/app/test-app                     # the C++ app (run on the host to include the XP ISO)
-$ build/dev-qt6/tests/app/test-startmenu               # the Start menu's QML, drawn offscreen
-$ QT_QPA_PLATFORM=offscreen build/dev-qt6/tests/app/test-powerprompt  # shared power chooser
-$ tests/app/plasmoid_smoke.sh THEME.json               # the Start plasmoid loaded by Plasma (host only)
-$ QT_QPA_PLATFORM=offscreen build/dev-qt6/src/app/xplasma-edit --screenshots OUT   # every tab of the editor
+$ build/native-qt6/test-core                               # the core
+$ build/native-qt6/tests/app/test-app                      # the C++ app (run on the host to include the XP ISO)
+$ build/native-qt6/tests/app/test-startmenu                # the Start menu's QML, drawn offscreen
+$ QT_QPA_PLATFORM=offscreen build/native-qt6/tests/app/test-powerprompt  # shared power chooser
+$ tests/app/plasmoid_smoke.sh THEME.json                    # the Start plasmoid loaded by Plasma (host only)
+$ QT_QPA_PLATFORM=offscreen build/native-qt6/src/app/xplasma-edit --screenshots OUT
 $ tests/oracle/styles_matrix.py OUT                     # the style against real XP (needs refharness/vm.sh)
 $ ./fuzz.sh [SECONDS]                                   # the core's parsers under libFuzzer
 ```

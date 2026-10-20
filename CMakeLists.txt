@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # XPlasma: the msstyles core, renderer, Qt style plugin and tools.
 #
-# One source tree, built once per Qt major (build.sh does this in podman):
-#   cmake -S . -B build/dev-qt6 -G Ninja -DQT_MAJOR=6
-#   cmake -S . -B build/dev-qt5 -G Ninja -DQT_MAJOR=5
+# One source tree, built once per Qt major on the host (or via a toolchain):
+#   cmake -S . -B build/native-qt6 -G Ninja -DQT_MAJOR=6
+#   cmake -S . -B build/native-qt5 -G Ninja -DQT_MAJOR=5
 #
 # Only public Qt API is allowed (no *Private targets, no _p.h headers). That is
 # what lets a plugin built against the oldest supported Qt of a major load into
@@ -23,6 +23,27 @@ set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE RelWithDebInfo)
+endif()
+
+# Qt 5's target package points Qt5::moc/qmake/rcc at Linux executables.
+# Define those imports first so its config binds *host* tools instead. Qt 6
+# has native tool resolution through QT_HOST_PATH.
+if(QT_MAJOR EQUAL 5 AND CMAKE_CROSSCOMPILING)
+  if(NOT IS_ABSOLUTE "${XPLASMA_QT5_HOST_BIN}")
+    message(FATAL_ERROR "Set XPLASMA_QT5_HOST_BIN to the absolute directory of native Qt 5 tools")
+  endif()
+  foreach(tool qmake moc rcc)
+    if(NOT EXISTS "${XPLASMA_QT5_HOST_BIN}/${tool}")
+      message(FATAL_ERROR "Missing native Qt 5 tool: ${XPLASMA_QT5_HOST_BIN}/${tool}")
+    endif()
+    add_executable(Qt5::${tool} IMPORTED GLOBAL)
+    set_target_properties(Qt5::${tool} PROPERTIES IMPORTED_LOCATION "${XPLASMA_QT5_HOST_BIN}/${tool}")
+  endforeach()
+  execute_process(COMMAND "${XPLASMA_QT5_HOST_BIN}/moc" -v
+    OUTPUT_VARIABLE _qt5_moc_out ERROR_VARIABLE _qt5_moc_err RESULT_VARIABLE _qt5_moc_result)
+  if(NOT _qt5_moc_result EQUAL 0 OR NOT "${_qt5_moc_out}${_qt5_moc_err}" MATCHES "5\\.15\\.[0-9]+")
+    message(FATAL_ERROR "Native Qt 5 moc must be 5.15.x")
+  endif()
 endif()
 
 find_package(Qt${QT_MAJOR} REQUIRED COMPONENTS Core Gui Widgets)

@@ -13,25 +13,18 @@
 #   pristine/  unpacked once
 #   work/      the patched source: xplasma fork-sources writes only the
 #              files whose content changed, so the build is incremental
-#   build/     the build trees, kept (configured once; ninja rebuilds what
-#              changed, ccache/ the rest)
-#   out/plasma/applets/  the plugins -- checked here to use no Qt private
-#              API and to need no Qt newer than the series' own floor
+#   build/     incremental build trees (native trees reconfigure every run)
+#   out/plasma/applets/  only the current targets, replaced after success
 #
-# Needs podman (CONTAINER=docker for Docker), or CONTAINER=native on FreeBSD,
-# and the series' image when using a container
-# (containers/plasma-SERIES.Containerfile). The matching XPlasma build is
-# brought up to date first (./build.sh dev or native), since the patches it
-# applies are built into it. XPLASMA names another xplasma to use instead
-# (CI: the release build's, in its container -- ci/xplasma.sh), and then no
-# dev build is made. FORKS_PREPARE_ONLY=1 stops at the patched source (CI
-# works out from it whether a stored build will do).
+# Native compilation is the default on FreeBSD and Linux. Set CONTAINER=podman
+# or docker only for the legacy portable CI images. XPLASMA names a built CLI
+# to use; without it, a native Qt 6 CLI is built in its own tree (without
+# changing build/native). FORKS_PREPARE_ONLY=1 stops at the patched source.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 # Compiling Plasma takes about a gigabyte a job: as many as this machine's
 # memory allows, never more than its processors (JOBS overrides).
-case "$(uname -s)" in FreeBSD) default_container=native ;; *) default_container=podman ;; esac
-container="${CONTAINER:-$default_container}"
+container="${CONTAINER:-native}"
 if [ "$container" = native ]; then
     jobs="${JOBS:-4}"
 else
@@ -42,13 +35,15 @@ fi
 # (Docker as the user, not root: build/ stays the user's -- see build.sh)
 as_user=
 [ "$container" = docker ] && as_user="--user $(id -u):$(id -g) -e HOME=/tmp"
-xplasma="${XPLASMA:-$here/build/$([ "$container" = native ] && echo native || echo dev)/bin/xplasma}"
+xplasma="${XPLASMA:-$here/build/native-qt6/src/app/xplasma}"
 [ $# -gt 0 ] || { echo "usage: $0 SERIES..." >&2; exit 2; }
 if [ -z "${XPLASMA:-}" ]; then
     if [ "$container" = native ]; then
-        QT_MAJORS=6 "$here/build.sh" native >/dev/null || { echo "build-forks: the native build failed" >&2; exit 1; }
+        cmake -S "$here" -B "$here/build/native-qt6" -G Ninja -DQT_MAJOR=6 -DCMAKE_BUILD_TYPE=RelWithDebInfo
+        cmake --build "$here/build/native-qt6" --target xplasma-cli
     else
         "$here/build.sh" dev >/dev/null || { echo "build-forks: the dev build failed (./build.sh dev)" >&2; exit 1; }
+        xplasma="$here/build/dev/bin/xplasma"
     fi
 fi
 
@@ -57,7 +52,7 @@ for series in "$@"; do
     info="$("$xplasma" fork-info "$series")"
     image="$(printf '%s\n' "$info" | awk '$1 == "image" { print $2 }')"
     floor="$(printf '%s\n' "$info" | awk '$1 == "qtfloor" { print $2 }')"
-    mkdir -p "$root/src" "$root/pristine" "$root/work" "$root/build" "$root/ccache" "$root/out/plasma/applets"
+    mkdir -p "$root/src" "$root/pristine" "$root/work" "$root/build" "$root/ccache"
 
     # The sources: fetched once, checked every time, unpacked once.
     printf '%s\n' "$info" | awk '$1 == "source" { print $2, $3, $4 }' | while read -r project version sha; do
@@ -80,6 +75,13 @@ for series in "$@"; do
     # The patched source.
     "$xplasma" fork-sources "$series" "$root/pristine" "$root/work"
     [ "${FORKS_PREPARE_ONLY:-0}" = 1 ] && continue
+    fresh="$(mktemp -d "$root/.out.XXXXXX")"
+    previous="$root/.out.previous.$$"
+    mkdir -p "$fresh/plasma/applets"
+    trap 'rm -rf "$fresh"; if [ -d "$previous" ]; then
+        if [ -e "$root/out" ]; then rm -rf "$previous"; else mv "$previous" "$root/out"; fi
+    fi' EXIT
+    trap 'exit 1' HUP INT TERM
 
     # Only XPlasma's targets, per project.
     for project in $(printf '%s\n' "$info" | awk '$1 == "target" { print $2 }' | sort -u); do
@@ -87,12 +89,10 @@ for series in "$@"; do
         targets="$(printf '%s\n' "$info" | awk -v p="$project" '$1 == "target" && $2 == p { print $3 }' | tr '\n' ' ')"
         echo "building $project $version: $targets"
         if [ "$container" = native ]; then
-            if [ ! -f "$root/build/$project/build.ninja" ]; then
-                cmake -S "$root/work/$project-$version" -B "$root/build/$project" -G Ninja \
-                      -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBUILD_KCM_TABLET=OFF \
-                      > "$root/build/$project.configure.log" 2>&1 \
-                    || { tail -30 "$root/build/$project.configure.log"; exit 1; }
-            fi
+            cmake -S "$root/work/$project-$version" -B "$root/build/$project" -G Ninja \
+                  -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBUILD_KCM_TABLET=OFF \
+                  > "$root/build/$project.configure.log" 2>&1 \
+                || { tail -30 "$root/build/$project.configure.log"; exit 1; }
             cmake --build "$root/build/$project" --target $targets -- -j"$jobs"
         else
             "$container" run --rm $as_user -v "$root":/w:z -w /w -e CCACHE_DIR=/w/ccache "$image" sh -c "
@@ -105,15 +105,14 @@ for series in "$@"; do
             cmake --build build/$project --target $targets -- -j$jobs"
         fi
         for target in $targets; do
-            cp -p "$root/build/$project/bin/plasma/applets/$target.so" "$root/out/plasma/applets/"
+            cp -p "$root/build/$project/bin/plasma/applets/$target.so" "$fresh/plasma/applets/"
         done
     done
 
-    # A native build is tied to this host's Qt and KF versions.
-    [ "$container" = native ] && continue
-    # The portable plugins: public Qt API only, and nothing past the series' floor.
-    status=0
-    for so in "$root"/out/plasma/applets/*.so; do
+    # CI checks the portable Qt floor; native plugins match this host's Qt/KF.
+    if [ "$container" != native ]; then
+      status=0
+      for so in "$fresh"/plasma/applets/*.so; do
         symbols="$(objdump -T "$so")"
         if printf '%s\n' "$symbols" | grep -q 'PRIVATE_API'; then
             echo "FAIL $(basename "$so"): uses Qt's private API" >&2; status=1
@@ -124,5 +123,11 @@ for series in "$@"; do
         fi
         echo "ok   $(basename "$so")  (Qt floor ${newest:-6.0} <= $floor)"
     done
-    [ $status -eq 0 ] || exit $status
+      [ $status -eq 0 ] || exit $status
+    fi
+    [ ! -e "$previous" ] || { echo "old fork output backup still exists: $previous" >&2; exit 1; }
+    [ ! -e "$root/out" ] || mv "$root/out" "$previous"
+    mv "$fresh" "$root/out"
+    rm -rf "$previous"
+    trap - EXIT HUP INT TERM
 done

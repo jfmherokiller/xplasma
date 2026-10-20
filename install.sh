@@ -1,19 +1,29 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Install a build (./build.sh dev|native|release) onto this machine.
+# Install a build (./build.sh native|dev|release) onto this machine.
 #
-#   ./install.sh [dev|native|release] [PREFIX]      default: dev, ~/.local
+#   ./install.sh native|dev|release [PREFIX]      PREFIX defaults to ~/.local
 #
 # Copies build/<mode>/ into PREFIX -- bin/xplasma, bin/xplasma-edit, the style
 # plugins and the builds of Plasma's widgets under lib/xplasma/, and the
 # desktop entries, pointed at the installed editor. (Styling Qt apps is `xplasma apply`'s job: it copies
 # the plugin to where the session's Qt looks.)
 set -eu
-mode="${1:-dev}"
+[ "$#" -gt 0 ] || { echo "usage: $0 native|dev|release [PREFIX]" >&2; exit 2; }
+mode="$1"
+case "$mode" in
+  native|dev|release) ;;
+  *) echo "install.sh requires a build for this host; $mode is not installable" >&2; exit 2 ;;
+esac
 prefix="${2:-$HOME/.local}"
 root="$(cd "$(dirname "$0")" && pwd)"
 from="$root/build/$mode"
 [ -x "$from/bin/xplasma" ] || { echo "no build in $from: run ./build.sh $mode first" >&2; exit 1; }
+for m in 6 5; do
+  [ -f "$from/lib/xplasma/qt$m/styles/libxplasma.so" ] || {
+    echo "incomplete $mode build: missing Qt $m style plugin (build without QT_MAJORS=6)" >&2; exit 1;
+  }
+done
 mkdir -p "$prefix/bin" "$prefix/lib/xplasma" "$prefix/share/applications"
 # (A fresh name, then a rename: a running editor keeps its old binary.)
 for f in xplasma xplasma-edit; do

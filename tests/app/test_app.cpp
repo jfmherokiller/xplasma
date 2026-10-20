@@ -1478,7 +1478,7 @@ private Q_SLOTS:
         // a 6.6 build doesn't (older Qt than its floor, libPlasma.so.6 not
         // .7 -- whichever the loader meets first), and there is none for 6.4.
         if (paths::shippedForks().isEmpty() || !QFileInfo::exists(paths::shippedForks() + QLatin1String("/6.6")))
-            QSKIP("no 6.6 builds here (./build-forks.sh 6.6, then ./build.sh)");
+            QSKIP("no 6.6 builds here (./build.sh native 6.6)");
         if (!QFileInfo::exists(QStringLiteral("/usr/lib/libPlasma.so.6")))
             QSKIP("this test expects Plasma 6.4's libraries");
         const QStringList ids{QStringLiteral("org.kde.plasma.systemtray")};

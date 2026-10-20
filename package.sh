@@ -1,27 +1,38 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# XPlasma-Setup: the one file to download. The Setup wizard (xplasma-setup)
-# with XPlasma appended to it -- a tar of the release tree's programs, style
-# plugins, builds of Plasma's widgets and application menu entries -- then
-# the tar's offset (8 bytes, little-endian) and "XPLSETUP". The wizard finds
-# it there and unpacks it (src/app/wizard/main.cpp).
+# XPlasma-Setup: the wizard with a tar payload, its offset (8 bytes,
+# little-endian), and "XPLSETUP" appended (src/app/wizard/main.cpp).
 #
-#   ./package.sh [release|dev]      writes build/XPlasma-Setup
+#   ./package.sh linux|release|dev   writes build/XPlasma-Setup
 #
-# Build first (./build.sh release, and ./build-forks.sh for Plasma's widgets).
+# All or nothing: the payload must hold both styles and the widgets of every
+# Plasma series in forks.json.
 set -eu
-mode="${1:-release}"
+usage="usage: $0 linux|release|dev"
+[ "$#" -gt 0 ] || { echo "$usage" >&2; exit 2; }
+mode="$1"
 root="$(cd "$(dirname "$0")" && pwd)"
-from="$root/build/$mode"
-out="$root/build/XPlasma-Setup"
-for f in bin/xplasma bin/xplasma-edit bin/xplasma-setup; do
-  [ -x "$from/$f" ] || { echo "no $f in $from: run ./build.sh $mode first" >&2; exit 1; }
+case "$mode" in
+  linux|release|dev) from="$root/build/$mode"; out="$root/build/XPlasma-Setup" ;;
+  *) echo "$usage" >&2; exit 2 ;;
+esac
+for f in bin/xplasma bin/xplasma-edit bin/xplasma-setup \
+         lib/xplasma/qt6/styles/libxplasma.so lib/xplasma/qt5/styles/libxplasma.so; do
+  [ -f "$from/$f" ] || { echo "no $f in $from: run ./build.sh $mode first" >&2; exit 1; }
+done
+# (forks.json's series are its top-level keys, one per line: ` "6.6": {`.)
+all_series="$(sed -n 's/^ "\([0-9.]*\)": {$/\1/p' "$root/src/app/overrides/forks.json")"
+[ -n "$all_series" ] || { echo "package: no Plasma series found in forks.json" >&2; exit 1; }
+for series in $all_series; do
+  [ -d "$from/lib/xplasma/forks/$series/plasma/applets" ] || {
+    echo "no Plasma $series widgets in $from: a release carries every series" >&2; exit 1;
+  }
 done
 tar="$(mktemp)"
 trap 'rm -f "$tar" "$out.new"' EXIT
 tar -C "$from" -cf "$tar" bin/xplasma bin/xplasma-edit lib share
 cp "$from/bin/xplasma-setup" "$out.new"
-offset=$(stat -c %s "$out.new")
+offset=$(wc -c < "$out.new" | tr -d '[:space:]')
 cat "$tar" >> "$out.new"
 # The offset, a byte at a time, lowest first.
 n=$offset
