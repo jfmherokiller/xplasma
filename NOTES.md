@@ -187,11 +187,11 @@ Plasma set up, nothing of XPlasma's, for trying Setup from scratch.
   for every screen (the main one's), and apps started before a change keep
   the old rules.
 
-- **The 6.8 series is still built from Plasma's beta (6.7.91).** 6.8.0
-  landed on 14 October 2026, and its SDK already has it (Arch's 2026-10-16
-  snapshot, Qt 6.11, Plasma 6.8's own floor): the beta's widgets load on
-  openSUSE Tumbleweed's 6.8.0. Still to do: bump forks.json's 6.8 sources
-  and checksums to 6.8.0, check the patches still apply, `./build.sh linux`.
+- **The 6.8 series is built from Plasma 6.8.0** (from the 6.7.91 beta
+  until 2026-10-21), against Arch's 2026-10-16 snapshot and Qt 6.11, Plasma
+  6.8's own floor. XPlasma's patches change the same 14 plasma-workspace and
+  7 plasma-desktop files as on the beta, and the widgets load on openSUSE
+  Tumbleweed's 6.8.0.
 
 - **Sounds: only XP's events Plasma makes a sound for.** A scheme is written
   as a freedesktop sound theme (Plasma plays notifications by those names)

@@ -345,12 +345,12 @@
   "qtFloor": "6.11",
   "sources": {
    "plasma-workspace": {
-    "version": "6.7.91",
-    "sha256": "9955233756c0485b98bf0623cff2d93c308e0e0539dd8e1d560ec06548e44ed1"
+    "version": "6.8.0",
+    "sha256": "01677cede8a94681a96bd0ee1b211acddaa4678cf7b89aa670b949bdf68c1973"
    },
    "plasma-desktop": {
-    "version": "6.7.91",
-    "sha256": "ef7bbbca9e107496d45cb6be6a0337ec65f2bd4bc5c1e1d25815e02843a4b33a"
+    "version": "6.8.0",
+    "sha256": "6272ec39d9f4661ca8d043a33c2fb71cc07969c9a290559126b2bed1071343aa"
    }
   },
   "widgets": [
