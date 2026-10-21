@@ -25,25 +25,29 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
 
-# Qt 5's target package points Qt5::moc/qmake/rcc at Linux executables.
-# Define those imports first so its config binds *host* tools instead. Qt 6
-# has native tool resolution through QT_HOST_PATH.
+# Qt 5's target package points its tools at the target's (Linux) programs,
+# and checks they exist. Define them first so it binds host ones instead:
+# moc, the one the style uses, is the SDK's (cmake/qt5-moc); the others are
+# stand-ins that say so if anything runs them. (Qt 6 finds its host tools
+# through QT_HOST_PATH.)
 if(QT_MAJOR EQUAL 5 AND CMAKE_CROSSCOMPILING)
-  if(NOT IS_ABSOLUTE "${XPLASMA_QT5_HOST_BIN}")
-    message(FATAL_ERROR "Set XPLASMA_QT5_HOST_BIN to the absolute directory of native Qt 5 tools")
+  if(NOT IS_ABSOLUTE "${XPLASMA_QT5_MOC}" OR NOT EXISTS "${XPLASMA_QT5_MOC}")
+    message(FATAL_ERROR "Set XPLASMA_QT5_MOC to the SDK's host Qt 5 moc")
   endif()
-  foreach(tool qmake moc rcc)
-    if(NOT EXISTS "${XPLASMA_QT5_HOST_BIN}/${tool}")
-      message(FATAL_ERROR "Missing native Qt 5 tool: ${XPLASMA_QT5_HOST_BIN}/${tool}")
-    endif()
-    add_executable(Qt5::${tool} IMPORTED GLOBAL)
-    set_target_properties(Qt5::${tool} PROPERTIES IMPORTED_LOCATION "${XPLASMA_QT5_HOST_BIN}/${tool}")
-  endforeach()
-  execute_process(COMMAND "${XPLASMA_QT5_HOST_BIN}/moc" -v
+  execute_process(COMMAND "${XPLASMA_QT5_MOC}" -v
     OUTPUT_VARIABLE _qt5_moc_out ERROR_VARIABLE _qt5_moc_err RESULT_VARIABLE _qt5_moc_result)
   if(NOT _qt5_moc_result EQUAL 0 OR NOT "${_qt5_moc_out}${_qt5_moc_err}" MATCHES "5\\.15\\.[0-9]+")
-    message(FATAL_ERROR "Native Qt 5 moc must be 5.15.x")
+    message(FATAL_ERROR "${XPLASMA_QT5_MOC} isn't a Qt 5.15 moc")
   endif()
+  add_executable(Qt5::moc IMPORTED GLOBAL)
+  set_target_properties(Qt5::moc PROPERTIES IMPORTED_LOCATION "${XPLASMA_QT5_MOC}")
+  foreach(tool qmake rcc uic)
+    set(_stub "${CMAKE_BINARY_DIR}/qt5-host-stubs/${tool}")
+    file(WRITE "${_stub}" "#!/bin/sh\necho \"Qt 5 ${tool} isn't part of XPlasma's SDK\" >&2\nexit 1\n")
+    file(CHMOD "${_stub}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE)
+    add_executable(Qt5::${tool} IMPORTED GLOBAL)
+    set_target_properties(Qt5::${tool} PROPERTIES IMPORTED_LOCATION "${_stub}")
+  endforeach()
 endif()
 
 find_package(Qt${QT_MAJOR} REQUIRED COMPONENTS Core Gui Widgets)

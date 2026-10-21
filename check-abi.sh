@@ -15,7 +15,11 @@ set -eu
 lib="$1"; max="${2:-2.34}"
 fail=0
 say() { printf '%s\n' "$*"; }
-dyn="$(objdump -T "$lib")"
+# (LLVM's tools -- build.sh passes those beside its Clang -- since GNU
+# objdump's output differs. The plain names are for the legacy release CI.)
+: "${OBJDUMP:=$(command -v llvm-objdump || echo objdump)}"
+: "${CXXFILT:=$(command -v llvm-cxxfilt || echo c++filt)}"
+dyn="$("$OBJDUMP" -T "$lib")"
 
 private="$(printf '%s\n' "$dyn" | grep -o '(Qt_[^)]*PRIVATE[^)]*)' | sort -u || true)"
 [ -z "$private" ] || { say "FAIL private Qt API: $private"; fail=1; }
@@ -23,7 +27,7 @@ private="$(printf '%s\n' "$dyn" | grep -o '(Qt_[^)]*PRIVATE[^)]*)' | sort -u || 
 # The C++ runtime is what must never bind to Qt: operator new/delete, std::,
 # the ABI helpers. (Qt's own free functions -- operator==(QString, QString) --
 # legitimately carry its version.)
-stray="$(printf '%s\n' "$dyn" | awk '/\(Qt_/ {print $NF}' | c++filt \
+stray="$(printf '%s\n' "$dyn" | awk '/\(Qt_/ {print $NF}' | "$CXXFILT" \
          | grep -E '^(operator (new|delete)|std::|__cxa|__gxx|__cxx|__dynamic_cast)' || true)"
 [ -z "$stray" ] || { say "FAIL non-Qt symbols bound to Qt:"; say "$stray"; fail=1; }
 

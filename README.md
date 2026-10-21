@@ -28,7 +28,7 @@ xp2plasma carried.
 | `tests/oracle/` | Dev tooling (Python) that holds the style against the Windows XP reference VM (`styles_matrix.py`, …). |
 | `refharness/` | The programs that run inside the XP VM and dump what real uxtheme draws. |
 | `containers/` | Legacy CI images for dev, portable release, and per-series widget builds; normal native builds do not use them. |
-| `sdk-linux.sh`, `cmake/sdk/`, `cmake/toolchains/` | Pinned, container-free Linux target SDK and host-native cross toolchain. |
+| `cmake/sdk/`, `cmake/qt5-moc/`, `cmake/toolchains/` | The Linux release build's pinned SDK, its host tools and its Clang cross toolchain. |
 | `project.ini` | The project's own settings: its release number (a whole number, one up per release: Setup offers Update over a lower one), its issue tracker, where it checks for a newer XPlasma, and the Internet Archive. The build writes them into `app/project.h`. |
 | `docs/xp2plasma/` | xp2plasma's README and visual notes, kept for reference. |
 
@@ -66,26 +66,39 @@ On FreeBSD, install the Qt 5/6 and Plasma development packages and:
 On Linux, use the distribution's matching Qt 5/6 and KDE/Plasma development
 packages plus CMake and Ninja for the normal native build.
 
-### Cross-building Linux from FreeBSD (work in progress)
+### The Linux release build (work in progress)
 
-The `linux` mode builds the Qt 6 app and Qt 6/5 style plugins as
-Linux ELF **on FreeBSD** without running Linux programs or using
-`/compat/linux`. It downloads checksum-pinned Rocky 9 glibc 2.34/GCC
-development RPM payloads and Qt 6.6.3 / 5.15.2 Linux libraries into the
-ignored `build/sdk/`. It builds matching Qt 6 code generators **natively**
-from source; Qt 5 uses native 5.15.x `moc`, `qmake`, and `rcc` (the FreeBSD
-`qt5-buildtools` package). Native Clang/LLD links against the isolated
-target sysroot. Prerequisites: CMake 3.24+, Ninja, curl, bsdtar, host-native
-LLVM with resource headers (on FreeBSD, `llvm19`), and Qt 5 build tools:
+The `linux` mode builds the Qt 6 app and Qt 6/5 style plugins as Linux
+x86_64 programs, the same way on FreeBSD or Linux, and without running any
+Linux program. The host needs only **LLVM (Clang, LLD and its binary tools),
+CMake 3.24+ and Ninja**:
 
 ```console
-$ XPLASMA_HOST_CC=/usr/local/bin/clang19 XPLASMA_HOST_CXX=/usr/local/bin/clang++19 ./build.sh linux
+# pkg install llvm19 cmake ninja             # FreeBSD
+# zypper install clang lld llvm cmake ninja  # openSUSE (other distributions alike)
+$ ./build.sh linux
 ```
 
-`./sdk-linux.sh` can provision the SDK independently; `./build.sh linux`
-runs it as needed. All sources and checksums are in
-`cmake/sdk/linux-x86_64-qt6.6.3.sources`. `XPLASMA_QT5_HOST_BIN` can name
-another native Qt 5.15.x `bin/` directory. A release is all or nothing, and
+Clang is one compiler for every target, but it must bring its own `stddef.h`
+and the like (glibc expects them from the compiler), which FreeBSD's base
+Clang leaves out: hence a ports LLVM there. `build.sh` picks the first
+suitable Clang on `PATH`, or the one `XPLASMA_HOST_CC` names, and uses the
+`llvm-objdump` beside it for `check-abi.sh`. FreeBSD (Clang 19) and openSUSE
+(Clang 23) both build it, and the Qt 6 style built on FreeBSD loads into
+openSUSE's Qt 6.11.
+
+Everything else is pinned, with its SHA-256, in
+`cmake/sdk/linux-x86_64.sources`, and `cmake/sdk/linux.cmake` (run by
+`build.sh`) fetches it into the ignored `build/sdk/`:
+- **the sysroot**: Rocky 9's glibc 2.34 and GCC 11 runtime, and Qt's own
+  Linux binaries of 6.8.3 and 5.15.2. It's pruned to what linking reads, and
+  nothing in it is executable.
+- **host tools**: Qt 6.8.3's code generators, built from source with the
+  same Clang, and Qt 5.15.2's moc, built by `cmake/qt5-moc/` (Qt 5's own
+  build wants make and Perl).
+
+Qt 6.8 is Debian 13's Qt, the oldest that Plasma 6.3 (the oldest supported)
+runs on. A release is all or nothing, and
 Plasma's widgets can't be cross-built yet: `./build.sh linux` builds the app
 and both styles into `build/linux-qt{6,5}/` and runs `check-abi.sh` on them,
 then stops without staging `build/linux/`. `./package.sh linux` takes only a

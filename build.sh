@@ -60,32 +60,63 @@ if [ "$mode" = native ]; then
   stage_commit
 elif [ "$mode" = linux ]; then
   [ "$#" -eq 0 ] || { echo "linux builds every Plasma series; it takes none" >&2; exit 2; }
-  : "${XPLASMA_HOST_CC:?set the absolute path to native Clang}"
-  : "${XPLASMA_HOST_CXX:?set the absolute path to native Clang++}"
-  "$root/sdk-linux.sh"
+  # A host Clang that can target Linux: one Clang serves every target, but it
+  # must bring its own freestanding headers (stddef.h & co.), which glibc
+  # expects from the compiler. FreeBSD's base Clang leaves them out (its libc
+  # has them), so there it's a ports LLVM (llvmNN). LLD and the LLVM binary
+  # tools come from beside it. XPLASMA_HOST_CC (and _CXX) pick one instead.
+  usable_clang() {
+    [ -x "$1" ] && [ -f "$("$1" -print-resource-dir)/include/stddef.h" ] &&
+      [ -x "$("$1" -print-prog-name=ld.lld)" ]
+  }
+  if [ -n "${XPLASMA_HOST_CC:-}" ]; then
+    usable_clang "$XPLASMA_HOST_CC" || { echo "XPLASMA_HOST_CC=$XPLASMA_HOST_CC lacks its stddef.h or ld.lld" >&2; exit 1; }
+  else
+    for name in clang $(seq 40 -1 14 | sed 's/^/clang-/') $(seq 40 -1 14 | sed 's/^/clang/'); do
+      cc="$(command -v "$name" 2>/dev/null)" || continue
+      usable_clang "$cc" && { XPLASMA_HOST_CC="$cc"; break; }
+    done
+    [ -n "${XPLASMA_HOST_CC:-}" ] || {
+      echo "no Clang with its own stddef.h and ld.lld (FreeBSD: pkg install llvm19)" >&2; exit 1;
+    }
+  fi
+  : "${XPLASMA_HOST_CXX:=$(dirname "$XPLASMA_HOST_CC")/$(basename "$XPLASMA_HOST_CC" | sed 's/clang/clang++/')}"
+  [ -x "$XPLASMA_HOST_CXX" ] || { echo "no $XPLASMA_HOST_CXX beside $XPLASMA_HOST_CC" >&2; exit 1; }
+  OBJDUMP="$("$XPLASMA_HOST_CC" -print-prog-name=llvm-objdump)"
+  CXXFILT="$("$XPLASMA_HOST_CC" -print-prog-name=llvm-cxxfilt)"
+  # (A distribution may package these apart from Clang: openSUSE's llvm.)
+  for tool in "$OBJDUMP" "$CXXFILT"; do
+    command -v "$tool" >/dev/null 2>&1 || { echo "no $tool beside $XPLASMA_HOST_CC: install LLVM's tools" >&2; exit 1; }
+  done
+  OBJDUMP="$(command -v "$OBJDUMP")" CXXFILT="$(command -v "$CXXFILT")"
+  export OBJDUMP CXXFILT
+  echo "host compiler: $XPLASMA_HOST_CC"
   sdk="${XPLASMA_SDK_HOME:-$root/build/sdk}"
-  sysroot="$sdk/rocky9/sysroot"
-  qt6="$sysroot/opt/qt/6.6.3/gcc_64"
+  cmake -DSDK="$sdk" -DHOST_CC="$XPLASMA_HOST_CC" -DHOST_CXX="$XPLASMA_HOST_CXX" -DJOBS="${JOBS:-3}" \
+        -P "$root/cmake/sdk/linux.cmake"
+  sysroot="$sdk/sysroot"
+  qt6="$sysroot/opt/qt/6.8.3/gcc_64"
   qt5="$sysroot/opt/qt/5.15.2/gcc_64"
   export PKG_CONFIG_SYSROOT_DIR="$sysroot"
-  export PKG_CONFIG_LIBDIR="$sysroot/usr/lib64/pkgconfig:$sysroot/usr/share/pkgconfig:$qt6/lib/pkgconfig:$qt5/lib/pkgconfig"
+  export PKG_CONFIG_LIBDIR="$sysroot/usr/lib64/pkgconfig:$qt6/lib/pkgconfig:$qt5/lib/pkgconfig"
   unset PKG_CONFIG_PATH
   for m in ${QT_MAJORS:-6 5}; do
     case "$m" in
-      6) qt="$qt6"; set -- "-DQT_HOST_PATH=$sdk/host-qt-6.6.3-build" ;;
-      5) qt="$qt5"
-         if [ -z "${XPLASMA_QT5_HOST_BIN:-}" ]; then
-           command -v moc-qt5 >/dev/null 2>&1 || { echo "Install native Qt 5 build tools or set XPLASMA_QT5_HOST_BIN" >&2; exit 1; }
-           XPLASMA_QT5_HOST_BIN="$(dirname "$(realpath "$(command -v moc-qt5)")")"
-         fi
-         set -- "-DXPLASMA_QT5_HOST_BIN=$XPLASMA_QT5_HOST_BIN" ;;
+      6) qt="$qt6"; set -- "-DQT_HOST_PATH=$sdk/host/qt6" ;;
+      5) qt="$qt5"; set -- "-DXPLASMA_QT5_MOC=$sdk/host/qt5-moc/moc" ;;
       *) echo "unknown Qt major: $m" >&2; exit 2 ;;
     esac
-    cmake --fresh -S "$root" -B "$root/build/linux-qt$m" -G Ninja -DQT_MAJOR="$m" -DCMAKE_BUILD_TYPE=Release \
+    # (From scratch only when the SDK or the compiler changed: the cache
+    # holds paths into both.)
+    id="$(cat "$sysroot/.xplasma-sdk-id") $XPLASMA_HOST_CC"
+    fresh=
+    [ "$(cat "$root/build/linux-qt$m/.xplasma-sdk-id" 2>/dev/null)" = "$id" ] || fresh=--fresh
+    cmake $fresh -S "$root" -B "$root/build/linux-qt$m" -G Ninja -DQT_MAJOR="$m" -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_TOOLCHAIN_FILE="$root/cmake/toolchains/linux-x86_64-clang.cmake" \
           -DXPLASMA_LINUX_SYSROOT="$sysroot" -DXPLASMA_HOST_CC="$XPLASMA_HOST_CC" \
           -DXPLASMA_HOST_CXX="$XPLASMA_HOST_CXX" -DCMAKE_PREFIX_PATH="$qt" \
           "$@" -DCMAKE_INSTALL_PREFIX="$root/build/linux"
+    printf '%s\n' "$id" > "$root/build/linux-qt$m/.xplasma-sdk-id"
     cmake --build "$root/build/linux-qt$m" --parallel "${JOBS:-3}"
     "$root/check-abi.sh" "$root/build/linux-qt$m/libxplasma.so"
   done
