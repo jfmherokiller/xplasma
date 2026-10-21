@@ -11,6 +11,10 @@
 # do: here, on a Linux runner; elsewhere on XPLASMA_TEST_HOST (an ssh
 # destination: a Linux machine with Qt 6.8 or newer, like any desktop
 # XPlasma runs on). Without either, they're skipped, and the job says so.
+# Qt's test library goes along (the SDK's, 6.8.3) for machines without one
+# (Debian installs it apart, libqt6test6); a machine's own is used where it
+# has one, since QtTest uses Qt Core's private API, which only its own Qt
+# 6.x matches.
 set -eu
 here="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$here"
@@ -18,12 +22,18 @@ cd "$here"
 ./build.sh linux
 
 tests="$(find build/linux-qt6 -maxdepth 3 -type f -name 'test-*' -perm -u+x | sort)"
+# (Only it: the rest of the SDK's Qt would stand in for the machine's own.)
+rm -rf build/linux-tests-lib
+mkdir -p build/linux-tests-lib
+cp "${XPLASMA_SDK_HOME:-build/sdk}/sysroot/opt/qt/6.8.3/gcc_64/lib/libQt6Test.so.6" build/linux-tests-lib/
 run_tests() {   # (sh -s where they run: the tests, at their paths under $1)
   cat <<EOF
 set -u
 status=0
+lib="$1/build/linux-tests-lib"
+if /sbin/ldconfig -p 2>/dev/null | grep -q 'libQt6Test\.so\.6 '; then lib=; fi
 for t in $(printf '%s\n' "$tests" | tr '\n' ' '); do
-  HOME="\$(mktemp -d)" QT_QPA_PLATFORM=offscreen LC_ALL=C.UTF-8 "$1/\$t" || status=1
+  LD_LIBRARY_PATH="\$lib" HOME="\$(mktemp -d)" QT_QPA_PLATFORM=offscreen LC_ALL=C.UTF-8 "$1/\$t" || status=1
 done
 exit \$status
 EOF
@@ -36,7 +46,7 @@ elif [ -n "${XPLASMA_TEST_HOST:-}" ]; then
   remote="/tmp/xplasma-tests.$$"
   echo "tests on $XPLASMA_TEST_HOST"
   # shellcheck disable=SC2086
-  tar -cf - $tests tests/core/vectors | ssh "$XPLASMA_TEST_HOST" "rm -rf $remote && mkdir -p $remote && tar -xf - -C $remote"
+  tar -cf - $tests tests/core/vectors build/linux-tests-lib | ssh "$XPLASMA_TEST_HOST" "rm -rf $remote && mkdir -p $remote && tar -xf - -C $remote"
   status=0
   run_tests "$remote" | ssh "$XPLASMA_TEST_HOST" sh -s || status=$?
   ssh "$XPLASMA_TEST_HOST" "rm -rf $remote"

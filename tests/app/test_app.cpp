@@ -1398,11 +1398,15 @@ private Q_SLOTS:
         const QString run = QStringLiteral("'/opt/it'\\''s here/xplasma-edit' '--date-time'");
         QCOMPARE(overrides::launchCommand(QStringLiteral("/opt/it's here/xplasma-edit"), {QStringLiteral("--date-time")}),
                  QStringLiteral("systemd-run --user --collect --quiet -- %1 || { nohup %1 </dev/null >/dev/null 2>&1 & }").arg(run));
-        QFile patchedTray(plasmoids + QLatin1String("/org.kde.plasma.systemtray/contents/ui/main.qml"));
+        // (Up to Plasma 6.3 the tray itself is org.kde.plasma.private.systemtray,
+        // and that's what's patched there: overrides.cpp's kOldTrayId.)
+        const QString trayId = QFileInfo::exists(QStringLiteral("/usr/share/plasma/plasmoids/org.kde.plasma.private.systemtray"))
+            ? QStringLiteral("org.kde.plasma.private.systemtray") : QStringLiteral("org.kde.plasma.systemtray");
+        QFile patchedTray(plasmoids + QLatin1Char('/') + trayId + QLatin1String("/contents/ui/main.qml"));
         QVERIFY(patchedTray.open(QIODevice::ReadOnly));
         const QByteArray text = patchedTray.readAll();
         QVERIFY(text.contains("xpTrayAvailable") && text.contains("imagePath: \"widgets/xp-tray\"") && !text.contains("{{"));
-        QVERIFY(QFileInfo::exists(plasmoids + QLatin1String("/org.kde.plasma.systemtray/contents/ui/PlasmaExpanderArrow.qml")));
+        QVERIFY(QFileInfo::exists(plasmoids + QLatin1Char('/') + trayId + QLatin1String("/contents/ui/PlasmaExpanderArrow.qml")));
         QFile metrics(plasmoids + QLatin1String("/org.kde.plasma.taskmanager/contents/ui/code/layoutmetrics.js"));
         QVERIFY(metrics.open(QIODevice::ReadOnly) && metrics.readAll().contains("tasks.xpTaskband"));
         // Balloons: the popups' delegate chosen by the art, the queue's icons in the tray.
@@ -1415,7 +1419,7 @@ private Q_SLOTS:
         for (const char *f : {"XpPopup.qml", "XpBalloon.qml", "XpCopyDialog.qml", "XpButton.qml", "main.qml"})
             QVERIFY2(QFileInfo(notifications + QLatin1String(f)).size() > 0, f);
         QVERIFY(text.contains("XpNotificationIcons {"));
-        QVERIFY(QFileInfo::exists(plasmoids + QLatin1String("/org.kde.plasma.systemtray/contents/ui/XpNotificationIcons.qml")));
+        QVERIFY(QFileInfo::exists(plasmoids + QLatin1Char('/') + trayId + QLatin1String("/contents/ui/XpNotificationIcons.qml")));
         // The desktop's menu: XPlasma Properties, starting the editor outside the shell.
         QVERIFY2(overrides::installDesktopMenu(plasmoids, QStringLiteral("/opt/it's here/xplasma-edit"), &error), qPrintable(error));
         QFile layer(plasmoids + QLatin1String("/org.kde.desktopcontainment/contents/ui/FolderViewLayer.qml"));
@@ -1437,7 +1441,7 @@ private Q_SLOTS:
         // Again (it's ours now), then gone.
         QVERIFY2(overrides::installPanelWidgets(plasmoids, &error), qPrintable(error));
         overrides::removePanelWidgets(plasmoids);
-        QVERIFY(!QFileInfo::exists(plasmoids + QLatin1String("/org.kde.plasma.systemtray")));
+        QVERIFY(!QFileInfo::exists(plasmoids + QLatin1Char('/') + trayId));
         // Someone else's is left alone.
         writeFile(plasmoids + QLatin1String("/org.kde.plasma.taskmanager/metadata.json"), "{}");
         QVERIFY(!overrides::installPanelWidgets(plasmoids, &error));
@@ -1453,6 +1457,10 @@ private Q_SLOTS:
         const QString tray = QStringLiteral("/usr/share/plasma/plasmoids/org.kde.plasma.systemtray");
         if (!QFileInfo::exists(tray))
             QSKIP("no Plasma here");
+        // (It stands this machine's tray in for a 6.5+ one, which only a 6.4+
+        // tray is: up to 6.3 org.kde.plasma.systemtray is a thin wrapper.)
+        if (QFileInfo::exists(QStringLiteral("/usr/share/plasma/plasmoids/org.kde.plasma.private.systemtray")))
+            QSKIP("this Plasma's tray is 6.3's two packages, not a 6.4+ one");
         const QString system = m_home.filePath(QStringLiteral("system-share"));
         QDir().mkpath(system + QLatin1String("/plasma/plasmoids"));
         QVERIFY(QProcess::execute(QStringLiteral("cp"), {QStringLiteral("-r"), tray, system + QLatin1String("/plasma/plasmoids/")}) == 0);
