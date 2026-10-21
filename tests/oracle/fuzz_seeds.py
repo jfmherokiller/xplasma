@@ -54,16 +54,25 @@ def resources(pe: bytes) -> dict[tuple[object, object], bytes]:
 
 
 def main(out: Path) -> None:
-    from PIL import Image
-    (out / "theme" / "synth.msstyles").write_bytes(synth.example())
-    (out / "dib" / "synth32.dib").write_bytes(synth.dib(Image.new("RGBA", (5, 3), (1, 2, 3, 128))))
-    (out / "dib" / "synth24.dib").write_bytes(synth.dib(Image.new("RGB", (7, 2), (200, 100, 0)), bpp=24))
+    # (The synthetic theme and DIBs need Pillow; without it -- no .venv --
+    # the corpus's real styles and DIBs below seed those targets instead.)
+    try:
+        from PIL import Image
+    except ImportError:
+        Image = None
+        print("no Pillow: no synthetic seeds, only the corpus's", file=sys.stderr)
+    else:
+        (out / "theme" / "synth.msstyles").write_bytes(synth.example())
+        (out / "dib" / "synth32.dib").write_bytes(synth.dib(Image.new("RGBA", (5, 3), (1, 2, 3, 128))))
+        (out / "dib" / "synth24.dib").write_bytes(synth.dib(Image.new("RGB", (7, 2), (200, 100, 0)), bpp=24))
     (out / "ini" / "synth.ini").write_bytes("[Button.PushButton(Hot)]\nTextColor=1 2 3 ; c\n".encode("utf-16le"))
     # One of each DIB format the corpus uses, and a couple of real layouts.
     seen = set()
     for path in OFFICIAL:
         if not path.exists():
             continue
+        if Image is None:
+            (out / "theme" / path.name).write_bytes(path.read_bytes())
         found = resources(path.read_bytes())
         for (kind, name), raw in found.items():
             if kind == 2 and len(raw) >= 16:
@@ -75,7 +84,7 @@ def main(out: Path) -> None:
                       and name != "THEMES_INI")
         if inis:
             (out / "ini" / f"{path.stem}.ini").write_bytes(found["TEXTFILE", inis[0]])
-    print(f"seeds: {len(os.listdir(out / 'dib'))} dib, {len(os.listdir(out / 'ini'))} ini, 1 theme")
+    print(f"seeds: {len(os.listdir(out / 'dib'))} dib, {len(os.listdir(out / 'ini'))} ini, {len(os.listdir(out / 'theme'))} theme")
 
 
 if __name__ == "__main__":
