@@ -491,7 +491,6 @@ int build(const QString &name, QString dir)
     return 0;
 }
 
-// Building Plasma's widgets (build-forks.sh): a series' image, Qt floor,
 // At login (XPlasma's plasma-workspace env script): XPlasma's builds of
 // Plasma's widgets still right for the Plasma there is, after an upgrade.
 // Says what it changed, if anything.
@@ -518,7 +517,7 @@ int checkForks()
     return 0;
 }
 
-// sources and targets, one per line ("image IMAGE", "qtfloor 6.10",
+// sources and targets, one per line ("qtfloor 6.10",
 // "source PROJECT VERSION SHA256", "target PROJECT ID").
 int forkInfo(const QString &name)
 {
@@ -528,7 +527,6 @@ int forkInfo(const QString &name)
         err() << "xplasma: " << error << Qt::endl;
         return 1;
     }
-    out() << "image " << s->image << Qt::endl;
     out() << "qtfloor " << s->qtFloor << Qt::endl;
     for (const forks::Source &src : s->sources)
         out() << "source " << src.project << ' ' << src.version << ' ' << src.sha256 << Qt::endl;

@@ -6,11 +6,10 @@
 #   ./build.sh linux                       the Linux release: app, both styles
 #                                          and every series' widgets, cross-built
 #                                          against pinned SDKs (cmake/sdk/)
-#   ./build.sh dev|release                 legacy container builds (release CI)
 # QT_MAJORS=6 shortens an iteration, but leaves the stage non-installable
 # (linux: unstaged, since a release is all or nothing).
 set -eu
-usage="usage: $0 native [PLASMA_SERIES...] | linux | dev | release"
+usage="usage: $0 native [PLASMA_SERIES...] | linux"
 [ "$#" -gt 0 ] || { echo "$usage" >&2; exit 2; }
 mode="$1"
 shift
@@ -18,8 +17,6 @@ root="$(cd "$(dirname "$0")" && pwd)"
 . "$root/cmake/jobs.sh"
 case "$mode" in
   native|linux) ;;
-  dev)     image=localhost/xplasma-dev:3.8.1x; prefix6=; prefix5= ;;
-  release) image=localhost/xplasma-release:2;  prefix6='$QT6_DIR'; prefix5='$QT5_DIR' ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
 
@@ -51,7 +48,7 @@ if [ "$mode" = native ]; then
     cmake --install "$root/build/native-qt$m" --prefix "$stage"
   done
   if [ "$#" -gt 0 ]; then
-    XPLASMA="$stage/bin/xplasma" CONTAINER=native "$root/build-forks.sh" "$@"
+    XPLASMA="$stage/bin/xplasma" "$root/build-forks.sh" "$@"
     for series in "$@"; do
       out="$root/build/plasma/$series/out/plasma"
       [ -d "$out/applets" ] || { echo "missing Plasma $series build: $out" >&2; exit 1; }
@@ -151,32 +148,5 @@ elif [ "$mode" = linux ]; then
     cp -a "$out" "$stage/lib/xplasma/forks/$series/"
   done
   stage_commit
-else
-  [ "$#" -eq 0 ] || { echo "Plasma series are supported only for native builds" >&2; exit 2; }
-  # The old container path is kept for the existing release CI until its
-  # cross-toolchain replacement is ready. Docker writes as the invoking user.
-  container="${CONTAINER:-podman}"
-  as_user=
-  [ "$container" = docker ] && as_user="--user $(id -u):$(id -g) -e HOME=/tmp"
-  "$container" run --rm $as_user -v "$root:/src" -w /src "$image" sh -ec "
-for m in 6 5; do
-  if [ \$m = 6 ]; then qt=$prefix6; else qt=$prefix5; fi
-  cmake -S . -B build/$mode-qt\$m -G Ninja -DQT_MAJOR=\$m \
-        -DCMAKE_BUILD_TYPE=$( [ "$mode" = release ] && echo Release || echo RelWithDebInfo ) \
-        \${qt:+-DCMAKE_PREFIX_PATH=\$qt} -DCMAKE_INSTALL_PREFIX=/src/build/$mode >/dev/null
-  cmake --build build/$mode-qt\$m
-  cmake --install build/$mode-qt\$m >/dev/null
-done"
-  # Legacy release CI builds the forks separately and then stages them here.
-  rm -rf "$root/build/$mode/lib/xplasma/forks"
-  for out in "$root"/build/plasma/*/out; do
-    [ -d "$out/plasma/applets" ] || continue
-    series="$(basename "$(dirname "$out")")"
-    mkdir -p "$root/build/$mode/lib/xplasma/forks/$series"
-    cp -a "$out/plasma" "$root/build/$mode/lib/xplasma/forks/$series/"
-  done
-  if [ "$mode" = release ]; then
-    for m in 6 5; do "$root/check-abi.sh" "$root/build/$mode/lib/xplasma/qt$m/styles/libxplasma.so"; done
-  fi
 fi
 echo "installed into build/$mode"

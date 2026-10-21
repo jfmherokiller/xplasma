@@ -27,7 +27,7 @@ xp2plasma carried.
 | `tests/app/` | QtTest for the app. |
 | `tests/oracle/` | Dev tooling (Python) that holds the style against the Windows XP reference VM (`styles_matrix.py`, …). |
 | `refharness/` | The programs that run inside the XP VM and dump what real uxtheme draws. |
-| `containers/` | Legacy CI images for dev, portable release, and per-series widget builds; normal native builds do not use them. |
+| `containers/` | The dev image: only `refharness/build.sh` (mingw-w64, for the XP-side tools) and `fuzz.sh` still use it. |
 | `cmake/sdk/`, `cmake/qt5-moc/`, `cmake/toolchains/` | The Linux release build's pinned SDK, its host tools and its Clang cross toolchain. |
 | `project.ini` | The project's own settings: its release number (a whole number, one up per release: Setup offers Update over a lower one), its issue tracker, where it checks for a newer XPlasma, and the Internet Archive. The build writes them into `app/project.h`. |
 | `docs/xp2plasma/` | xp2plasma's README and visual notes, kept for reference. |
@@ -132,13 +132,6 @@ stage) -- and `./package.sh linux` makes `build/XPlasma-Setup` of it, refusing
 a tree that lacks any series in `forks.json`. No Linux binary is executed on
 FreeBSD.
 
-The legacy portable `release` mode still uses a container in CI until CI
-moves to `linux`:
-
-```console
-$ podman build -t xplasma-release:2 -f containers/release.Containerfile containers
-$ ./build.sh release
-```
 
 Complete builds stage into `build/<mode>/`: `bin/xplasma` (the CLI),
 `bin/xplasma-edit` (XPlasma Properties), style plugins in
@@ -179,7 +172,7 @@ $ ./build.sh linux && ./package.sh linux   # build/XPlasma-Setup
 From a checkout, for development:
 
 ```console
-$ ./install.sh native|dev|release [PREFIX]   # PREFIX defaults to ~/.local
+$ ./install.sh native [PREFIX]   # PREFIX defaults to ~/.local
 $ xplasma setup --download-media         # or --media PATH/TO/XP.iso (or its I386 folder)
 $ xplasma check                          # whether this desktop can take the XP look (--json for Setup)
 $ xplasma list                           # the styles, themes and Classic schemes it found
@@ -289,11 +282,10 @@ $ XPLASMA_TEST_HOST=tester@linux-box ci/release.sh       # build, test, package
 $ PUBLISH=1 TIGRIS_BUCKET=xplasma TIGRIS_PUBLIC_URL=https://xplasma.t3.tigrisfiles.io ci/release.sh
 ```
 
-`.tangled/workflows/build.yml` (manual runs on `trunk`) still runs the
-legacy container build on Tangled's CI, until it's retired. Published, every
-object is at `https://xplasma.t3.tigrisfiles.io/KEY` (`TIGRIS_PUBLIC_URL`):
+Published, every object is at `https://xplasma.t3.tigrisfiles.io/KEY`
+(`TIGRIS_PUBLIC_URL`):
 
-| A manual run with publishing enabled | Goes to |
+| A run with `PUBLISH=1` | Goes to |
 |------|---------|
 | every one | `builds/COMMIT/XPlasma-Setup`, `builds/trunk/XPlasma-Setup` |
 | with a `Version` not yet released | also `releases/N/XPlasma-Setup` and `SHA256SUMS`, `latest/XPlasma-Setup`, `latest.json` |
@@ -301,8 +293,7 @@ object is at `https://xplasma.t3.tigrisfiles.io/KEY` (`TIGRIS_PUBLIC_URL`):
 project.ini's `Notes` become latest.json's notes, which XPlasma's update box
 shows. `ci/release.sh` keeps nothing in the bucket: a runner keeps its own
 `build/` (the SDKs, built once, are most of the first run's time:
-`docs/build-times.md`). The legacy Tangled job keeps its builds of Plasma's
-widgets there (`cache/forks/`).
+`docs/build-times.md`).
 
 Once, with the Tigris CLI (`npm install -g @tigrisdata/cli`, `tigris login`):
 
@@ -311,9 +302,9 @@ $ tigris buckets create BUCKET --public
 $ tigris access-keys create xplasma-ci --bucket BUCKET --role Editor
 ```
 
-then the key's ID and secret into the Tangled repository's Settings → Secrets
-as `TIGRIS_STORAGE_ACCESS_KEY_ID` and `TIGRIS_STORAGE_SECRET_ACCESS_KEY`,
-`TIGRIS_BUCKET` and `TIGRIS_PUBLIC_URL` in the workflow, and in project.ini
+then the key's ID and secret into the release job's environment as
+`TIGRIS_STORAGE_ACCESS_KEY_ID` and `TIGRIS_STORAGE_SECRET_ACCESS_KEY`, with
+`TIGRIS_BUCKET` and `TIGRIS_PUBLIC_URL`, and in project.ini
 `UpdatesUrl=PUBLIC_URL/latest.json` (and `IssuesUrl`, the repository's
 issues).
 

@@ -4,12 +4,14 @@
 // into their plugins (from 6.5 on) and so can't be patched from the home
 // folder: each series' upstream source (pinned tarballs), patched with the
 // same rules as the packaged widgets (overrides/patches.json) -- or the
-// series' own where its source has moved on -- and built by build-forks.sh.
-// Native builds use this host's Qt/KDE; portable releases use a toolchain at
-// the series' Qt floor. QML stays as source in the resulting plugins.
+// series' own where its source has moved on. build-forks.sh builds them
+// against this host's Qt/KDE; the Linux release cross-builds them against
+// each series' pinned SDK at its Qt floor (cmake/forks.cmake). QML stays as
+// source in the resulting plugins.
 //
-// overrides/forks.json holds each series: its source tarballs, Qt floor,
-// legacy release image, and per-widget patch and registration details.
+// overrides/forks.json holds each series: its source tarballs, Qt floor, the
+// Arch Linux Archive snapshots its SDK comes from, and per-widget patch and
+// registration details.
 #include "app/session.h"
 #include "app/state.h"
 
@@ -46,7 +48,6 @@ struct Widget
 struct Series
 {
     QString name;      // "6.6"
-    QString image;     // legacy portable release image
     QString qtFloor;   // the oldest Qt this Plasma series runs on ("6.10"): the plugins need no newer
     QList<Source> sources;
     QList<Widget> widgets;

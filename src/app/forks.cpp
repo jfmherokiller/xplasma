@@ -98,7 +98,6 @@ std::optional<Series> series(const QString &name, QString *error)
     const QJsonObject o = all.value(name).toObject();
     Series s;
     s.name = name;
-    s.image = o.value(QStringLiteral("image")).toString();
     s.qtFloor = o.value(QStringLiteral("qtFloor")).toString();
     const QJsonObject sources = o.value(QStringLiteral("sources")).toObject();
     for (auto it = sources.begin(); it != sources.end(); ++it) {

@@ -3,17 +3,17 @@
 # XPlasma-Setup: the wizard with a tar payload, its offset (8 bytes,
 # little-endian), and "XPLSETUP" appended (src/app/wizard/main.cpp).
 #
-#   ./package.sh linux|release|dev   writes build/XPlasma-Setup
+#   ./package.sh linux   writes build/XPlasma-Setup
 #
 # All or nothing: the payload must hold both styles and the widgets of every
 # Plasma series in forks.json.
 set -eu
-usage="usage: $0 linux|release|dev"
+usage="usage: $0 linux"
 [ "$#" -gt 0 ] || { echo "$usage" >&2; exit 2; }
 mode="$1"
 root="$(cd "$(dirname "$0")" && pwd)"
 case "$mode" in
-  linux|release|dev) from="$root/build/$mode"; out="$root/build/XPlasma-Setup" ;;
+  linux) from="$root/build/$mode"; out="$root/build/XPlasma-Setup" ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
 for f in bin/xplasma bin/xplasma-edit bin/xplasma-setup \

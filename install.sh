@@ -1,18 +1,19 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Install a build (./build.sh native|dev|release) onto this machine.
+# Install a native build (./build.sh native) onto this machine. (The Linux
+# release installs through its Setup wizard: ./package.sh linux.)
 #
-#   ./install.sh native|dev|release [PREFIX]      PREFIX defaults to ~/.local
+#   ./install.sh native [PREFIX]      PREFIX defaults to ~/.local
 #
 # Copies build/<mode>/ into PREFIX -- bin/xplasma, bin/xplasma-edit, the style
 # plugins and the builds of Plasma's widgets under lib/xplasma/, and the
 # desktop entries, pointed at the installed editor. (Styling Qt apps is `xplasma apply`'s job: it copies
 # the plugin to where the session's Qt looks.)
 set -eu
-[ "$#" -gt 0 ] || { echo "usage: $0 native|dev|release [PREFIX]" >&2; exit 2; }
+[ "$#" -gt 0 ] || { echo "usage: $0 native [PREFIX]" >&2; exit 2; }
 mode="$1"
 case "$mode" in
-  native|dev|release) ;;
+  native) ;;
   *) echo "install.sh requires a build for this host; $mode is not installable" >&2; exit 2 ;;
 esac
 prefix="${2:-$HOME/.local}"
