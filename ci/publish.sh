@@ -15,15 +15,20 @@ cd "$here"
 : "${TIGRIS_BUCKET:?which Tigris bucket}"
 setup=build/XPlasma-Setup
 [ -x "$setup" ] || { echo "publish: no $setup (./package.sh)" >&2; exit 1; }
-base="${TIGRIS_PUBLIC_URL:?the bucket'"'"'s public address}"
+base="${TIGRIS_PUBLIC_URL:?the public address of the bucket}"
 version="$(sed -n 's/^Version=//p' project.ini)"
-sha="$(sha256sum "$setup" | cut -d' ' -f1)"
+if command -v sha256sum >/dev/null 2>&1; then
+    sha="$(sha256sum "$setup" | cut -d' ' -f1)"
+else
+    sha="$(sha256 -q "$setup")"   # (FreeBSD's)
+fi
+commit="$(git rev-parse HEAD)"
 put() {   # FILE KEY CACHE-CONTROL
     ci/tigris.sh cp "$1" "t3://$TIGRIS_BUCKET/$2" --cache-control "$3"
     echo "  $base/$2"
 }
-echo "build ${TANGLED_SHA:-local}:"
-put "$setup" "builds/${TANGLED_SHA:-local}/XPlasma-Setup" 'public, max-age=31536000, immutable'
+echo "build $commit:"
+put "$setup" "builds/$commit/XPlasma-Setup" 'public, max-age=31536000, immutable'
 put "$setup" builds/trunk/XPlasma-Setup 'public, max-age=300'
 
 # A Version not yet released: this build is that release.

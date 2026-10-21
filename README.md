@@ -275,14 +275,23 @@ isn't installed with XPlasma.
 
 ## CI
 
-`.tangled/workflows/build.yml` runs only when manually triggered on `trunk`;
-pushes do not start CI. It runs on Tangled's CI (a spindle, on its
-microVM engine with Docker): the release image, `./build.sh release`, the
-tests, Plasma's widgets (`ci/forks.sh`), `./package.sh`, then
-optionally `ci/publish.sh` into a public Tigris bucket. Publishing is disabled
-by default (`PUBLISH: "0"` in the workflow); set it to `"1"` to publish
-every object at
-`https://xplasma.t3.tigrisfiles.io/KEY` (`TIGRIS_PUBLIC_URL`):
+The release job is `ci/release.sh`, for whatever runs it (a self-hosted
+runner, cron, a person) on a FreeBSD or Linux machine with what
+`./build.sh linux` needs: `./build.sh linux`, the tests, `./package.sh
+linux`, then with `PUBLISH=1` `ci/publish.sh` into a public Tigris bucket
+(that needs Node, `curl` and `jq` besides). The tests are the cross-built
+Linux programs: they run in place on a Linux machine, or on
+`XPLASMA_TEST_HOST` (an ssh destination: a Linux machine with Qt 6.8 or newer)
+from elsewhere; without either, the job says it skipped them.
+
+```console
+$ XPLASMA_TEST_HOST=tester@linux-box ci/release.sh       # build, test, package
+$ PUBLISH=1 TIGRIS_BUCKET=xplasma TIGRIS_PUBLIC_URL=https://xplasma.t3.tigrisfiles.io ci/release.sh
+```
+
+`.tangled/workflows/build.yml` (manual runs on `trunk`) still runs the
+legacy container build on Tangled's CI, until it's retired. Published, every
+object is at `https://xplasma.t3.tigrisfiles.io/KEY` (`TIGRIS_PUBLIC_URL`):
 
 | A manual run with publishing enabled | Goes to |
 |------|---------|
@@ -290,10 +299,10 @@ every object at
 | with a `Version` not yet released | also `releases/N/XPlasma-Setup` and `SHA256SUMS`, `latest/XPlasma-Setup`, `latest.json` |
 
 project.ini's `Notes` become latest.json's notes, which XPlasma's update box
-shows. The builds of Plasma's widgets are kept in the
-bucket (`cache/forks/`) under a hash of each series' patched source, image
-and build script, so a series is only compiled again when one of those
-changes; the series build side by side, sharing the machine's compile jobs.
+shows. `ci/release.sh` keeps nothing in the bucket: a runner keeps its own
+`build/` (the SDKs, built once, are most of the first run's time:
+`docs/build-times.md`). The legacy Tangled job keeps its builds of Plasma's
+widgets there (`cache/forks/`).
 
 Once, with the Tigris CLI (`npm install -g @tigrisdata/cli`, `tigris login`):
 
