@@ -24,6 +24,15 @@ here used half of zettai.
 | Nothing changed | zettai | 2 s | SDK checks, Ninja no-op, ABI check |
 | App and both styles, from scratch (SDK ready) | zettai | 1 min 51 s – 2 min 1 s | 48 compiles over the two Qt majors |
 | Reconfigure + sysroot reassembly + app | zettai | 5 min 17 s | after an SDK script change |
+| Qt 6.10.2 qtshadertools, host, `-j8` | zettai | 1 min 53 s | through the SDK script; Firefox open |
+| Qt 6.10.2 qtdeclarative, host, `-j8` | zettai | **27 min 41 s** | Firefox open, otherwise unused |
+| Qt 6.10.2 qtwayland, expat, wayland-scanner 1.24.0, pkgconf 3.0.7 | zettai | 4 s, 4 s, 1 s, 2 s | |
+| Host tools already built (repeat run) | zettai | 3 s | Ninja finds nothing to do; nothing reinstalled |
+| A series' downloads (~480 Arch packages) | zettai | ~6 min | 6.7's, over a home connection; cached afterwards |
+| A series' sysroot, assembled, fixed up and checked | zettai | 43–45 s | 6.6 (478 packages), 6.7 (496) |
+| KConfig's compiler, host | zettai | 7–9 s | |
+| A series' whole SDK, nothing new (repeat run) | zettai | ~3 s | |
+| Everything but downloads, from scratch | zettai | **22 min 26 s** | Qt 6.8.3's whole qtbase for the host (link-checked), Qt 5's moc, the base sysroot, app and styles; resolver runs alongside |
 
 ## Experiments
 

@@ -1,6 +1,8 @@
 {
  "6.6": {
   "image": "xplasma-plasma:6.6",
+  "archSnapshot": "2026/04/10",
+  "archQtSnapshot": "2026/03/20",
   "qtFloor": "6.10",
   "sources": {
    "plasma-workspace": {
@@ -170,6 +172,8 @@
  },
  "6.7": {
   "image": "xplasma-plasma:6.7",
+  "archSnapshot": "2026/09/12",
+  "archQtSnapshot": "2026/03/20",
   "qtFloor": "6.10",
   "sources": {
    "plasma-workspace": {
@@ -339,6 +343,8 @@
  },
  "6.8": {
   "image": "xplasma-plasma:6.8",
+  "archSnapshot": "2026/10/16",
+  "archQtSnapshot": "2026/09/30",
   "qtFloor": "6.11",
   "sources": {
    "plasma-workspace": {

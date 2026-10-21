@@ -93,8 +93,14 @@ elif [ "$mode" = linux ]; then
   export OBJDUMP CXXFILT
   echo "host compiler: $XPLASMA_HOST_CC"
   sdk="${XPLASMA_SDK_HOME:-$root/build/sdk}"
-  cmake -DSDK="$sdk" -DHOST_CC="$XPLASMA_HOST_CC" -DHOST_CXX="$XPLASMA_HOST_CXX" -DJOBS="$JOBS" \
-        -P "$root/cmake/sdk/linux.cmake"
+  set -- -DSDK="$sdk" -DHOST_CC="$XPLASMA_HOST_CC" -DHOST_CXX="$XPLASMA_HOST_CXX" -DOBJDUMP="$OBJDUMP" -DJOBS="$JOBS"
+  cmake "$@" -P "$root/cmake/sdk/linux.cmake"
+  # Every Plasma series' SDK, for its widget forks (forks.json's series are
+  # its top-level keys, one per line: ` "6.6": {`).
+  for series in $(sed -n 's/^ "\([0-9.]*\)": {$/\1/p' "$root/src/app/overrides/forks.json"); do
+    cmake "$@" -DSERIES="$series" -P "$root/cmake/sdk/plasma.cmake"
+  done
+  set --
   sysroot="$sdk/sysroot"
   qt6="$sysroot/opt/qt/6.8.3/gcc_64"
   qt5="$sysroot/opt/qt/5.15.2/gcc_64"
@@ -103,8 +109,8 @@ elif [ "$mode" = linux ]; then
   unset PKG_CONFIG_PATH
   for m in ${QT_MAJORS:-6 5}; do
     case "$m" in
-      6) qt="$qt6"; set -- "-DQT_HOST_PATH=$sdk/host/qt6" ;;
-      5) qt="$qt5"; set -- "-DXPLASMA_QT5_MOC=$sdk/host/qt5-moc/moc" ;;
+      6) qt="$qt6"; set -- "-DQT_HOST_PATH=$sdk/host/qt-6.8.3" ;;
+      5) qt="$qt5"; set -- "-DXPLASMA_QT5_MOC=$sdk/host/build/qt5-moc/moc" ;;
       *) echo "unknown Qt major: $m" >&2; exit 2 ;;
     esac
     # (From scratch only when the SDK or the compiler changed: the cache

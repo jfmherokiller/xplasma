@@ -87,15 +87,33 @@ suitable Clang on `PATH`, or the one `XPLASMA_HOST_CC` names, and uses the
 (Clang 23) both build it, and the Qt 6 style built on FreeBSD loads into
 openSUSE's Qt 6.11.
 
-Everything else is pinned, with its SHA-256, in
-`cmake/sdk/linux-x86_64.sources`, and `cmake/sdk/linux.cmake` (run by
-`build.sh`) fetches it into the ignored `build/sdk/`:
-- **the sysroot**: Rocky 9's glibc 2.34 and GCC 11 runtime, and Qt's own
-  Linux binaries of 6.8.3 and 5.15.2. It's pruned to what linking reads, and
-  nothing in it is executable.
-- **host tools**: Qt 6.8.3's code generators, built from source with the
-  same Clang, and Qt 5.15.2's moc, built by `cmake/qt5-moc/` (Qt 5's own
-  build wants make and Perl).
+Everything else is pinned, with its SHA-256, under `cmake/sdk/`, and
+`build.sh` fetches and builds it into the ignored `build/sdk/`. The first run
+takes a while (Qt's tools are built from source: see `docs/build-times.md`);
+after that a run with nothing new takes seconds.
+- **the base** (`linux-x86_64.sources`, `linux.cmake`), for the app and the
+  styles: a sysroot of Rocky 9's glibc 2.34 and GCC 11 runtime, and Qt's own
+  Linux binaries of 6.8.3 and 5.15.2; Qt 6.8.3's code generators, built from
+  source with the same Clang, and Qt 5.15.2's moc, built by `cmake/qt5-moc/`
+  (Qt 5's own build wants make and Perl).
+- **one SDK per Plasma series** (`plasma-SERIES.sources`, `plasma.cmake`),
+  for its widget forks: Rocky's base plus Arch Linux's KDE, Plasma and
+  libraries from the Arch Linux Archive snapshot `forks.json` names, and Qt
+  at the series' oldest supported version (from an earlier snapshot when
+  needed); host builds of exactly that Qt, of KConfig's compiler and
+  wayland-scanner at the snapshot's versions, and of pkgconf
+  (`cmake/pkgconf/`, `cmake/wayland-scanner/`, with expat). Its
+  `tools.cmake` binds a fork build to those tools.
+
+The host is kept out: host tools may link only the host's base system
+(`libc`, `libm`, the C++ runtime) and what the SDK built, and are checked;
+Qt's are built with every optional system library off. Every sysroot is
+pruned to what a build reads and made non-executable, and a series' sysroot
+is fixed up so nothing in it points at the host -- absolute symlinks, CMake
+packages naming `/usr` paths, one package's prefix bug, requests for a newer
+Qt than the series' -- and then checked for exactly that.
+`cmake/sdk/resolve-plasma.cmake -DSERIES=6.8` (by hand, when a series moves
+to another snapshot) works out a series' packages and pins them.
 
 Qt 6.8 is Debian 13's Qt, the oldest that Plasma 6.3 (the oldest supported)
 runs on. A release is all or nothing, and
