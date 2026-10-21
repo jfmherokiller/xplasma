@@ -14,6 +14,7 @@ usage="usage: $0 native [PLASMA_SERIES...] | linux | dev | release"
 mode="$1"
 shift
 root="$(cd "$(dirname "$0")" && pwd)"
+. "$root/cmake/jobs.sh"
 case "$mode" in
   native|linux) ;;
   dev)     image=localhost/xplasma-dev:3.8.1x; prefix6=; prefix5= ;;
@@ -42,7 +43,7 @@ if [ "$mode" = native ]; then
     case "$m" in 6|5) ;; *) echo "unknown Qt major: $m" >&2; exit 2 ;; esac
     cmake -S "$root" -B "$root/build/native-qt$m" -G Ninja -DQT_MAJOR="$m" \
           -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX="$root/build/native"
-    cmake --build "$root/build/native-qt$m"
+    cmake --build "$root/build/native-qt$m" --parallel "$JOBS"
   done
   stage_begin
   for m in ${QT_MAJORS:-6 5}; do
@@ -92,7 +93,7 @@ elif [ "$mode" = linux ]; then
   export OBJDUMP CXXFILT
   echo "host compiler: $XPLASMA_HOST_CC"
   sdk="${XPLASMA_SDK_HOME:-$root/build/sdk}"
-  cmake -DSDK="$sdk" -DHOST_CC="$XPLASMA_HOST_CC" -DHOST_CXX="$XPLASMA_HOST_CXX" -DJOBS="${JOBS:-3}" \
+  cmake -DSDK="$sdk" -DHOST_CC="$XPLASMA_HOST_CC" -DHOST_CXX="$XPLASMA_HOST_CXX" -DJOBS="$JOBS" \
         -P "$root/cmake/sdk/linux.cmake"
   sysroot="$sdk/sysroot"
   qt6="$sysroot/opt/qt/6.8.3/gcc_64"
@@ -117,7 +118,7 @@ elif [ "$mode" = linux ]; then
           -DXPLASMA_HOST_CXX="$XPLASMA_HOST_CXX" -DCMAKE_PREFIX_PATH="$qt" \
           "$@" -DCMAKE_INSTALL_PREFIX="$root/build/linux"
     printf '%s\n' "$id" > "$root/build/linux-qt$m/.xplasma-sdk-id"
-    cmake --build "$root/build/linux-qt$m" --parallel "${JOBS:-3}"
+    cmake --build "$root/build/linux-qt$m" --parallel "$JOBS"
     "$root/check-abi.sh" "$root/build/linux-qt$m/libxplasma.so"
   done
   echo "build/linux-qt{6,5} built and checked; build/linux not staged:" >&2

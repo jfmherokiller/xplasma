@@ -1,0 +1,50 @@
+# Build times
+
+How long each part of the build takes, measured, so caching decisions (CI
+especially) rest on numbers. Wall-clock times; "cold" means nothing built
+yet (downloads already present unless noted).
+
+## Machines
+
+| Name | CPU | Cores | RAM | OS | Compiler |
+|---|---|---|---|---|---|
+| zettai | Intel i7-10610U @ 1.80 GHz (laptop) | 4 cores / 8 threads | 16 GB | FreeBSD 15.1 | Clang 19.1.7 (llvm19) |
+
+The scripts run at the lowest priority, one compile per hardware thread but no
+more than one per GB of memory free when they start (`cmake/jobs.sh`; `NICE`
+and `JOBS` override). So a busy desktop gets fewer jobs, and timings taken
+while the machine was in use are slower: rows say so. Before 2026-10-21 they
+ran 3 (the Linux build and its SDK) or 4 (native fork builds), so older rows
+here used half of zettai.
+
+## `./build.sh linux`
+
+| What | Machine | Time | Notes |
+|---|---|---|---|
+| Nothing changed | zettai | 2 s | SDK checks, Ninja no-op, ABI check |
+| App and both styles, from scratch (SDK ready) | zettai | 1 min 51 s – 2 min 1 s | 48 compiles over the two Qt majors |
+| Reconfigure + sysroot reassembly + app | zettai | 5 min 17 s | after an SDK script change |
+
+## Experiments
+
+Numbers from work not (yet) in the build, kept for comparison.
+
+| What | Machine | Time | Notes |
+|---|---|---|---|
+| Qt 6.12.0 qtbase, whole host build, at `-j4` | zettai | steps 139–696 of 1941 in 8 min 16 s (67 steps/min) | interrupted and resumed; then switched to `-j8` |
+| … the same at `-j8` | zettai | 461 steps in 5 min 21 s (86 steps/min) | 1.3× `-j4`: hyperthreads |
+| Qt 6.12.0 qtbase, whole host build, from scratch, `-j8` | zettai | **16 min 26 s** (30 s configure) | 1525 steps; every host library and platform feature off, so it links only to FreeBSD's base system |
+| Qt 6.12.0 qtshadertools, host, `-j8` | zettai | 1 min 30 s | 77 steps |
+| Qt 6.12.0 qtdeclarative, host, `-j8` | zettai | **26 min 10 s** | 3849 steps: the biggest single piece |
+| expat 2.9.0 + wayland-scanner 1.26.0, host | zettai | 5 s | |
+| kconfig_compiler (KConfig 6.31.0), host | zettai | 7 s | |
+| Arch 2026-10-16 snapshot: 422 packages for Plasma 6.8 | zettai | ~7 min download | 390 MB compressed, 1.2 GB unpacked; first attempt at a package set, not trimmed |
+| plasma-workspace 6.8 configure (cross) | zettai | ~1 min | |
+| systemtray + notifications forks (cross), `-j8` | zettai | **4 min 24 s** | 250 steps; Clang 19, Rocky's GCC 11 runtime, Arch's KF 6.31 and Qt 6.12 |
+| taskmanager + panel forks (cross), `-j8` | zettai | 15 s | 40 steps, after the above (shared pieces already built) |
+| Qt 6.11.2 qtbase, host, from scratch | zettai | 26 min 17 s | **machine busy**: ran alongside the sysroot assembly and a desktop session; compare 16 min 26 s for 6.12 idle |
+| Qt 6.11.2 qtshadertools, host | zettai | 3 min 41 s | busy (as above) |
+| Qt 6.11.2 qtdeclarative, host | zettai | ~52 min | **not comparable**: half at nice 20 while the desktop was in use, half at nice 5 |
+| Qt 6.11.2 qtwayland, host | zettai | 1 s | the scanner tools come with it; nothing else is built |
+| all four forks against Qt 6.11 (cross), nice 5 | zettai | 4 min 14 s + 21 s | workspace's 250 steps, then desktop's |
+| Plasma 6.8 sysroot, assembled from scratch | zettai | 7 min 57 s | 427 packages (Arch KF/Plasma 2026-10-16, Qt 6.11.2 from 2026-09-30) on Rocky's base, fix-ups and guard included; mostly downloading the Qt 6.11.2 packages, the rest were cached |

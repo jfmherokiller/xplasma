@@ -22,16 +22,10 @@
 # changing build/native). FORKS_PREPARE_ONLY=1 stops at the patched source.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
-# Compiling Plasma takes about a gigabyte a job: as many as this machine's
-# memory allows, never more than its processors (JOBS overrides).
+# (Every hardware thread, a gigabyte of memory each: cmake/jobs.sh.)
+. "$here/cmake/jobs.sh"
+jobs="$JOBS"
 container="${CONTAINER:-native}"
-if [ "$container" = native ]; then
-    jobs="${JOBS:-4}"
-else
-    jobs="${JOBS:-$(awk '/MemAvailable/ { print int($2 / 1100000) }' /proc/meminfo)}"
-    [ "$jobs" -le "$(nproc)" ] || jobs=$(nproc)
-fi
-[ "${jobs:-0}" -ge 1 ] || jobs=1
 # (Docker as the user, not root: build/ stays the user's -- see build.sh)
 as_user=
 [ "$container" = docker ] && as_user="--user $(id -u):$(id -g) -e HOME=/tmp"
