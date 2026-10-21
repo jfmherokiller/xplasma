@@ -27,7 +27,6 @@ xp2plasma carried.
 | `tests/app/` | QtTest for the app. |
 | `tests/oracle/` | Dev tooling (Python) that holds the style against the Windows XP reference VM (`styles_matrix.py`, …). |
 | `refharness/` | The programs that run inside the XP VM and dump what real uxtheme draws. |
-| `containers/` | The dev image: only `refharness/build.sh` (mingw-w64, for the XP-side tools) and `fuzz.sh` still use it. |
 | `cmake/sdk/`, `cmake/qt5-moc/`, `cmake/toolchains/` | The Linux release build's pinned SDK, its host tools and its Clang cross toolchain. |
 | `project.ini` | The project's own settings: its release number (a whole number, one up per release: Setup offers Update over a lower one), its issue tracker, where it checks for a newer XPlasma, and the Internet Archive. The build writes them into `app/project.h`. |
 | `docs/xp2plasma/` | xp2plasma's README and visual notes, kept for reference. |
@@ -244,7 +243,7 @@ $ QT_QPA_PLATFORM=offscreen build/native-qt6/tests/app/test-powerprompt  # share
 $ tests/app/plasmoid_smoke.sh THEME.json                    # the Start plasmoid loaded by Plasma (host only)
 $ QT_QPA_PLATFORM=offscreen build/native-qt6/src/app/xplasma-edit --screenshots OUT
 $ tests/oracle/styles_matrix.py OUT                     # the style against real XP (needs refharness/vm.sh)
-$ ./fuzz.sh [SECONDS]                                   # the core's parsers under libFuzzer
+$ ./fuzz.sh [SECONDS]                                   # the core's parsers under libFuzzer (FreeBSD's base Clang has it)
 ```
 
 Tests that need the official styles or the XP media find them where setup

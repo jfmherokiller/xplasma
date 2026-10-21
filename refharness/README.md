@@ -10,7 +10,7 @@ renderer has to match what comes back. PLAN.md §7.
 | `oracle.py` | host | Runs a job: builds an ISO, hot-swaps it into XP's CD drive, XP autoruns it, results come back over HTTP, and the black/white BMP pairs become RGBA PNGs. |
 | `uxdump.c` | XP | Draws `class part state w h` with real uxtheme, over black and over white, and records uxtheme's metrics. Loads non-applied styles through uxtheme's ordinals 2/3/16 (`OpenThemeFile`, `CloseThemeFile`, `OpenThemeDataFromFile`). |
 | `xput.c` | XP | PUTs a directory's files to the host (`10.0.2.2:8765`). |
-| `build.sh` | host | Cross-compiles both in the dev container: 32-bit, **no C runtime** (mingw-w64 now links the UCRT, which XP lacks), XP 5.1 subsystem. |
+| `build.sh` | host | Cross-compiles both with Clang and LLD against mingw-w64's headers and import libraries (`cmake/sdk/mingw.cmake`): 32-bit, **no C runtime** (mingw-w64 now links the UCRT, which XP lacks), XP 5.1 subsystem. |
 
 ```sh
 refharness/build.sh
