@@ -127,8 +127,13 @@ elif [ "$mode" = linux ]; then
     cmake --build "$root/build/linux-qt$m" --parallel "$JOBS"
     "$root/check-abi.sh" "$root/build/linux-qt$m/libxplasma.so"
   done
-  echo "build/linux-qt{6,5} built and checked; build/linux not staged:" >&2
-  echo "Plasma's widgets can't be cross-built yet, and a release is all or nothing" >&2
+  # Every series' widget forks, each against its own SDK.
+  for series in $(sed -n 's/^ "\([0-9.]*\)": {$/\1/p' "$root/src/app/overrides/forks.json"); do
+    cmake -DROOT="$root" -DSDK="$sdk" -DSERIES="$series" -DHOST_QT=6.8.3 -DHOST_CC="$XPLASMA_HOST_CC" \
+          -DHOST_CXX="$XPLASMA_HOST_CXX" -DOBJDUMP="$OBJDUMP" -DJOBS="$JOBS" -P "$root/cmake/forks.cmake"
+  done
+  echo "build/linux-qt{6,5} and build/linux-forks built and checked; build/linux not staged:" >&2
+  echo "staging the release comes next, and a release is all or nothing" >&2
   exit 1
 else
   [ "$#" -eq 0 ] || { echo "Plasma series are supported only for native builds" >&2; exit 2; }

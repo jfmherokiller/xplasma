@@ -1,0 +1,173 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Cross-build XPlasma's forks of one Plasma series' widgets for Linux, against
+# the series' SDK (cmake/sdk/plasma.cmake):
+#
+#   cmake -DROOT=. -DSDK=build/sdk -DSERIES=6.8 -DHOST_QT=6.8.3 -DHOST_CC=/abs/clang \
+#         -DHOST_CXX=/abs/clang++ -DOBJDUMP=/abs/llvm-objdump [-DJOBS=N] -P cmake/forks.cmake
+#
+# Into build/linux-forks/SERIES/:
+#   work/   the series' Plasma sources, patched by `xplasma fork-sources` (the
+#           CLI built for this host against the SDK's Qt: XPLASMA_HOST_TOOL)
+#   build/  a build tree per project: XPlasma's targets only
+#   out/plasma/applets/  the plugins, replaced only when every one is built
+#           and passes: no private Qt API, no Qt newer than the series'
+#           oldest, no glibc newer than 2.34
+cmake_minimum_required(VERSION 3.24)
+foreach(var ROOT SDK SERIES HOST_QT HOST_CC HOST_CXX OBJDUMP)
+  if(NOT ${var})
+    message(FATAL_ERROR "forks: set -D${var}")
+  endif()
+endforeach()
+if(NOT JOBS)
+  set(JOBS 3)
+endif()
+get_filename_component(ROOT "${ROOT}" ABSOLUTE)
+get_filename_component(SDK "${SDK}" ABSOLUTE)
+include("${ROOT}/cmake/sdk/common.cmake")
+set(series_sdk "${SDK}/plasma-${SERIES}")
+if(NOT EXISTS "${series_sdk}/tools.cmake")
+  message(FATAL_ERROR "forks: no SDK for Plasma ${SERIES} (cmake/sdk/plasma.cmake makes it)")
+endif()
+set(dir "${ROOT}/build/linux-forks/${SERIES}")
+file(MAKE_DIRECTORY "${dir}")
+
+# The CLI, for this host: fork-info and fork-sources.
+sdk_host_build(xplasma-host-tool "${ROOT}" TARGETS xplasma-cli
+  ARGS -DQT_MAJOR=6 -DXPLASMA_HOST_TOOL=ON -DCMAKE_PREFIX_PATH=${SDK}/host/qt-${HOST_QT}
+       -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DCMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH=OFF)
+set(xplasma "${SDK}/host/build/xplasma-host-tool/src/app/xplasma")
+if(SDK_HOST_BUILT)
+  sdk_check_host_links("${SDK}/host/build/xplasma-host-tool/src/app" "${SDK}/host/qt-${HOST_QT}/lib")
+endif()
+execute_process(COMMAND "${xplasma}" fork-info "${SERIES}" OUTPUT_VARIABLE info RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+  message(FATAL_ERROR "forks: xplasma fork-info ${SERIES} failed")
+endif()
+string(REGEX MATCH "qtfloor ([0-9.]+)" _ "${info}")
+set(qt_floor "${CMAKE_MATCH_1}")
+string(REGEX MATCHALL "source [^\n]+" sources "${info}")
+string(REGEX MATCHALL "target [^\n]+" targets "${info}")
+
+# The sources, pinned in forks.json (KDE's betas, x.y.90 and up, are in
+# unstable/), unpacked under the SDK's src/, then patched into work/.
+set(manifest "")
+foreach(line IN LISTS sources)
+  string(REPLACE " " ";" f "${line}")
+  list(GET f 1 project)
+  list(GET f 2 version)
+  list(GET f 3 sha)
+  set(where stable)
+  if(version MATCHES "\\.9[0-9]$")
+    set(where unstable)
+  endif()
+  string(APPEND manifest "${sha} https://download.kde.org/${where}/plasma/${version}/${project}-${version}.tar.xz\n")
+  set(version_${project} "${version}")
+endforeach()
+file(WRITE "${dir}/sources" "${manifest}")
+sdk_fetch("${dir}/sources" archives)
+foreach(archive IN LISTS archives)
+  sdk_unpack("${archive}" source)
+endforeach()
+execute_process(COMMAND "${xplasma}" fork-sources "${SERIES}" "${SDK}/src" "${dir}/work"
+                RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+  message(FATAL_ERROR "forks: xplasma fork-sources ${SERIES} failed")
+endif()
+
+# Each project: XPlasma's targets only, against the series' SDK. (From
+# scratch when the SDK or the compiler changed: the cache holds paths into both.)
+file(READ "${series_sdk}/sysroot/.xplasma-sdk-id" sdk_id)
+set(plugins "")
+set(projects "")
+foreach(line IN LISTS targets)
+  string(REPLACE " " ";" f "${line}")
+  list(GET f 1 project)
+  list(GET f 2 target)
+  list(APPEND projects "${project}")
+  list(APPEND targets_${project} "${target}")
+endforeach()
+list(REMOVE_DUPLICATES projects)
+foreach(project IN LISTS projects)
+  set(build "${dir}/build/${project}")
+  set(id "${sdk_id};${HOST_CC};${HOST_CXX}")
+  set(fresh "")
+  if(EXISTS "${build}/.xplasma-id")
+    file(READ "${build}/.xplasma-id" old)
+    if(NOT old STREQUAL id)
+      set(fresh --fresh)
+    endif()
+  endif()
+  message(STATUS "forks: Plasma ${SERIES}: ${project} ${version_${project}}: ${targets_${project}}")
+  execute_process(COMMAND "${CMAKE_COMMAND}" ${fresh} -S "${dir}/work/${project}-${version_${project}}"
+                    -B "${build}" -G Ninja -DCMAKE_MAKE_PROGRAM=${SDK_NINJA}
+                    -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBUILD_KCM_TABLET=OFF
+                    -DCMAKE_TOOLCHAIN_FILE=${ROOT}/cmake/toolchains/linux-x86_64-clang.cmake
+                    -DXPLASMA_LINUX_SYSROOT=${series_sdk}/sysroot
+                    -DXPLASMA_HOST_CC=${HOST_CC} -DXPLASMA_HOST_CXX=${HOST_CXX}
+                    -DCMAKE_PROJECT_INCLUDE_BEFORE=${series_sdk}/tools.cmake
+                  OUTPUT_FILE "${build}.configure.log" ERROR_FILE "${build}.configure.log"
+                  RESULT_VARIABLE rc)
+  if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "forks: ${project} didn't configure: see ${build}.configure.log")
+  endif()
+  file(WRITE "${build}/.xplasma-id" "${id}")
+  execute_process(COMMAND "${CMAKE_COMMAND}" --build "${build}" --target ${targets_${project}}
+                    --parallel ${JOBS}
+                  RESULT_VARIABLE rc)
+  if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "forks: ${project} didn't build")
+  endif()
+  foreach(target IN LISTS targets_${project})
+    list(APPEND plugins "${build}/bin/plasma/applets/${target}.so")
+  endforeach()
+endforeach()
+
+# Every plugin portable, or none is put out: public Qt API only, nothing past
+# the series' oldest Qt, glibc no newer than the app's.
+set(bad "")
+set(report "")
+foreach(so IN LISTS plugins)
+  get_filename_component(name "${so}" NAME)
+  execute_process(COMMAND "${OBJDUMP}" -T "${so}" OUTPUT_VARIABLE dump RESULT_VARIABLE rc)
+  if(NOT rc EQUAL 0)
+    string(APPEND bad "\n  ${name}: unreadable")
+    continue()
+  endif()
+  if(dump MATCHES "PRIVATE_API")
+    string(APPEND bad "\n  ${name}: uses Qt's private API")
+  endif()
+  string(REGEX MATCHALL "Qt_6\\.[0-9]+" qts "${dump}")
+  set(newest_qt 6.0)
+  foreach(v IN LISTS qts)
+    string(REPLACE "Qt_" "" v "${v}")
+    if(v VERSION_GREATER newest_qt)
+      set(newest_qt "${v}")
+    endif()
+  endforeach()
+  if(newest_qt VERSION_GREATER qt_floor)
+    string(APPEND bad "\n  ${name}: needs Qt ${newest_qt} (Plasma ${SERIES} runs on ${qt_floor})")
+  endif()
+  string(REGEX MATCHALL "GLIBC_[0-9.]+" glibcs "${dump}")
+  set(newest_glibc 2.0)
+  foreach(v IN LISTS glibcs)
+    string(REPLACE "GLIBC_" "" v "${v}")
+    if(v VERSION_GREATER newest_glibc)
+      set(newest_glibc "${v}")
+    endif()
+  endforeach()
+  if(newest_glibc VERSION_GREATER 2.34)
+    string(APPEND bad "\n  ${name}: needs glibc ${newest_glibc}")
+  endif()
+  string(APPEND report "\n  ok   ${name}  (Qt ${newest_qt} <= ${qt_floor}, glibc ${newest_glibc})")
+endforeach()
+if(bad)
+  message(FATAL_ERROR "forks: Plasma ${SERIES}'s plugins aren't portable:${bad}")
+endif()
+message(STATUS "forks: Plasma ${SERIES}:${report}")
+
+set(fresh_out "${dir}/.out-new")
+file(REMOVE_RECURSE "${fresh_out}")
+file(MAKE_DIRECTORY "${fresh_out}/plasma/applets")
+file(COPY ${plugins} DESTINATION "${fresh_out}/plasma/applets")
+file(REMOVE_RECURSE "${dir}/out")
+file(RENAME "${fresh_out}" "${dir}/out")

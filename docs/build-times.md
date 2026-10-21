@@ -32,6 +32,9 @@ here used half of zettai.
 | A series' sysroot, assembled, fixed up and checked | zettai | 43–45 s | 6.6 (478 packages), 6.7 (496) |
 | KConfig's compiler, host | zettai | 7–9 s | |
 | A series' whole SDK, nothing new (repeat run) | zettai | ~3 s | |
+| Host build of the xplasma CLI (`XPLASMA_HOST_TOOL`) | zettai | 2 min 23 s | against the SDK's Qt 6.8.3, `-j8` |
+| One series' four forks, cross-built and checked | zettai | 4 min 25 s – 5 min 2 s | 6.6, 6.7, 6.8; sources fetched and patched included |
+| All of the above, every series, SDK ready | zettai | **14 min 24 s** | |
 | Everything but downloads, from scratch | zettai | **22 min 26 s** | Qt 6.8.3's whole qtbase for the host (link-checked), Qt 5's moc, the base sysroot, app and styles; resolver runs alongside |
 
 ## Experiments

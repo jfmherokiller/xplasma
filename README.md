@@ -116,10 +116,18 @@ Qt than the series' -- and then checked for exactly that.
 to another snapshot) works out a series' packages and pins them.
 
 Qt 6.8 is Debian 13's Qt, the oldest that Plasma 6.3 (the oldest supported)
-runs on. A release is all or nothing, and
-Plasma's widgets can't be cross-built yet: `./build.sh linux` builds the app
-and both styles into `build/linux-qt{6,5}/` and runs `check-abi.sh` on them,
-then stops without staging `build/linux/`. `./package.sh linux` takes only a
+runs on.
+
+`./build.sh linux` builds the app and both styles into `build/linux-qt{6,5}/`
+and runs `check-abi.sh` on them, then cross-builds every series' widget forks
+(`cmake/forks.cmake`) into `build/linux-forks/SERIES/out/`: each series'
+Plasma source, patched by `xplasma fork-sources` (the CLI built for the host
+against the SDK's Qt, `-DXPLASMA_HOST_TOOL=ON`: it opens no archives, so it
+needs no compression libraries), configured with the series' `tools.cmake`,
+XPlasma's targets only. A series' plugins are put out only if every one uses
+public Qt API alone, nothing past the series' oldest Qt, and glibc 2.34 at
+most. A release is all or nothing, and staging it isn't done yet: the build
+stops without staging `build/linux/`. `./package.sh linux` takes only a
 `build/linux/` holding every Plasma series in `forks.json`. No Linux binary is
 executed on FreeBSD.
 

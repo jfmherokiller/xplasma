@@ -22,9 +22,23 @@ foreach(option ENABLE_TAR ENABLE_CPIO ENABLE_CAT ENABLE_UNZIP ENABLE_TEST ENABLE
                ENABLE_ICONV)
   set(${option} OFF CACHE BOOL "" FORCE)
 endforeach()
+# XPLASMA_HOST_TOOL: a build of the CLI that only the Linux cross-build runs
+# on its host (fork-info, fork-sources), which opens no archives: libarchive
+# without decompression or regex, so that host needs no libraries for it.
+option(XPLASMA_HOST_TOOL "Build the CLI only as the cross-build's host tool" OFF)
 foreach(option ENABLE_ZLIB ENABLE_BZip2 ENABLE_LZMA)
-  set(${option} ON CACHE BOOL "" FORCE)
+  if(XPLASMA_HOST_TOOL)
+    set(${option} OFF CACHE BOOL "" FORCE)
+  else()
+    set(${option} ON CACHE BOOL "" FORCE)
+  endif()
 endforeach()
+if(XPLASMA_HOST_TOOL)
+  set(POSIX_REGEX_LIB NONE CACHE STRING "" FORCE)
+  # (Nor FreeBSD's libmd for its hashes: its check would find it through the
+  # linker, then fail to locate it with the host's own packages kept out.)
+  set(LIBMD_FOUND FALSE CACHE INTERNAL "")
+endif()
 find_library(XPLASMA_BZIP2_STATIC NAMES libbz2.a)
 if(XPLASMA_BZIP2_STATIC)
   set(BZIP2_LIBRARY_RELEASE ${XPLASMA_BZIP2_STATIC} CACHE FILEPATH "" FORCE)
