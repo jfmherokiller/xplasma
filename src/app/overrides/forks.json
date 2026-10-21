@@ -170,7 +170,7 @@
  },
  "6.7": {
   "image": "xplasma-plasma:6.7",
-  "qtFloor": "6.11",
+  "qtFloor": "6.10",
   "sources": {
    "plasma-workspace": {
     "version": "6.7.5",
@@ -339,7 +339,7 @@
  },
  "6.8": {
   "image": "xplasma-plasma:6.8",
-  "qtFloor": "6.12",
+  "qtFloor": "6.11",
   "sources": {
    "plasma-workspace": {
     "version": "6.7.91",
