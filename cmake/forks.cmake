@@ -98,6 +98,11 @@ foreach(project IN LISTS projects)
     endif()
   endif()
   message(STATUS "forks: Plasma ${SERIES}: ${project} ${version_${project}}: ${targets_${project}}")
+  # (Configured already against this SDK: Ninja reruns CMake itself if the
+  # project's CMake files change.)
+  if(NOT fresh AND EXISTS "${build}/build.ninja")
+    set(rc 0)
+  else()
   execute_process(COMMAND "${CMAKE_COMMAND}" ${fresh} -S "${dir}/work/${project}-${version_${project}}"
                     -B "${build}" -G Ninja -DCMAKE_MAKE_PROGRAM=${SDK_NINJA}
                     -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBUILD_KCM_TABLET=OFF
@@ -107,6 +112,7 @@ foreach(project IN LISTS projects)
                     -DCMAKE_PROJECT_INCLUDE_BEFORE=${series_sdk}/tools.cmake
                   OUTPUT_FILE "${build}.configure.log" ERROR_FILE "${build}.configure.log"
                   RESULT_VARIABLE rc)
+  endif()
   if(NOT rc EQUAL 0)
     message(FATAL_ERROR "forks: ${project} didn't configure: see ${build}.configure.log")
   endif()

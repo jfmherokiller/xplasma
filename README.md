@@ -126,13 +126,14 @@ against the SDK's Qt, `-DXPLASMA_HOST_TOOL=ON`: it opens no archives, so it
 needs no compression libraries), configured with the series' `tools.cmake`,
 XPlasma's targets only. A series' plugins are put out only if every one uses
 public Qt API alone, nothing past the series' oldest Qt, and glibc 2.34 at
-most. A release is all or nothing, and staging it isn't done yet: the build
-stops without staging `build/linux/`. `./package.sh linux` takes only a
-`build/linux/` holding every Plasma series in `forks.json`. No Linux binary is
-executed on FreeBSD.
+most. Then it stages the release into `build/linux/` -- the app, both styles
+and every series' forks, or nothing (`QT_MAJORS=6` builds, but doesn't
+stage) -- and `./package.sh linux` makes `build/XPlasma-Setup` of it, refusing
+a tree that lacks any series in `forks.json`. No Linux binary is executed on
+FreeBSD.
 
-The legacy portable `release` mode still uses a container in CI while its
-remaining target SDKs and widget builds are being replaced:
+The legacy portable `release` mode still uses a container in CI until CI
+moves to `linux`:
 
 ```console
 $ podman build -t xplasma-release:2 -f containers/release.Containerfile containers
@@ -172,7 +173,7 @@ launch XPlasma. Choosing a look is XPlasma Properties' job, never the
 wizard's. Run again, it repairs or removes XPlasma.
 
 ```console
-$ ./build.sh release && ./package.sh release   # build/XPlasma-Setup
+$ ./build.sh linux && ./package.sh linux   # build/XPlasma-Setup
 ```
 
 From a checkout, for development:

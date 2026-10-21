@@ -45,4 +45,4 @@ done
 printf 'XPLSETUP' >> "$out.new"
 chmod +x "$out.new"
 mv "$out.new" "$out"
-echo "$out ($(du -h "$out" | cut -f1)), XPlasma from $from"
+echo "$out ($(wc -c < "$out" | awk '{ printf "%.1f MB", $1 / 1048576 }')), XPlasma from $from"

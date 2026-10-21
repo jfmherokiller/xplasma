@@ -1,13 +1,14 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Build/stage the app and style plugins, and optionally native Plasma widgets.
-# The target is always named: there is no default.
+# Build/stage the app, the style plugins and Plasma's widgets as XPlasma
+# builds them. The target is always named: there is no default.
 #   ./build.sh native [PLASMA_SERIES...]   host libraries, Qt 6 + Qt 5
-#   ./build.sh linux                       Linux Qt 6 + Qt 5 with isolated SDK
+#   ./build.sh linux                       the Linux release: app, both styles
+#                                          and every series' widgets, cross-built
+#                                          against pinned SDKs (cmake/sdk/)
 #   ./build.sh dev|release                 legacy container builds (release CI)
-# QT_MAJORS=6 shortens an iteration, but leaves the stage non-installable.
-# linux builds and checks the app and styles, but stages nothing until it can
-# also cross-build every Plasma series' widgets: a release is all or nothing.
+# QT_MAJORS=6 shortens an iteration, but leaves the stage non-installable
+# (linux: unstaged, since a release is all or nothing).
 set -eu
 usage="usage: $0 native [PLASMA_SERIES...] | linux | dev | release"
 [ "$#" -gt 0 ] || { echo "$usage" >&2; exit 2; }
@@ -132,9 +133,24 @@ elif [ "$mode" = linux ]; then
     cmake -DROOT="$root" -DSDK="$sdk" -DSERIES="$series" -DHOST_QT=6.8.3 -DHOST_CC="$XPLASMA_HOST_CC" \
           -DHOST_CXX="$XPLASMA_HOST_CXX" -DOBJDUMP="$OBJDUMP" -DJOBS="$JOBS" -P "$root/cmake/forks.cmake"
   done
-  echo "build/linux-qt{6,5} and build/linux-forks built and checked; build/linux not staged:" >&2
-  echo "staging the release comes next, and a release is all or nothing" >&2
-  exit 1
+  # The release: the app, both styles, every series' forks -- all or nothing.
+  for m in 6 5; do
+    case " ${QT_MAJORS:-6 5} " in
+      *" $m "*) ;;
+      *) echo "QT_MAJORS=${QT_MAJORS:-}: build/linux not staged (a release has both styles)" >&2; exit 1 ;;
+    esac
+  done
+  stage_begin
+  for m in 6 5; do
+    cmake --install "$root/build/linux-qt$m" --prefix "$stage" >/dev/null
+  done
+  for series in $(sed -n 's/^ "\([0-9.]*\)": {$/\1/p' "$root/src/app/overrides/forks.json"); do
+    out="$root/build/linux-forks/$series/out/plasma"
+    [ -d "$out/applets" ] || { echo "missing Plasma $series forks: $out" >&2; exit 1; }
+    mkdir -p "$stage/lib/xplasma/forks/$series"
+    cp -a "$out" "$stage/lib/xplasma/forks/$series/"
+  done
+  stage_commit
 else
   [ "$#" -eq 0 ] || { echo "Plasma series are supported only for native builds" >&2; exit 2; }
   # The old container path is kept for the existing release CI until its
