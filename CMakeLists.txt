@@ -123,7 +123,8 @@ endif()
 # --- tests ------------------------------------------------------------------------
 add_executable(test-core tests/core/test_core.cpp)
 target_link_libraries(test-core PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-core)
-if(QT_MAJOR EQUAL 6)
+# (Not in the cross-build's host tool: its Qt has no QtTest.)
+if(QT_MAJOR EQUAL 6 AND NOT XPLASMA_HOST_TOOL)
   add_subdirectory(tests/app)
 endif()
 

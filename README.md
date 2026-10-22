@@ -106,11 +106,14 @@ after that a run with nothing new takes seconds.
 
 The host is kept out: host tools may link only the host's base system
 (`libc`, `libm`, the C++ runtime) and what the SDK built, and are checked;
-Qt's are built with every optional system library off. Every sysroot is
-pruned to what a build reads and made non-executable, and a series' sysroot
-is fixed up so nothing in it points at the host -- absolute symlinks, CMake
-packages naming `/usr` paths, one package's prefix bug, requests for a newer
-Qt than the series' -- and then checked for exactly that.
+Qt's are built with every optional system library off, and with only what
+the build tools need: Core, Gui, D-Bus and QML's compiler, no QtQuick (a
+third of the full build); the app's host Qt also keeps Widgets and Network,
+for the CLI built for the host. Every sysroot is pruned to what a build reads
+and made non-executable, and a series' sysroot is fixed up so nothing in it
+points at the host -- absolute symlinks, CMake packages naming `/usr` paths,
+one package's prefix bug, requests for a newer Qt than the series' -- and then
+checked for exactly that.
 `cmake/sdk/resolve-plasma.cmake -DSERIES=6.8` (by hand, when a series moves
 to another snapshot) works out a series' packages and pins them.
 

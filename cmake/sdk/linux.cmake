@@ -51,8 +51,10 @@ endforeach()
 # -- Host tools ---------------------------------------------------------------
 file(MAKE_DIRECTORY "${SDK}/src" "${SDK}/host/build")
 # Qt 6's tools (moc, rcc, uic, qdbusxml2cpp, ...), found by the target Qt
-# through QT_HOST_PATH.
-sdk_qt_host(${qt6_version} qt6_host "${qt6_source_archive}")
+# through QT_HOST_PATH. The CLI built for this host (cmake/forks.cmake's
+# fork-info and fork-sources) links the app's library, and with it Widgets
+# and Network, so this Qt keeps those.
+sdk_qt_host(${qt6_version} qt6_host "${qt6_source_archive}" KEEP widgets network)
 # Qt 5's moc, by cmake/qt5-moc (Qt 5's own configure wants make and Perl).
 sdk_unpack("${qt5_source_archive}" qt5_source)
 sdk_host_build(qt5-moc "${here}/../qt5-moc" TARGETS moc ARGS -DQT5_SOURCE_DIR=${qt5_source})

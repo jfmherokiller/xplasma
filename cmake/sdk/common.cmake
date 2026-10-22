@@ -120,6 +120,9 @@ function(sdk_host_build name source)
   endif()
   if(fresh OR NOT EXISTS "${dir}/build.ninja")
     message(STATUS "sdk: configuring ${name} for this machine")
+    # (Configured anew, it's built and installed anew: the objects Ninja
+    # keeps may be current, but the install may not be.)
+    file(REMOVE "${dir}/.xplasma-done")
     execute_process(COMMAND "${CMAKE_COMMAND}" ${fresh} -S "${source}" -B "${dir}" -G Ninja
                       -DCMAKE_MAKE_PROGRAM=${SDK_NINJA} -DCMAKE_BUILD_TYPE=Release
                       -DCMAKE_C_COMPILER=${HOST_CC} -DCMAKE_CXX_COMPILER=${HOST_CXX} ${arg_ARGS}
@@ -212,31 +215,64 @@ endfunction()
 
 # Qt's optional dependencies on system libraries and devices, all off for the
 # host: its tools need none of them, and each one found would tie the build
-# to the machine's installed packages.
+# to the machine's installed packages. So are the modules no build tool uses:
+# what the builds run needs Core, Gui (for qsb) and D-Bus. (sdk_qt_host's KEEP
+# gives one Qt back what a host build against it needs.)
 set(SDK_QT_HOST_OFF dbus_linked icu glib opengl vulkan xcb xlib xkbcommon wayland
     evdev mtdev libinput tslib kms gbm egl eglfs linuxfb vnc libudev fontconfig
     accessibility_atspi_bridge gtk3 libproxy openssl gssapi zstd brotli sql printsupport
     system_zlib system_pcre2 system_doubleconversion system_harfbuzz system_freetype
-    system_libb2 system_png system_jpeg)
+    system_libb2 system_png system_jpeg
+    widgets network testlib concurrent)
+# qtdeclarative for the host is its QML compiler and tools (qmlcachegen,
+# qmltyperegistrar, qmlaotstats): qml_animation off leaves out QtQuick and all
+# that's built on it (Controls, Dialogs, Shapes, ...), most of the module.
+set(SDK_QT_HOST_QML_OFF qml_animation qml_network qml_debug qml_preview qml_profiler
+    qml_worker_script qml_xmllistmodel qml_labs)
 
-# sdk_qt_host(VERSION OUT_VAR MODULE_ARCHIVE...): Qt VERSION for the host,
-# from the given qt*-everywhere-src archives (qtbase first), installed into
-# host/qt-VERSION; OUT_VAR gets that prefix, for QT_HOST_PATH.
+# sdk_qt_host(VERSION OUT_VAR MODULE_ARCHIVE... [KEEP FEATURE...]): Qt VERSION
+# for the host, from the given qt*-everywhere-src archives (qtbase first),
+# installed into host/qt-VERSION; OUT_VAR gets that prefix, for QT_HOST_PATH.
+# KEEP: features of SDK_QT_HOST_OFF this Qt keeps after all. (Emptied and
+# installed into afresh when what Qt is built with changes: an install only
+# adds, and a later module would find what an earlier Qt left there.)
 function(sdk_qt_host version out)
+  cmake_parse_arguments(PARSE_ARGV 2 arg "" "" "KEEP")
+  set(archives ${arg_UNPARSED_ARGUMENTS})
+  set(off ${SDK_QT_HOST_OFF})
+  if(arg_KEEP)
+    list(REMOVE_ITEM off ${arg_KEEP})
+  endif()
   set(prefix "${SDK}/host/qt-${version}")
-  set(common -DCMAKE_INSTALL_PREFIX=${prefix} -DQT_BUILD_TESTS=OFF -DQT_BUILD_EXAMPLES=OFF)
+  string(SHA256 qt_id "${HOST_CC};${HOST_CXX};${archives};${off};${SDK_QT_HOST_QML_OFF}")
+  set(old_id "")
+  if(EXISTS "${prefix}.xplasma-id")
+    file(READ "${prefix}.xplasma-id" old_id)
+  endif()
+  if(NOT old_id STREQUAL qt_id)
+    # (Every module installed again, built anew or not.)
+    file(REMOVE_RECURSE "${prefix}")
+    file(GLOB done "${SDK}/host/build/qt-${version}-*/.xplasma-done")
+    if(done)
+      file(REMOVE ${done})
+    endif()
+  endif()
+  # (XPLASMA_QT_ID: every module configured afresh with the prefix, its cache
+  # holding paths into what was there.)
+  set(common -DCMAKE_INSTALL_PREFIX=${prefix} -DQT_BUILD_TESTS=OFF -DQT_BUILD_EXAMPLES=OFF
+      -DXPLASMA_QT_ID=${qt_id})
   set(built FALSE)
   if(NOT EXISTS "${prefix}/.xplasma-links-ok")
     set(built TRUE)
   endif()
-  foreach(archive IN LISTS ARGN)
+  foreach(archive IN LISTS archives)
     sdk_unpack("${archive}" source)
     get_filename_component(module "${source}" NAME)
     string(REGEX REPLACE "-everywhere-src-.*" "" module "${module}")
     set(args ${common})
     if(module STREQUAL "qtbase")
       list(APPEND args -DQT_BUILD_BENCHMARKS=OFF)
-      foreach(feature IN LISTS SDK_QT_HOST_OFF)
+      foreach(feature IN LISTS off)
         list(APPEND args -DFEATURE_${feature}=OFF)
       endforeach()
       # (Qt detects FreeBSD's inotify shim, but its FreeBSD file watcher is
@@ -246,15 +282,21 @@ function(sdk_qt_host version out)
       endif()
     else()
       list(APPEND args -DCMAKE_PREFIX_PATH=${prefix})
+      if(module STREQUAL "qtdeclarative")
+        foreach(feature IN LISTS SDK_QT_HOST_QML_OFF)
+          list(APPEND args -DFEATURE_${feature}=OFF)
+        endforeach()
+      endif()
     endif()
-    # (Measured from scratch on a 4-core i7-10610U laptop: docs/build-times.md.)
+    # (From scratch on a 4-core i7-10610U laptop left to itself, scaled from
+    # the untrimmed builds' times by build steps: docs/build-times.md.)
     set(minutes "")
     if(module STREQUAL "qtbase")
-      set(minutes 16)
+      set(minutes 12)
     elseif(module STREQUAL "qtdeclarative")
-      set(minutes 26)
+      set(minutes 4)
     endif()
-    if(minutes AND NOT EXISTS "${SDK}/host/build/qt-${version}-${module}/.xplasma-done")
+    if(minutes AND NOT EXISTS "${SDK}/host/build/qt-${version}-${module}/build.ninja")
       message(STATUS "sdk: building Qt ${version}'s ${module} for this machine: once only, "
                      "about ${minutes} minutes on a 4-core laptop left to itself")
     endif()
@@ -268,5 +310,6 @@ function(sdk_qt_host version out)
     sdk_check_host_links("${prefix}")
     file(TOUCH "${prefix}/.xplasma-links-ok")
   endif()
+  file(WRITE "${prefix}.xplasma-id" "${qt_id}")
   set(${out} "${prefix}" PARENT_SCOPE)
 endfunction()
