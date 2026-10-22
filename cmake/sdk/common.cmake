@@ -4,9 +4,10 @@
 # Callers set SDK (the SDK's directory), HOST_CC, HOST_CXX, JOBS and OBJDUMP.
 
 # sdk_fetch(MANIFEST OUT_VAR): every file a manifest names, fetched into
-# downloads/ unless already there with the right SHA-256; OUT_VAR gets their
-# paths, in manifest order. Each manifest line is the SHA-256, then one or
-# more URLs to try in turn (a release that later moves to an archive, say).
+# downloads/ unless already there with the right SHA-256 (checked once, then
+# again only if the file changes); OUT_VAR gets their paths, in manifest
+# order. Each manifest line is the SHA-256, then one or more URLs to try in
+# turn (a release that later moves to an archive, say).
 function(sdk_fetch manifest out)
   file(STRINGS "${manifest}" lines REGEX "^[0-9a-f]+ ")
   set(files "")
@@ -16,9 +17,25 @@ function(sdk_fetch manifest out)
     list(GET fields 0 first)
     get_filename_component(name "${first}" NAME)
     set(file "${SDK}/downloads/${name}")
+    # (Hashed once: a file that passed is remembered with its size and time
+    # in downloads/.verified/, and hashed again only when either changes.)
+    set(stamp "${SDK}/downloads/.verified/${name}")
     set(have "")
     if(EXISTS "${file}")
-      file(SHA256 "${file}" have)
+      file(SIZE "${file}" size)
+      file(TIMESTAMP "${file}" mtime "%s" UTC)
+      set(seen "")
+      if(EXISTS "${stamp}")
+        file(READ "${stamp}" seen)
+      endif()
+      if(seen STREQUAL "${sha} ${size} ${mtime}")
+        set(have "${sha}")
+      else()
+        file(SHA256 "${file}" have)
+        if(have STREQUAL sha)
+          file(WRITE "${stamp}" "${sha} ${size} ${mtime}")
+        endif()
+      endif()
     endif()
     if(NOT have STREQUAL sha)
       message(STATUS "sdk: fetching ${name}")
@@ -50,6 +67,9 @@ function(sdk_fetch manifest out)
         message(FATAL_ERROR "sdk: couldn't fetch ${name}:${errors}")
       endif()
       file(RENAME "${file}.part" "${file}")
+      file(SIZE "${file}" size)
+      file(TIMESTAMP "${file}" mtime "%s" UTC)
+      file(WRITE "${stamp}" "${sha} ${size} ${mtime}")
     endif()
     list(APPEND files "${file}")
   endforeach()

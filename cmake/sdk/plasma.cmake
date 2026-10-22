@@ -238,7 +238,9 @@ if(SDK_HOST_BUILT)
 endif()
 
 # -- tools.cmake --------------------------------------------------------------
-file(WRITE "${out}/tools.cmake" "# Written by plasma.cmake for Plasma ${SERIES}: include before project()
+# (Replaced only when it changes: every fork build tree depends on it, and a
+# newer one sends each back through CMake.)
+file(WRITE "${out}/tools.cmake.new" "# Written by plasma.cmake for Plasma ${SERIES}: include before project()
 # (CMAKE_PROJECT_INCLUDE_BEFORE) in a cross-build against ${sysroot}.
 if(TARGET KF6::kconfig_compiler)
   return()   # (sub-projects call project() again)
@@ -262,4 +264,6 @@ file(CHMOD \"\${CMAKE_BINARY_DIR}/host-stubs/kconf_update\" PERMISSIONS OWNER_RE
 add_executable(KF6::kconf_update IMPORTED GLOBAL)
 set_target_properties(KF6::kconf_update PROPERTIES IMPORTED_LOCATION \"\${CMAKE_BINARY_DIR}/host-stubs/kconf_update\")
 ")
+file(COPY_FILE "${out}/tools.cmake.new" "${out}/tools.cmake" ONLY_IF_DIFFERENT)
+file(REMOVE "${out}/tools.cmake.new")
 message(STATUS "sdk: Plasma ${SERIES} ready: ${out}")

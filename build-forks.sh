@@ -15,7 +15,7 @@
 #   pristine/  unpacked once
 #   work/      the patched source: xplasma fork-sources writes only the
 #              files whose content changed, so the build is incremental
-#   build/     incremental build trees (reconfigured every run)
+#   build/     incremental build trees (configured once per pinned source)
 #   out/plasma/applets/  only the current targets, replaced after success
 #
 # XPLASMA names a built CLI to use; without it, a native Qt 6 CLI is built in
@@ -71,10 +71,20 @@ for series in "$@"; do
         version="$(printf '%s\n' "$info" | awk -v p="$project" '$1 == "source" && $2 == p { print $3 }')"
         targets="$(printf '%s\n' "$info" | awk -v p="$project" '$1 == "target" && $2 == p { print $3 }' | tr '\n' ' ')"
         echo "building $project $version: $targets"
-        cmake -S "$root/work/$project-$version" -B "$root/build/$project" -G Ninja \
-              -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBUILD_KCM_TABLET=OFF \
-              > "$root/build/$project.configure.log" 2>&1 \
-            || { tail -30 "$root/build/$project.configure.log"; exit 1; }
+        # (Configured once per pinned source: Ninja reruns CMake itself if the
+        # project's CMake files change, and a tree keeps the source it was
+        # made from, so a new pin starts it afresh.)
+        build="$root/build/$project"
+        source="$root/work/$project-$version"
+        if [ ! -f "$build/build.ninja" ] || [ "$(cat "$build/.xplasma-id" 2>/dev/null)" != "$source" ]; then
+            restart=
+            [ ! -f "$build/CMakeCache.txt" ] || restart=--fresh
+            cmake $restart -S "$source" -B "$build" -G Ninja \
+                  -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBUILD_KCM_TABLET=OFF \
+                  > "$build.configure.log" 2>&1 \
+                || { tail -30 "$build.configure.log"; exit 1; }
+            printf '%s\n' "$source" > "$build/.xplasma-id"
+        fi
         cmake --build "$root/build/$project" --target $targets -- -j"$JOBS"
         for target in $targets; do
             cp -p "$root/build/$project/bin/plasma/applets/$target.so" "$fresh/plasma/applets/"

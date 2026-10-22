@@ -75,7 +75,8 @@ if(NOT rc EQUAL 0)
 endif()
 
 # Each project: XPlasma's targets only, against the series' SDK. (From
-# scratch when the SDK or the compiler changed: the cache holds paths into both.)
+# scratch when the SDK, the compiler or the pinned source changed: the cache
+# holds paths into all three, and a tree keeps the source it was made from.)
 file(READ "${series_sdk}/sysroot/.xplasma-sdk-id" sdk_id)
 set(plugins "")
 set(projects "")
@@ -89,10 +90,14 @@ endforeach()
 list(REMOVE_DUPLICATES projects)
 foreach(project IN LISTS projects)
   set(build "${dir}/build/${project}")
-  set(id "${sdk_id};${HOST_CC};${HOST_CXX}")
+  set(source "${dir}/work/${project}-${version_${project}}")
+  set(id "${sdk_id};${HOST_CC};${HOST_CXX};${source}")
   set(fresh "")
-  if(EXISTS "${build}/.xplasma-id")
-    file(READ "${build}/.xplasma-id" old)
+  if(EXISTS "${build}/CMakeCache.txt")
+    set(old "")
+    if(EXISTS "${build}/.xplasma-id")
+      file(READ "${build}/.xplasma-id" old)
+    endif()
     if(NOT old STREQUAL id)
       set(fresh --fresh)
     endif()
@@ -103,7 +108,7 @@ foreach(project IN LISTS projects)
   if(NOT fresh AND EXISTS "${build}/build.ninja")
     set(rc 0)
   else()
-  execute_process(COMMAND "${CMAKE_COMMAND}" ${fresh} -S "${dir}/work/${project}-${version_${project}}"
+  execute_process(COMMAND "${CMAKE_COMMAND}" ${fresh} -S "${source}"
                     -B "${build}" -G Ninja -DCMAKE_MAKE_PROGRAM=${SDK_NINJA}
                     -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBUILD_KCM_TABLET=OFF
                     -DCMAKE_TOOLCHAIN_FILE=${ROOT}/cmake/toolchains/linux-x86_64-clang.cmake

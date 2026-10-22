@@ -61,3 +61,7 @@ Numbers from work not (yet) in the build, kept for comparison.
 | all four forks against Qt 6.11 (cross), nice 5 | zettai | 4 min 14 s + 21 s | workspace's 250 steps, then desktop's |
 | Plasma 6.8 sysroot, assembled from scratch | zettai | 7 min 57 s | 427 packages (Arch KF/Plasma 2026-10-16, Qt 6.11.2 from 2026-09-30) on Rocky's base, fix-ups and guard included; mostly downloading the Qt 6.11.2 packages, the rest were cached |
 | `./build.sh linux` + `./package.sh linux`, after an app-only change | zettai | 3 min 27 s | incremental: the SDKs and forks cached; Setup, editor and CLI relinked |
+| `./build.sh linux`, nothing changed (before) | zettai | 68 s | ~58 s of it CMake re-running in all six fork trees: the SDK step rewrote each series' tools.cmake every run; ~7 s re-hashing ~1000 cached downloads |
+| `./build.sh linux`, nothing changed (after) | zettai | **5 s** | tools.cmake replaced only when it changes; a download hashed once, again only if its size or time changes |
+| `./build.sh native 6.7`, nothing changed | zettai | 20 s → **2 s** | the fork trees configured once per pinned source, not every run |
+| Plasma 6.8 forks from scratch (cross: all four), Plasma 6.8.0 | zettai | ~6 min | `./build.sh linux` total 7 min 34 s; 6.6 and 6.7 untouched |
