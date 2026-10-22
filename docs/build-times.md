@@ -60,3 +60,4 @@ Numbers from work not (yet) in the build, kept for comparison.
 | Qt 6.11.2 qtwayland, host | zettai | 1 s | the scanner tools come with it; nothing else is built |
 | all four forks against Qt 6.11 (cross), nice 5 | zettai | 4 min 14 s + 21 s | workspace's 250 steps, then desktop's |
 | Plasma 6.8 sysroot, assembled from scratch | zettai | 7 min 57 s | 427 packages (Arch KF/Plasma 2026-10-16, Qt 6.11.2 from 2026-09-30) on Rocky's base, fix-ups and guard included; mostly downloading the Qt 6.11.2 packages, the rest were cached |
+| `./build.sh linux` + `./package.sh linux`, after an app-only change | zettai | 3 min 27 s | incremental: the SDKs and forks cached; Setup, editor and CLI relinked |
