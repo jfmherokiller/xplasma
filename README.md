@@ -114,8 +114,10 @@ Qt than the series' -- and then checked for exactly that.
 `cmake/sdk/resolve-plasma.cmake -DSERIES=6.8` (by hand, when a series moves
 to another snapshot) works out a series' packages and pins them.
 
-Qt 6.8 is Debian 13's Qt, the oldest that Plasma 6.3 (the oldest supported)
-runs on.
+The oldest Plasma XPlasma supports is the one Debian stable ships: Plasma 6.3
+on Debian 13 today. When a new Debian stable comes out, its Plasma becomes the
+oldest supported one, and the Qt floor can move up to its Qt. Qt 6.8 is
+Debian 13's Qt, so it's the Qt the app and styles are built against.
 
 `./build.sh linux` builds the app and both styles into `build/linux-qt{6,5}/`
 and runs `check-abi.sh` on them, then cross-builds every series' widget forks
