@@ -23,9 +23,18 @@ Plasma set up, nothing of XPlasma's, for trying Setup from scratch.
 | Gentoo (23.0 no-multilib + Plasma, systemd; 2026-09-25) | 6.7.5 / 6.11.2 | 6.7 build | Setup: install (downloading XP), apply, Remove keeping and deleting XP's files, all clean -- after two fixes: cursor themes linked into ~/.icons (its libXcursor doesn't look in ~/.local/share/icons, so the pointers didn't apply), and reset/Remove taking the folders they empty |
 | CachyOS on Plasma 6.8 Beta 2 (2026-09-25) | 6.7.91 / 6.12.0rc1 | 6.8 build | all pass: XPlasma's patches applied to 6.7.91's source unchanged, so the 6.8 series is 6.7's with its own pinned sources. Its libPlasma is .so.8 (6.7's is .so.7), so the 6.7 build doesn't load there and XPlasma took it off at login, as it should |
 | Void (glibc, runit; 2026-09-25) | 6.7.5 / 6.11.2 | 6.7 build | Setup: install, apply (one click on first start), Sounds and Audio Devices (its tray icon on and off), Remove -- clean. Setup again with a disc image of the user's: its requirements page, the image checked for SP3, installed in a minute with no download, applied |
+| Debian 13, **X11** (2026-10-22) | 6.3.6 / 6.8.2 | home-folder copies | release 2's cross-built Setup (installer 34a7bb7f): fresh install and apply look right, but X11 is noticeably worse than Wayland in a few areas (see Open). The notifications `Globals.qml` TypeErrors in the journal are Plasma 6.3's own: the stock copy logs the same ones |
+| openSUSE Tumbleweed, Wayland (2026-10-22) | 6.8.0 / 6.11 | 6.8 build | the same Setup: fresh install and apply look right; plasmashell loaded all four widgets, byte-identical to forks/6.8 (built from 6.8.0 against the trimmed host Qt) |
 
 ## Open
 
+- **X11 is noticeably worse than Wayland in a few areas** (2026-10-22, Debian
+  13's X11 session against openSUSE's Wayland one, the same installer).
+  Nothing to fix for now; worth knowing when a report comes from an X11
+  session. Which areas: not yet written down.
+- **Installing in a running session leaves things half-applied until the
+  user logs out and in** (the familiar "installed without relogging" state;
+  seen again on both VMs 2026-10-22). Known, not blocking.
 - ~~**Plasma's tooltips and tray popups are the taskbar's blue**~~ (done
   2026-09-24): XPlasma's Plasma theme now has XP's colours in its Window,
   Header, Button and View sets, a tooltip (InfoWindow in a 1px window-frame
