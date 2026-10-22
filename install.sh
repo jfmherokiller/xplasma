@@ -25,6 +25,13 @@ for m in 6 5; do
     echo "incomplete $mode build: missing Qt $m style plugin (build without QT_MAJORS=6)" >&2; exit 1;
   }
 done
+# The release being replaced, read as Setup reads it ("xplasma 2"; 0 for none,
+# or one from before release numbers): what's on disk is migrated from it.
+old=0
+if [ -x "$prefix/bin/xplasma" ]; then
+  old=$("$prefix/bin/xplasma" --version 2>/dev/null | awk '{ v = $NF } END { print v }') || old=0
+  case "$old" in ''|*[!0-9]*) old=0 ;; esac
+fi
 mkdir -p "$prefix/bin" "$prefix/lib/xplasma" "$prefix/share/applications"
 # (A fresh name, then a rename: a running editor keeps its old binary.)
 for f in xplasma xplasma-edit; do
@@ -59,4 +66,6 @@ if [ -d "$from/share/licenses/xplasma" ]; then
   mkdir -p "$prefix/share/licenses/xplasma"
   cp "$from"/share/licenses/xplasma/* "$prefix/share/licenses/xplasma/"
 fi
+# What the release replaced left on disk, brought up to this one, as Setup does.
+"$prefix/bin/xplasma" migrate "$old"
 echo "installed $mode into $prefix"

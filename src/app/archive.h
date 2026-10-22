@@ -39,8 +39,11 @@ std::optional<QByteArray> read(const QString &file, const QString &member, QStri
 bool forEach(const QString &file, const std::function<bool(const Entry &)> &want,
              const std::function<bool(const Entry &, const QByteArray &)> &take, QString *error = nullptr);
 
-// Every member into `directory` (created if need be).
-bool extract(const QString &file, const QString &directory, const Progress &progress = {}, QString *error = nullptr);
+// Every member into `directory` (created if need be): each at the path
+// `place` gives it there, or left out where that's empty (without `place`,
+// each at its own path).
+bool extract(const QString &file, const QString &directory, const Progress &progress = {}, QString *error = nullptr,
+             const std::function<QString(const QString &member)> &place = {});
 
 // A Microsoft cabinet held in memory -- an XP "*.EX_" / "*.DL_" -- expanded:
 // the (first) file it holds.

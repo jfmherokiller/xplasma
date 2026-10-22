@@ -210,7 +210,7 @@ void removeFiles(const QString &prefix, bool extracted, bool downloads, const Pr
     if (const QString tool = QStandardPaths::findExecutable(QStringLiteral("update-desktop-database")); !tool.isEmpty())
         QProcess::execute(tool, {QStringLiteral("-q"), prefix + QLatin1String("/share/applications")});
     if (downloads) {
-        say(QStringLiteral("Removing the downloaded Windows XP CD image"));
+        say(QStringLiteral("Removing the downloaded Windows XP CD image and theme packs"));
         QDir(paths::downloads()).removeRecursively();
     }
     if (extracted) {

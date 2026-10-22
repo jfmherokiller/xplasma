@@ -337,8 +337,11 @@ bool forEach(const QString &path, const std::function<bool(const Entry &)> &want
     return true;
 }
 
-bool extract(const QString &path, const QString &directory, const Progress &progress, QString *error)
+bool extract(const QString &path, const QString &directory, const Progress &progress, QString *error,
+             const std::function<QString(const QString &member)> &place)
 {
+    // (Where each goes: checked by safe() as the member itself would be.)
+    auto target = [&](const QString &member) { return place ? place(member) : member; };
     const QDir dest(directory);
     if (!dest.mkpath(QStringLiteral(".")))
         return fail(error, QStringLiteral("can't create %1").arg(directory));
@@ -364,12 +367,15 @@ bool extract(const QString &path, const QString &directory, const Progress &prog
         for (const IsoFile &f : iso.files())
             total += f.entry.size;
         for (const IsoFile &f : iso.files()) {
+            const QString to = target(f.entry.path);
+            if (to.isEmpty())
+                continue;
             if (f.entry.directory) {
-                if (safe(f.entry.path))
-                    dest.mkpath(f.entry.path);
+                if (safe(to))
+                    dest.mkpath(to);
                 continue;
             }
-            if (!writeFile(f.entry.path, [&](QFile &out) {
+            if (!writeFile(to, [&](QFile &out) {
                     out.write(iso.contents(f));
                     return true;
                 }))
@@ -390,19 +396,19 @@ bool extract(const QString &path, const QString &directory, const Progress &prog
     archive_entry *e;
     int status;
     while ((status = archive_read_next_header(r.a, &e)) == ARCHIVE_OK) {
-        const QString member = entryPath(e);
+        const QString to = target(entryPath(e));
         const auto type = archive_entry_filetype(e);
         if (type == AE_IFDIR) {
-            if (safe(member))
-                dest.mkpath(member);
+            if (!to.isEmpty() && safe(to))
+                dest.mkpath(to);
             continue;
         }
-        if (type != AE_IFREG) {       // links, devices: not ours to create
+        if (type != AE_IFREG || to.isEmpty()) {   // links, devices: not ours to create
             archive_read_data_skip(r.a);
             continue;
         }
         bool cancelled = false;
-        if (!writeFile(member, [&](QFile &out) {
+        if (!writeFile(to, [&](QFile &out) {
                 return readData(r.a, archive_entry_size(e), [&](const char *data, size_t n) {
                     out.write(data, qint64(n));
                     done += qint64(n);

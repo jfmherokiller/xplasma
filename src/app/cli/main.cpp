@@ -14,6 +14,9 @@
 //                              written as a cursor theme there)
 //   xplasma check-forks        (at login) XPlasma's builds of Plasma's widgets
 //                              matched to the Plasma there is, after an upgrade
+//   xplasma migrate FROM       (Setup and install.sh run it, replacing release
+//                              FROM, 0 for none) what FROM left on disk brought
+//                              up to this release; it says what it changed
 //   xplasma build LOOK [--out DIR]
 //                              generate the Plasma packages for a look without
 //                              applying them (DIR: ~/.cache/xplasma/build)
@@ -604,6 +607,16 @@ int main(int argc, char **argv)
         return build(args.at(1), parser.value(outOption));
     if (command == QLatin1String("check-forks") && args.size() == 1)
         return checkForks();
+    if (command == QLatin1String("migrate") && args.size() == 2) {
+        bool number = false;
+        const int from = args.at(1).toInt(&number);
+        if (!number || from < 0) {
+            err() << "xplasma: migrate takes the release replaced (0 for none): " << args.at(1) << Qt::endl;
+            return 2;
+        }
+        setup::migrate(from, say);
+        return 0;
+    }
     if (command == QLatin1String("fork-info") && args.size() == 2)
         return forkInfo(args.at(1));
     if (command == QLatin1String("fork-sources") && args.size() == 4)

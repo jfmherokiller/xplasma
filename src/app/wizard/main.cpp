@@ -10,6 +10,9 @@
 //     or downloaded from the Internet Archive (or the copy already
 //     downloaded) -- and what XPlasma uses taken out of it into XPlasma's
 //     data folder: fonts, styles, .theme presets, wallpapers;
+//   * Microsoft's official theme packs for XP, from the Internet Archive
+//     (or the copy already downloaded): Royale (Royale Noir among its
+//     colours), Zune, Embedded;
 //   * XPlasma itself (its programs, style plugins, builds of Plasma's
 //     widgets, application menu entries) into ~/.local;
 //   * XP's pointer schemes as cursor themes Plasma's settings offer;
@@ -181,6 +184,12 @@ protected:
 private:
     bool install(QString *error)
     {
+        // What the installed XPlasma left on disk, brought up to this one's
+        // first: here both releases are known (0: none installed, though its
+        // files may be).
+        Q_EMIT status(QStringLiteral("Bringing XPlasma's files up to date"));
+        Q_EMIT percent(-1);
+        setup::migrate(m_plan.installed);
         // Windows XP: the copy already recorded, or downloaded (the downloads
         // cache kept), and what XPlasma uses taken out.
         const State state = State::load();
@@ -208,6 +217,22 @@ private:
             Q_EMIT status(QStringLiteral("Taking out Windows XP's fonts, styles and wallpapers"));
             Q_EMIT percent(-1);
             if (!setup::importMedia(given, nullptr, {}, &cancel, error))
+                return false;
+        }
+        if (cancel)
+            return fail(error);
+        // The official theme packs: Royale (Noir among its colours), Zune, Embedded
+        // (from the Internet Archive too, the downloads cache kept).
+        for (const setup::Download &d : setup::downloads()) {
+            if (d.media || d.optional)
+                continue;
+            Q_EMIT status(QStringLiteral("Downloading the official theme packs"));
+            Q_EMIT percent(70);
+            auto bytes = [this](qint64 done, qint64 total) {
+                if (total > 0)
+                    Q_EMIT percent(70 + int(done * 5 / total));
+            };
+            if (!setup::fetch(d, {}, bytes, &cancel, error))
                 return false;
         }
         if (cancel)
@@ -645,7 +670,7 @@ public:
                                  "your installation settings, click Back. Click Cancel to exit the wizard."));
         m_extracted->setVisible(remove);
         const qint64 downloaded = installer::downloadsSize();
-        m_downloads->setText(QStringLiteral("Also delete the downloaded Windows XP CD image (%1 MB)").arg(downloaded / 1048576));
+        m_downloads->setText(QStringLiteral("Also delete the downloaded Windows XP CD image and theme packs (%1 MB)").arg(downloaded / 1048576));
         m_downloads->setVisible(remove && downloaded > 0);
         setButtonText(QWizard::CommitButton,
                       m_plan->mode == Mode::Install  ? QStringLiteral("&Install")

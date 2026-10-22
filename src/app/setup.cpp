@@ -492,11 +492,95 @@ QList<Download> downloads()
     return {
         {QStringLiteral("WinXPProSP3x86"), QStringLiteral("*.iso"), QStringLiteral("Windows XP Professional SP3 install media (589 MB)"),
          false, true},
+        // Microsoft's names are muddled: Royale/ holds the "Media Center
+        // style", Royale alone, and Royale Noir/ the style XP calls "Royale",
+        // Royale and Royale Noir both. So the Media Center style is left out
+        // (it's Royale twice over) and Royale Noir/ becomes Royale/.
         {QStringLiteral("windows-xp-official-themes"), QStringLiteral("XP_Themes.zip"),
-         QStringLiteral("the official theme packs (Royale, Royale Noir, Zune, Embedded)")},
+         QStringLiteral("the official theme packs (Royale, Zune, Embedded)"), false, false,
+         {QStringLiteral("Royale")}, {{QStringLiteral("Royale Noir"), QStringLiteral("Royale")}}},
         {QStringLiteral("windows-xp-official-themes"), QStringLiteral("Winter Fun Packs 2003.zip"), QStringLiteral("the official wallpaper packs"),
          true},
     };
+}
+
+void tidyPacks(const Progress &progress)
+{
+    const Progress say = progress ? progress : [](const QString &) {};
+    const QDir themes(paths::themes());
+    QHash<QString, QString> moved;   // old absolute path -> new
+    for (const Download &d : downloads()) {
+        for (const auto &[from, to] : d.rename) {
+            const QString fromDir = themes.absoluteFilePath(from), toDir = themes.absoluteFilePath(to);
+            if (!QFileInfo(fromDir).isDir() || QFileInfo(fromDir).isSymLink())
+                continue;
+            // Only a folder the pack leaves out gives way: anything else
+            // there is someone's own, and stays.
+            if (QFileInfo::exists(toDir)) {
+                if (!d.leaveOut.contains(to, Qt::CaseInsensitive) || !QDir(toDir).removeRecursively()) {
+                    say(QStringLiteral("Theme packs: %1 left as it was (%2 is in the way)").arg(from, toDir));
+                    continue;
+                }
+            }
+            if (!QDir().rename(fromDir, toDir)) {
+                say(QStringLiteral("Theme packs: couldn't move %1 to %2").arg(fromDir, toDir));
+                continue;
+            }
+            QDirIterator it(toDir, QDir::Files, QDirIterator::Subdirectories);
+            while (it.hasNext()) {
+                const QString now = it.next();
+                const QString rel = QDir(toDir).relativeFilePath(now);
+                QString renamed = now;
+                const QFileInfo name(now);
+                if (name.completeBaseName().compare(from, Qt::CaseInsensitive) == 0) {
+                    renamed = name.absolutePath() + QLatin1Char('/') + to
+                              + (name.suffix().isEmpty() ? QString() : QLatin1Char('.') + name.suffix());
+                    if (QFileInfo::exists(renamed) || !QFile::rename(now, renamed))
+                        renamed = now;
+                }
+                moved.insert(QDir(fromDir).absoluteFilePath(rel), renamed);
+            }
+            say(QStringLiteral("Theme packs: %1 is %2 now").arg(from, to));
+        }
+    }
+    if (moved.isEmpty())
+        return;
+    // What names them: the applied look, and saved themes (by absolute path).
+    State state = State::load();
+    bool changed = false;
+    for (QString *path : {&state.style, &state.themeFile})
+        if (moved.contains(*path)) {
+            *path = moved.value(*path);
+            changed = true;
+        }
+    if (changed)
+        state.save();
+    QDirIterator it(paths::themes(), {QStringLiteral("*.theme")}, QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString theme = it.next();
+        QFile f(theme);
+        if (!f.open(QIODevice::ReadOnly))
+            continue;
+        QByteArray text = f.readAll();
+        f.close();
+        const QByteArray before = text;
+        for (auto m = moved.cbegin(); m != moved.cend(); ++m)
+            text.replace(m.key().toUtf8(), m.value().toUtf8());
+        if (text != before)
+            write(theme, text);
+    }
+}
+
+void migrate(int from, const Progress &progress)
+{
+    const Progress say = progress ? progress : [](const QString &) {};
+    // Each release's, with the release that first lays things out its way.
+    const std::pair<int, void (*)(const Progress &)> releases[] = {
+        {2, [](const Progress &p) { tidyPacks(p); }},
+    };
+    for (const auto &[release, run] : releases)
+        if (from < release)
+            run(say);
 }
 
 bool fetch(const Download &d, const Progress &progress, const Bytes &bytes, const std::atomic_bool *cancel, QString *error)
@@ -543,7 +627,21 @@ bool fetch(const Download &d, const Progress &progress, const Bytes &bytes, cons
         return importMedia(local, nullptr, say, cancel, error);
     say(QStringLiteral("Unpacking into %1 ...").arg(paths::themes()));
     Added added({paths::themes()});
-    if (!archive::extract(local, paths::themes(), [&](qint64, qint64) { return !cancelled(cancel); }, error)) {
+    const auto place = [&](const QString &member) -> QString {
+        QStringList parts = member.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+        if (parts.isEmpty() || d.leaveOut.contains(parts.first(), Qt::CaseInsensitive))
+            return {};
+        for (const auto &[from, to] : d.rename) {
+            if (parts.first().compare(from, Qt::CaseInsensitive) != 0)
+                continue;
+            parts.first() = to;
+            QFileInfo name(parts.last());
+            if (parts.size() > 1 && name.completeBaseName().compare(from, Qt::CaseInsensitive) == 0)
+                parts.last() = to + (name.suffix().isEmpty() ? QString() : QLatin1Char('.') + name.suffix());
+        }
+        return parts.join(QLatin1Char('/'));
+    };
+    if (!archive::extract(local, paths::themes(), [&](qint64, qint64) { return !cancelled(cancel); }, error, place)) {
         added.undo();
         return false;
     }

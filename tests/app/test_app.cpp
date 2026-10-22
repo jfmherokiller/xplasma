@@ -605,8 +605,8 @@ private Q_SLOTS:
         QVERIFY(QFileInfo::exists(paths::cache() + QLatin1String("/style-index.json")));
         QCOMPARE(Library::style(luna.path).toJson(), luna.toJson());
 
-        // (Royale Noir is a theme pack's, not the XP disc's: where it's been fetched.)
-        if (const QString noirPath = m_realThemes + QLatin1String("/Royale Noir/Royale Noir.msstyles"); QFileInfo::exists(noirPath)) {
+        // (Royale, with Royale Noir, is a theme pack's, not the XP disc's: where it's been fetched.)
+        if (const QString noirPath = m_realThemes + QLatin1String("/Royale/Royale.msstyles"); QFileInfo::exists(noirPath)) {
             const StyleInfo noir = Library::style(noirPath);
             QCOMPARE(noir.resolve(QStringLiteral("Metallic"), QStringLiteral("NormalSize")), QStringLiteral("NORMALDARKROYALE_INI"));
         }
@@ -616,11 +616,11 @@ private Q_SLOTS:
         QCOMPARE(QFileInfo(xp.style).fileName(), QStringLiteral("luna.msstyles"));
         QCOMPARE(xp.variant, QStringLiteral("NORMALBLUE_INI"));
 
-        // (Luna from the disc; four more where the official packs are fetched.)
+        // (Luna from the disc; three more where the official packs are fetched.)
         const Library lib = Library::scan({m_realThemes});
         QVERIFY(!lib.styles.isEmpty());
-        if (QFileInfo::exists(m_realThemes + QLatin1String("/Royale Noir")))
-            QVERIFY(lib.styles.size() >= 5);
+        if (QFileInfo::exists(m_realThemes + QLatin1String("/Royale")))
+            QVERIFY(lib.styles.size() >= 4);
         QVERIFY(lib.styles.first().official);
     }
 
@@ -632,8 +632,10 @@ private Q_SLOTS:
         QTest::addColumn<QString>("variant");
         for (const char *v : {"NORMALBLUE_INI", "NORMALMETALLIC_INI", "NORMALHOMESTEAD_INI"})
             QTest::newRow(v) << QStringLiteral("Luna/luna.msstyles") << QString::fromLatin1(v);
-        QTest::newRow("royale") << QStringLiteral("Royale/Royale.msstyles") << QString();
-        QTest::newRow("royale-noir") << QStringLiteral("Royale Noir/Royale Noir.msstyles") << QStringLiteral("NORMALDARKROYALE_INI");
+        // (Royale as the packs give it: the zip's Royale Noir, unpacked as
+        // Royale/, holds Royale too; Media Center's style is left out.)
+        QTest::newRow("royale") << QStringLiteral("Royale/Royale.msstyles") << QStringLiteral("NORMALROYALE_INI");
+        QTest::newRow("royale-noir") << QStringLiteral("Royale/Royale.msstyles") << QStringLiteral("NORMALDARKROYALE_INI");
         QTest::newRow("zune") << QStringLiteral("Zune/Zune.msstyles") << QString();
         QTest::newRow("embedded") << QStringLiteral("Embedded/Embedded.msstyles") << QString();
     }
@@ -709,7 +711,9 @@ private Q_SLOTS:
         QTest::addColumn<QString>("variant");
         for (const char *v : {"NORMALBLUE_INI", "NORMALMETALLIC_INI", "NORMALHOMESTEAD_INI"})
             QTest::newRow(v) << QStringLiteral("Luna/luna.msstyles") << QString::fromLatin1(v);
-        QTest::newRow("royale") << QStringLiteral("Royale/Royale.msstyles") << QString();
+        // (Royale as the packs give it: the zip's Royale Noir, unpacked as
+        // Royale/, holds Royale too; Media Center's style is left out.)
+        QTest::newRow("royale") << QStringLiteral("Royale/Royale.msstyles") << QStringLiteral("NORMALROYALE_INI");
         QTest::newRow("zune") << QStringLiteral("Zune/Zune.msstyles") << QString();
         QTest::newRow("embedded") << QStringLiteral("Embedded/Embedded.msstyles") << QString();
     }
@@ -2380,7 +2384,8 @@ private Q_SLOTS:
         // archive.org, played by a server here: the item's metadata, then
         // its file.
         const QString pack = m_home.filePath(QStringLiteral("XP_Themes.zip"));
-        QVERIFY(writeArchive(pack, QStringLiteral("zip"), {{"Royale/Royale.msstyles", "MZ-royale"}}));
+        QVERIFY(writeArchive(pack, QStringLiteral("zip"), {{"Royale/Royale.msstyles", "MZ-royale"},
+                                                            {"Royale Noir/Royale Noir.msstyles", "MZ-royale-noir"}}));
         QFile packFile(pack);
         QVERIFY(packFile.open(QIODevice::ReadOnly));
         const QByteArray zip = packFile.readAll();
@@ -2406,7 +2411,12 @@ private Q_SLOTS:
         QString error;
         qint64 last = 0;
         QVERIFY2(setup::fetch(packs, {}, [&](qint64 done, qint64) { last = done; }, nullptr, &error), qPrintable(error));
-        QVERIFY(QFileInfo::exists(paths::themes() + QLatin1String("/Royale/Royale.msstyles")));
+        // (The zip's Royale/, the Media Center style, left out; its Royale
+        // Noir/, which holds Royale too, unpacked as Royale/.)
+        QFile royale(paths::themes() + QLatin1String("/Royale/Royale.msstyles"));
+        QVERIFY(royale.open(QIODevice::ReadOnly));
+        QCOMPARE(royale.readAll(), QByteArray("MZ-royale-noir"));
+        QVERIFY(!QFileInfo::exists(paths::themes() + QLatin1String("/Royale Noir")));
         QVERIFY(QFileInfo::exists(paths::downloads() + QLatin1String("/XP_Themes.zip")));
         QCOMPARE(last, zip.size());
         QCOMPARE(requested, (QStringList{QStringLiteral("/metadata/windows-xp-official-themes"),
@@ -2415,6 +2425,51 @@ private Q_SLOTS:
         server.close();
         QVERIFY2(setup::fetch(packs, {}, {}, nullptr, &error), qPrintable(error));
         qunsetenv("XPLASMA_ARCHIVE_URL");
+    }
+
+    void migrate()
+    {
+        // The packs as release 1 unpacked them -- the Media Center
+        // style in Royale/, Royale in Royale Noir/ -- and the look and a saved
+        // theme naming the latter.
+        const QString themes = paths::themes();
+        const QString oldPath = themes + QLatin1String("/Royale Noir/Royale Noir.msstyles");
+        const QString newPath = themes + QLatin1String("/Royale/Royale.msstyles");
+        writeFile(themes + QLatin1String("/Royale/Royale.msstyles"), "MZ-media-center");
+        writeFile(oldPath, "MZ-royale-noir");
+        writeFile(themes + QLatin1String("/Royale Noir/Shell/Metallic/Shellstyle.dll"), "MZ-shell");
+        writeFile(themes + QLatin1String("/Saved/mine.theme"),
+                  "[VisualStyles]\nPath=" + oldPath.toUtf8() + "\nColorStyle=Metallic\n");
+        State state = State::load();
+        state.appliedKind = QStringLiteral("style");
+        state.style = oldPath;
+        state.variant = QStringLiteral("NORMALDARKROYALE_INI");
+        QVERIFY(state.save());
+
+        // Replacing release 2 or later, release 2's migration isn't run.
+        QStringList said;
+        setup::migrate(2, [&](const QString &line) { said << line; });
+        QVERIFY(said.isEmpty());
+        QCOMPARE(readFile(newPath), QByteArray("MZ-media-center"));
+        QVERIFY(QFileInfo::exists(oldPath));
+
+        // Replacing release 1: the packs and what names them move.
+        setup::migrate(1, [&](const QString &line) { said << line; });
+        QCOMPARE(readFile(newPath), QByteArray("MZ-royale-noir"));
+        QCOMPARE(readFile(themes + QLatin1String("/Royale/Shell/Metallic/Shellstyle.dll")), QByteArray("MZ-shell"));
+        QVERIFY(!QFileInfo::exists(themes + QLatin1String("/Royale Noir")));
+        QCOMPARE(State::load().style, newPath);
+        QCOMPARE(State::load().variant, QStringLiteral("NORMALDARKROYALE_INI"));
+        const QByteArray saved = readFile(themes + QLatin1String("/Saved/mine.theme"));
+        const QByteArray line = QByteArray("Path=") + newPath.toUtf8() + '\n';
+        QVERIFY(saved.contains(line) && !saved.contains("Royale Noir"));
+        QCOMPARE(said.size(), 1);
+
+        // Again (or from 0, nothing installed): nothing left to do.
+        said.clear();
+        setup::migrate(0, [&](const QString &line) { said << line; });
+        QVERIFY(said.isEmpty());
+        QCOMPARE(readFile(newPath), QByteArray("MZ-royale-noir"));
     }
 
     void preflight()

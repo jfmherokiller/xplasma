@@ -65,9 +65,26 @@ struct Download
     QString label;
     bool optional = false;
     bool media = false; // XP's install media: imported, not unpacked
+    QStringList leaveOut; // the archive's top-level folders not unpacked
+    // Top-level folders unpacked under another name, and the files in them
+    // named as they are ("Royale Noir/Royale Noir.msstyles" -> "Royale/Royale.msstyles").
+    QList<std::pair<QString, QString>> rename;
 };
 // XP's media, and the official packs.
 QList<Download> downloads();
+
+// The packs as release 1 unpacked them, put as fetch() unpacks them now: a
+// folder a download renames (Royale Noir/, and its Royale Noir.msstyles) takes
+// its new name, in place of one it leaves out (Royale/, the Media Center
+// style), and the applied look and saved themes naming what moved follow. Run
+// again, there's nothing left to do. (migrate() is what runs it.)
+void tidyPacks(const Progress &progress = {});
+
+// What release `from` of XPlasma left on disk, brought up to this one's: each
+// later release's migration, in order. Only where both releases are known --
+// Setup and install.sh, about to replace `from` (0: none installed; every
+// migration runs, each finding what's there).
+void migrate(int from, const Progress &progress = {});
 
 // Fetched (unless the downloads cache has it), then unpacked into the theme
 // library -- or, for the media, imported. archive.org's address is
