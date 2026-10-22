@@ -122,6 +122,10 @@ on Debian 13 today. When a new Debian stable comes out, its Plasma becomes the
 oldest supported one, and the Qt floor can move up to its Qt. Qt 6.8 is
 Debian 13's Qt, so it's the Qt the app and styles are built against.
 
+Wayland is the session XPlasma is made for. X11 is second-class at best: it
+gets the same install and should work, but parts of it are noticeably worse
+there, and an X11-only problem doesn't hold anything up.
+
 `./build.sh linux` builds the app and both styles into `build/linux-qt{6,5}/`
 and runs `check-abi.sh` on them, then cross-builds every series' widget forks
 (`cmake/forks.cmake`) into `build/linux-forks/SERIES/out/`: each series'

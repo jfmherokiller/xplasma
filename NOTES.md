@@ -30,8 +30,8 @@ Plasma set up, nothing of XPlasma's, for trying Setup from scratch.
 
 - **X11 is noticeably worse than Wayland in a few areas** (2026-10-22, Debian
   13's X11 session against openSUSE's Wayland one, the same installer).
-  Nothing to fix for now; worth knowing when a report comes from an X11
-  session. Which areas: not yet written down.
+  Nothing to fix: X11 is second-class at best (README). Worth knowing when a
+  report comes from an X11 session. Which areas: not yet written down.
 - **Installing in a running session leaves things half-applied until the
   user logs out and in** (the familiar "installed without relogging" state;
   seen again on both VMs 2026-10-22). Known, not blocking.
