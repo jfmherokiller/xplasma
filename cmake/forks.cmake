@@ -11,7 +11,7 @@
 #   build/  a build tree per project: XPlasma's targets only
 #   out/plasma/applets/  the plugins, replaced only when every one is built
 #           and passes: no private Qt API, no Qt newer than the series'
-#           oldest, no glibc newer than 2.34
+#           oldest, no glibc newer than 2.34, no search path into the build
 cmake_minimum_required(VERSION 3.24)
 foreach(var ROOT SDK SERIES HOST_QT HOST_CC HOST_CXX OBJDUMP)
   if(NOT ${var})
@@ -75,9 +75,19 @@ if(NOT rc EQUAL 0)
 endif()
 
 # Each project: XPlasma's targets only, against the series' SDK. (From
-# scratch when the SDK, the compiler or the pinned source changed: the cache
-# holds paths into all three, and a tree keeps the source it was made from.)
+# scratch when the SDK, the compiler, the pinned source or how it's configured
+# changed: the cache holds paths into the first three, and a tree keeps the
+# source and settings it was made from.) No build-tree RUNPATH: the plugins
+# are taken from the tree as they are, and one linking a library the project
+# builds (notifications: libnotificationmanager) would point into it.
 file(READ "${series_sdk}/sysroot/.xplasma-sdk-id" sdk_id)
+set(configure -G Ninja -DCMAKE_MAKE_PROGRAM=${SDK_NINJA}
+    -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBUILD_KCM_TABLET=OFF
+    -DCMAKE_SKIP_BUILD_RPATH=ON
+    -DCMAKE_TOOLCHAIN_FILE=${ROOT}/cmake/toolchains/linux-x86_64-clang.cmake
+    -DXPLASMA_LINUX_SYSROOT=${series_sdk}/sysroot
+    -DXPLASMA_HOST_CC=${HOST_CC} -DXPLASMA_HOST_CXX=${HOST_CXX}
+    -DCMAKE_PROJECT_INCLUDE_BEFORE=${series_sdk}/tools.cmake)
 set(plugins "")
 set(projects "")
 foreach(line IN LISTS targets)
@@ -91,7 +101,7 @@ list(REMOVE_DUPLICATES projects)
 foreach(project IN LISTS projects)
   set(build "${dir}/build/${project}")
   set(source "${dir}/work/${project}-${version_${project}}")
-  set(id "${sdk_id};${HOST_CC};${HOST_CXX};${source}")
+  string(SHA256 id "${sdk_id};${HOST_CC};${HOST_CXX};${source};${configure}")
   set(fresh "")
   if(EXISTS "${build}/CMakeCache.txt")
     set(old "")
@@ -108,13 +118,7 @@ foreach(project IN LISTS projects)
   if(NOT fresh AND EXISTS "${build}/build.ninja")
     set(rc 0)
   else()
-  execute_process(COMMAND "${CMAKE_COMMAND}" ${fresh} -S "${source}"
-                    -B "${build}" -G Ninja -DCMAKE_MAKE_PROGRAM=${SDK_NINJA}
-                    -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBUILD_KCM_TABLET=OFF
-                    -DCMAKE_TOOLCHAIN_FILE=${ROOT}/cmake/toolchains/linux-x86_64-clang.cmake
-                    -DXPLASMA_LINUX_SYSROOT=${series_sdk}/sysroot
-                    -DXPLASMA_HOST_CC=${HOST_CC} -DXPLASMA_HOST_CXX=${HOST_CXX}
-                    -DCMAKE_PROJECT_INCLUDE_BEFORE=${series_sdk}/tools.cmake
+  execute_process(COMMAND "${CMAKE_COMMAND}" ${fresh} -S "${source}" -B "${build}" ${configure}
                   OUTPUT_FILE "${build}.configure.log" ERROR_FILE "${build}.configure.log"
                   RESULT_VARIABLE rc)
   endif()
@@ -146,6 +150,10 @@ foreach(so IN LISTS plugins)
   endif()
   if(dump MATCHES "PRIVATE_API")
     string(APPEND bad "\n  ${name}: uses Qt's private API")
+  endif()
+  execute_process(COMMAND "${OBJDUMP}" -p "${so}" OUTPUT_VARIABLE headers)
+  if(headers MATCHES "(RUN)?PATH +([^\n]*)")
+    string(APPEND bad "\n  ${name}: has a library search path (${CMAKE_MATCH_2}) where it was built")
   endif()
   string(REGEX MATCHALL "Qt_6\\.[0-9]+" qts "${dump}")
   set(newest_qt 6.0)
