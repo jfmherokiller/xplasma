@@ -29,7 +29,9 @@ if(NOT EXISTS "${series_sdk}/tools.cmake")
   message(FATAL_ERROR "forks: no SDK for Plasma ${SERIES} (cmake/sdk/plasma.cmake makes it)")
 endif()
 set(dir "${ROOT}/build/linux-forks/${SERIES}")
-file(MAKE_DIRECTORY "${dir}")
+# (build/ too: each project's configure log is written beside its tree, and
+# a log in a missing directory fails the configure before it starts.)
+file(MAKE_DIRECTORY "${dir}" "${dir}/build")
 
 # The CLI, for this host: fork-info and fork-sources.
 sdk_host_build(xplasma-host-tool "${ROOT}" TARGETS xplasma-cli
