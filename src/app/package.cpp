@@ -32,7 +32,8 @@ void SvgSheet::image(const QString &id, const QImage &image)
         return;
     m_elements << QByteArray("<image id=\"") + escaped(id) + "\" x=\"" + QByteArray::number(m_width)
                       + "\" y=\"0\" width=\"" + QByteArray::number(image.width()) + "\" height=\""
-                      + QByteArray::number(image.height()) + "\" preserveAspectRatio=\"none\" xlink:href=\"data:image/png;base64,"
+                      + QByteArray::number(image.height())
+                      + "\" preserveAspectRatio=\"none\" image-rendering=\"optimizeSpeed\" xlink:href=\"data:image/png;base64,"
                       + png(image).toBase64() + "\"/>";
     m_width += image.width();
     m_height = qMax(m_height, image.height());

@@ -19,6 +19,8 @@ constexpr const char *kGeneratedKey = "X-XPlasma-Generated";
 // An SVG of named bitmap elements, the way KSvg / FrameSvg / Aurorae want
 // them: each element an <image> (PNG) with its id; KSvg finds an element by id
 // and uses its own box, so where it sits in the document doesn't matter.
+// Scaled unsmoothed (image-rendering optimizeSpeed, which QtSvg honours): at
+// 2x XP's bitmaps double their pixels rather than blur.
 class SvgSheet
 {
 public:
