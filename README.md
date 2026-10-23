@@ -306,10 +306,9 @@ binary. `WISPCTL_APP_PASSWORD` is an app password of the account the site
 belongs to (`WISP_HANDLE`, default `hotsocket.fyi`; `WISP_SITE`, default
 `xplasma`).
 
-Release 1 checks `https://xplasma.t3.tigrisfiles.io/latest.json`, the address
-it was built with, so that one file stays in the Tigris bucket, pointing at
-the site (`ci/tigris.sh`, by hand); from release 2 on it's the project's own
-domain, so the host can change without stranding an install.
+From release 2 on, the update feed is on the project's own domain, so the
+host can change without stranding an install. (Release 1 was built with a
+Tigris bucket's address that never served a feed: it shows no update.)
 
 A release, then: `Version` one higher and new `Notes` in project.ini,
 committed and pushed.
