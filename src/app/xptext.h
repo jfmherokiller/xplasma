@@ -14,6 +14,7 @@
 #include "app/state.h"
 
 #include <QByteArray>
+#include <QJsonObject>
 #include <QString>
 
 namespace xpl::xptext {
@@ -27,20 +28,17 @@ namespace xpl::xptext {
 // text.
 QByteArray rules(const QString &fontsDir, double scale = 1.0);
 
-// The main screen's scale (1, 1.25, 2...): KWin's saved setup for the
-// screens connected now (~/.config/kwinoutputconfig.json and the kernel's
-// connector states), its first-priority screen's. Readable at login, before
-// KWin starts. 1 when there's no setup for them; when which screens are
-// connected can't be told (FreeBSD, before KWin), every setup's, if they
-// agree -- else 0: not known.
+// The main screen's scale (1, 1.25, 2...), as KWin has it (KScreen's
+// kscreen-doctor -j): the first-priority screen connected and on. 0 when
+// KWin can't say (not running).
 double displayScale();
-// The same, from that file's contents and the connectors connected ("eDP-1";
-// none: not known).
-double displayScale(const QByteArray &kwinOutputConfig, const QStringList &connected);
+// The same, from that report.
+double displayScale(const QJsonObject &screens);
 
 bool apply(Session &session, State &state, QString *error = nullptr);
 // The rules written again for the display's scale now, if it's changed since
-// they were (at login: a scale changed in the last session); whether it was.
+// they were (xplasma-service, as KWin's screens change); whether it was.
+// Nothing when KWin can't say.
 bool refresh(Session &session, State &state);
 
 // GTK 4 at a fractional scale draws the one-bit glyphs the rules ask for

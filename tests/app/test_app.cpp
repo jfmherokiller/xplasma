@@ -1689,32 +1689,19 @@ private Q_SLOTS:
 
     void displayScale()
     {
-        // KWin's saved setups: the one for the screens connected now, its
-        // first-priority screen's scale.
-        const QByteArray config = R"([
-            {"name": "outputs", "data": [
-                {"connectorName": "eDP-1", "scale": 1},
-                {"connectorName": "DP-1", "scale": 1.5}]},
-            {"name": "setups", "data": [
-                {"outputs": [{"outputIndex": 0, "enabled": false, "priority": -1},
-                             {"outputIndex": 1, "enabled": true, "priority": 0}]},
-                {"outputs": [{"outputIndex": 0, "enabled": true, "priority": 0}]}]}
-        ])";
-        QCOMPARE(xptext::displayScale(config, {QStringLiteral("eDP-1")}), 1.0);
-        QCOMPARE(xptext::displayScale(config, {QStringLiteral("eDP-1"), QStringLiteral("DP-1")}), 1.5);
-        QCOMPARE(xptext::displayScale(config, {QStringLiteral("HDMI-A-1")}), 1.0);   // (no setup for it)
-        QCOMPARE(xptext::displayScale(QByteArray("not json"), {QStringLiteral("eDP-1")}), 1.0);
-        // The screens connected unknown (FreeBSD before KWin starts): every
-        // setup's main screen, if they agree -- zettai's laptop at 2x in both
-        // its setups -- else not known (0), never a guessed 1.
-        QCOMPARE(xptext::displayScale(config, {}), 0.0);
-        const QByteArray laptop = R"([
-            {"name": "outputs", "data": [{"connectorName": "eDP-1", "scale": 2}]},
-            {"name": "setups", "data": [
-                {"outputs": [{"outputIndex": 0, "enabled": true, "priority": 1}]},
-                {"outputs": [{"outputIndex": 0, "enabled": true, "priority": 1}]}]}
-        ])";
-        QCOMPARE(xptext::displayScale(laptop, {}), 2.0);
+        // KWin's screens as KScreen reports them: the first-priority screen
+        // connected and on, its scale.
+        const auto screens = [](const char *json) { return QJsonDocument::fromJson(json).object(); };
+        QCOMPARE(xptext::displayScale(screens(R"({"outputs": [
+            {"name": "eDP-1", "connected": true, "enabled": false, "priority": 0, "scale": 1},
+            {"name": "DP-1", "connected": true, "enabled": true, "priority": 1, "scale": 1.5},
+            {"name": "HDMI-A-1", "connected": true, "enabled": true, "priority": 2, "scale": 2},
+            {"name": "DP-2", "connected": false, "enabled": true, "priority": 0, "scale": 3}]})")),
+                 1.5);
+        QCOMPARE(xptext::displayScale(screens(R"({"outputs": [{"name": "eDP-1", "connected": true, "enabled": true, "priority": 1, "scale": 2}]})")),
+                 2.0);
+        // KWin not answering: not known (0), never a guessed 1.
+        QCOMPARE(xptext::displayScale(QJsonObject()), 0.0);
 
         // GTK 4 smooths its text at fractional scales (its one-bit glyphs lose
         // stems stretched), and the user's setting is back at whole ones.

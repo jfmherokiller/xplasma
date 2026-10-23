@@ -11,8 +11,8 @@
 // running read fontconfig's rules once, when they start: for the shell's
 // (the taskbar's, the Start menu's) XPlasma offers to restart Plasma, and
 // takes the offer back if the scale goes back to the one the shell has.
-// Also once at the start: with KWin up, FreeBSD can tell which screens are
-// connected, which the login's check, before it, can't.
+// Also once at the start, for screens changed while no one was logged in.
+// The scale is KWin's (xptext::displayScale), the same on every platform.
 #include "app/paths.h"
 #include "app/session.h"
 #include "app/state.h"

@@ -12,7 +12,6 @@
 #include <QMap>
 #include <QRawFont>
 #include <QSaveFile>
-#include <QSet>
 #include <QtEndian>
 
 #include <climits>
@@ -190,84 +189,37 @@ void setGtk4Rendering(Session &session, State &state, double scale)
     }
 }
 
-double displayScale(const QByteArray &kwinOutputConfig, const QStringList &connected)
+double displayScale(const QJsonObject &screens)
 {
-    // [{"name": "outputs", "data": [{connectorName, scale...}]},
-    //  {"name": "setups", "data": [{outputs: [{outputIndex, enabled, priority}]}]}]
-    QJsonArray outputs, setups;
-    for (const QJsonValue &section : QJsonDocument::fromJson(kwinOutputConfig).array()) {
-        const QJsonObject o = section.toObject();
-        if (o.value(QLatin1String("name")).toString() == QLatin1String("outputs"))
-            outputs = o.value(QLatin1String("data")).toArray();
-        else if (o.value(QLatin1String("name")).toString() == QLatin1String("setups"))
-            setups = o.value(QLatin1String("data")).toArray();
-    }
-    auto connector = [&](int index) { return outputs.at(index).toObject().value(QLatin1String("connectorName")).toString(); };
-    // A setup's main screen -- enabled, first in priority -- and its scale.
-    auto mainScale = [&](const QJsonArray &members) {
-        int best = -1, bestPriority = INT_MAX;
-        for (const QJsonValue &m : members) {
-            const QJsonObject mo = m.toObject();
-            const int priority = mo.value(QLatin1String("priority")).toInt(INT_MAX);
-            if (mo.value(QLatin1String("enabled")).toBool() && priority < bestPriority) {
-                best = mo.value(QLatin1String("outputIndex")).toInt(-1);
-                bestPriority = priority;
-            }
+    // {"outputs": [{name, connected, enabled, priority, scale...}]}: the
+    // main screen -- connected, enabled, first in priority -- and its scale.
+    QJsonObject main;
+    int bestPriority = INT_MAX;
+    for (const QJsonValue &output : screens.value(QLatin1String("outputs")).toArray()) {
+        const QJsonObject o = output.toObject();
+        const int priority = o.value(QLatin1String("priority")).toInt(INT_MAX);
+        if (o.value(QLatin1String("connected")).toBool() && o.value(QLatin1String("enabled")).toBool() && priority < bestPriority) {
+            main = o;
+            bestPriority = priority;
         }
-        const double scale = outputs.at(best).toObject().value(QLatin1String("scale")).toDouble(1.0);
-        return scale > 0 ? scale : 1.0;
-    };
-    // The screens connected unknown (FreeBSD before KWin starts: no
-    // /sys/class/drm, no KScreen yet): every setup's main screen, if they
-    // agree; else not known (0), rather than a guess.
-    if (connected.isEmpty()) {
-        QSet<double> scales;
-        for (const QJsonValue &setup : std::as_const(setups))
-            scales.insert(mainScale(setup.toObject().value(QLatin1String("outputs")).toArray()));
-        return scales.size() == 1 ? *scales.cbegin() : 0.0;
     }
-    const QSet<QString> now(connected.cbegin(), connected.cend());
-    for (const QJsonValue &setup : std::as_const(setups)) {
-        // The setup for exactly the screens connected now: its main screen.
-        const QJsonArray members = setup.toObject().value(QLatin1String("outputs")).toArray();
-        QSet<QString> theirs;
-        for (const QJsonValue &m : members)
-            theirs.insert(connector(m.toObject().value(QLatin1String("outputIndex")).toInt(-1)));
-        if (theirs == now)
-            return mainScale(members);
-    }
-    return 1.0;
+    if (main.isEmpty())
+        return 0.0;
+    const double scale = main.value(QLatin1String("scale")).toDouble(1.0);
+    return scale > 0 ? scale : 1.0;
 }
 
 double displayScale()
 {
-    QFile config(paths::config() + QLatin1String("/kwinoutputconfig.json"));
-    if (!config.open(QIODevice::ReadOnly))
-        return 1.0;
-    // The kernel's connectors that have a screen on them (card0-eDP-1 -> eDP-1).
-    QStringList connected;
-    for (const QFileInfo &c : QDir(QStringLiteral("/sys/class/drm")).entryInfoList({QStringLiteral("card*-*")}, QDir::Dirs | QDir::System)) {
-        QFile status(c.absoluteFilePath() + QLatin1String("/status"));
-        if (status.open(QIODevice::ReadOnly) && status.readAll().trimmed() == "connected")
-            connected << c.fileName().section(QLatin1Char('-'), 1);
-    }
-    // FreeBSD has no /sys/class/drm. KScreen reports the connector names
-    // that KWin uses in the output configuration on either platform.
-    if (connected.isEmpty()) {
-        host::Options options;
-        options.timeoutMs = 3000;
-        // The CLI uses Qt's offscreen platform; KScreen needs the desktop's
-        // platform to query outputs and exit normally.
-        const QJsonObject report = QJsonDocument::fromJson(host::run({QStringLiteral("env"), QStringLiteral("-u"),
-                                                                        QStringLiteral("QT_QPA_PLATFORM"),
-                                                                        QStringLiteral("kscreen-doctor"), QStringLiteral("-j")}, options).out).object();
-        for (const QJsonValue &output : report.value(QLatin1String("outputs")).toArray()) {
-            const QJsonObject o = output.toObject();
-            if (o.value(QLatin1String("connected")).toBool())
-                connected << o.value(QLatin1String("name")).toString();
-        }
-    }
-    return displayScale(config.readAll(), connected);
+    host::Options options;
+    options.timeoutMs = 3000;
+    // (The CLI uses Qt's offscreen platform; KScreen needs the desktop's to
+    // reach KWin and exit normally.)
+    return displayScale(QJsonDocument::fromJson(host::run({QStringLiteral("env"), QStringLiteral("-u"), QStringLiteral("QT_QPA_PLATFORM"),
+                                                           QStringLiteral("kscreen-doctor"), QStringLiteral("-j")},
+                                                          options)
+                                                    .out)
+                            .object());
 }
 
 void revert(Session &session, State &state)
