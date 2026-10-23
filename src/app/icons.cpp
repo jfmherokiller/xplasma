@@ -205,6 +205,18 @@ QMap<int, QImage> batteryFrame(const QString &file, int frame, bool charging, co
     return out;
 }
 
+// A bitmap as an SVG of it, scaled unsmoothed. KDE resizes a PNG icon
+// smoothly to the size asked for, but draws an SVG at it; and it takes any
+// PNG over an SVG (a theme's file types are tried in turn, each at every
+// size), so the theme's KDE-Extensions are SVG alone: KDE's copy of every
+// bitmap. (GTK and plain Qt keep the PNGs.)
+QByteArray bitmapSvg(const QString &name, const QImage &image)
+{
+    SvgSheet svg;
+    svg.image(name, image);
+    return svg.document();
+}
+
 } // namespace
 
 QByteArray recolouredSvg(const QByteArray &svg, const QColor &text)
@@ -257,7 +269,30 @@ QString writeIconTheme(const QString &directory, const QString &inheritFrom, con
                                 : inheritFrom;
     Package pkg(QDir(directory).filePath(QLatin1String(kIconThemeId)));
     QHash<QString, std::shared_ptr<PeResources>> files;
-    QMap<QString, std::pair<int, QString>> directories;   // "16x16/places" -> (size, context)
+    struct Directory { int size; QString context; int scale = 1; int maxSize = 0; };   // (maxSize: scalable, from size)
+    QMap<QString, Directory> directories;   // "16x16/places" -> (16, "Places", 1)
+    struct Largest { int size; QString context; QImage image; };
+    QHash<QString, Largest> largest;   // each icon's
+    // An icon's bitmaps, at each size XP drew; and for a 200% screen, where
+    // XP drew none twice the size, the size's pixels doubled. (KDE asks a
+    // theme for "16 at scale 2" first, then for a 32 -- XP's own, where it
+    // drew one -- and failing that, a 48 shrunk to 44 or blown up to 96:
+    // blurred.)
+    auto writeBitmaps = [&](const QString &context, const QString &name, const QMap<int, QImage> &images) {
+        for (const auto &[size, image] : images.asKeyValueRange()) {
+            for (const int scale : {1, 2}) {
+                if (scale > 1 && images.contains(size * scale))
+                    continue;
+                const QString folder = QStringLiteral("%1x%1%2/%3").arg(size).arg(scale > 1 ? QStringLiteral("@%1").arg(scale) : QString(), context.toLower());
+                directories.insert(folder, {size, context, scale});
+                const QImage bitmap = scale > 1 ? image.scaled(image.size() * scale, Qt::IgnoreAspectRatio, Qt::FastTransformation) : image;
+                pkg.write(folder + QLatin1Char('/') + name + QLatin1String(".png"), bitmap);
+                pkg.write(folder + QLatin1Char('/') + name + QLatin1String(".svg"), bitmapSvg(name, bitmap));
+            }
+        }
+        if (!images.isEmpty())
+            largest.insert(name, {images.lastKey(), context, images.last()});
+    };
     QJsonObject provenance;
     const auto map = mappings();
     // XP's plug (powercfg.cpl's 200), for charging batteries: loaded once.
@@ -304,11 +339,7 @@ QString writeIconTheme(const QString &directory, const QString &inheritFrom, con
                 *error = QStringLiteral("%1 has nothing for %2").arg(src.file, name);
             return QString();
         }
-        for (const auto &[size, image] : images.asKeyValueRange()) {
-            const QString folder = QStringLiteral("%1x%1/%2").arg(size).arg(src.context.toLower());
-            directories.insert(folder, {size, src.context});
-            pkg.write(folder + QLatin1Char('/') + name + QLatin1String(".png"), image);
-        }
+        writeBitmaps(src.context, name, images);
         QJsonArray sizes;
         for (const int size : images.keys())
             sizes.append(size);
@@ -329,12 +360,10 @@ QString writeIconTheme(const QString &directory, const QString &inheritFrom, con
         return QString();
     }
     for (const auto &[name, cell] : {std::pair("go-previous", 0), std::pair("go-next", 1), std::pair("go-up", 28)}) {
-        for (const auto &[size, strip] : {std::pair(16, &*smallStrip), std::pair(24, &*largeStrip)}) {
-            const QString folder = QStringLiteral("%1x%1/actions").arg(size);
-            directories.insert(folder, {size, QStringLiteral("Actions")});
-            pkg.write(folder + QLatin1Char('/') + QLatin1String(name) + QLatin1String(".png"),
-                      strip->copy(cell * size, 0, size, size));
-        }
+        QMap<int, QImage> images;
+        for (const auto &[size, strip] : {std::pair(16, &*smallStrip), std::pair(24, &*largeStrip)})
+            images.insert(size, strip->copy(cell * size, 0, size, size));
+        writeBitmaps(QStringLiteral("Actions"), QLatin1String(name), images);
         provenance.insert(QLatin1String(name), QJsonObject{{QStringLiteral("file"), QStringLiteral("shell32.dll")},
                                                       {QStringLiteral("bitmaps"), QJsonArray{216, 214}},
                                                       {QStringLiteral("cell"), cell},
@@ -372,6 +401,7 @@ QString writeIconTheme(const QString &directory, const QString &inheritFrom, con
             return QString();
         }
         QJsonArray sizes;
+        QMap<int, QImage> squares;
         for (const int square : {8, 16, 22, 32, 64}) {
             const QImage arrow = square < 16 ? arrows.value(16) : arrows.value(32);
             const int scale = square < 16 ? 1 : qMax(1, square / arrow.width());
@@ -381,25 +411,21 @@ QString writeIconTheme(const QString &directory, const QString &inheritFrom, con
             const QSize size = arrow.size() * scale;
             p.drawImage(QRect(QPoint(square - size.width(), square - size.height()), size), arrow);
             p.end();
-            const QString folder = QStringLiteral("%1x%1/emblems").arg(square);
-            directories.insert(folder, {square, QStringLiteral("Emblems")});
-            for (const char *name : {"emblem-symbolic-link", "emblem-symbolic-link-symbolic"})
-                pkg.write(folder + QLatin1Char('/') + QLatin1String(name) + QLatin1String(".png"), img);
+            squares.insert(square, img);
             sizes.append(square);
         }
+        for (const char *name : {"emblem-symbolic-link", "emblem-symbolic-link-symbolic"})
+            writeBitmaps(QStringLiteral("Emblems"), QLatin1String(name), squares);
         for (const char *name : {"emblem-symbolic-link", "emblem-symbolic-link-symbolic"})
             provenance.insert(QLatin1String(name), QJsonObject{{QStringLiteral("file"), QStringLiteral("shell32.dll")},
                                                             {QStringLiteral("group"), 30}, {QStringLiteral("sizes"), sizes}});
     }
 
     for (const auto &[name, images] : drawn.asKeyValueRange()) {
+        writeBitmaps(QStringLiteral("Actions"), name, images);
         QJsonArray sizes;
-        for (const auto &[size, image] : images.asKeyValueRange()) {
-            const QString folder = QStringLiteral("%1x%1/actions").arg(size);
-            directories.insert(folder, {size, QStringLiteral("Actions")});
-            pkg.write(folder + QLatin1Char('/') + name + QLatin1String(".png"), image);
+        for (const int size : images.keys())
             sizes.append(size);
-        }
         provenance.insert(name, QJsonObject{{QStringLiteral("drawn"), true}, {QStringLiteral("sizes"), sizes}});
     }
 
@@ -478,11 +504,22 @@ QString writeIconTheme(const QString &directory, const QString &inheritFrom, con
         fallbacks.insert(name, entry.path);
     }
 
-    QString index = QStringLiteral("[Icon Theme]\nName=Windows XP\nComment=Windows XP's own icons, taken from your XP media by XPlasma\n"
-                                   "Inherits=%1,hicolor\nDirectories=%2\n")
+    // Larger than XP drew it (Dolphin zoomed in): its largest, the pixels
+    // blown up rather than smoothed -- in a scalable directory from the next
+    // size up (XP's own sizes still found first, exactly).
+    for (const auto &[name, l] : largest.asKeyValueRange()) {
+        const QString folder = QStringLiteral("%1x%1-up/%2").arg(l.size).arg(l.context.toLower());
+        directories.insert(folder, {l.size + 1, l.context, 1, 1024});
+        pkg.write(folder + QLatin1Char('/') + name + QLatin1String(".svg"), bitmapSvg(name, l.image));
+    }
+
+    QString index =QStringLiteral("[Icon Theme]\nName=Windows XP\nComment=Windows XP's own icons, taken from your XP media by XPlasma\n"
+                                   "Inherits=%1,hicolor\nKDE-Extensions=.svg\nDirectories=%2\n")
                         .arg(inherit, QStringList(directories.keys()).join(QLatin1Char(',')));
-    for (const auto &[folder, spec] : directories.asKeyValueRange())
-        index += QStringLiteral("\n[%1]\nSize=%2\nContext=%3\nType=Fixed\n").arg(folder).arg(spec.first).arg(spec.second);
+    for (const auto &[folder, spec] : directories.asKeyValueRange()) {
+        index += QStringLiteral("\n[%1]\nSize=%2\nScale=%3\nContext=%4\n").arg(folder).arg(spec.size).arg(spec.scale).arg(spec.context);
+        index += spec.maxSize ? QStringLiteral("Type=Scalable\nMinSize=%1\nMaxSize=%2\n").arg(spec.size).arg(spec.maxSize) : QStringLiteral("Type=Fixed\n");
+    }
     pkg.write(QStringLiteral("index.theme"), index.toUtf8());
     pkg.writeJson(QStringLiteral("xplasma-icons.json"),
                   QJsonObject{{QLatin1String(kGeneratedKey), true}, {QStringLiteral("icons"), provenance},

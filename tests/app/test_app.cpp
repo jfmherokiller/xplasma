@@ -38,6 +38,7 @@
 #include "core/themefile.h"
 
 #include <QDir>
+#include <QImageReader>
 #include <QFile>
 #include <QFontDatabase>
 #include <QApplication>
@@ -908,7 +909,36 @@ private Q_SLOTS:
         {
             const QByteArray text = index.readAll();
             QVERIFY(text.contains("Inherits=breeze,hicolor"));
-            QVERIFY(text.contains("[13x13/actions]\nSize=13\nContext=Actions"));
+            // KDE's copy of every bitmap is an SVG of it (it takes any PNG
+            // over an SVG, and resizes PNGs smoothly).
+            QVERIFY(text.contains("KDE-Extensions=.svg\n"));
+            QVERIFY(QFileInfo::exists(theme + QLatin1String("/48x48/places/folder.svg")));
+            QVERIFY(text.contains("[13x13/actions]\nSize=13\nScale=1\nContext=Actions"));
+            QVERIFY(text.contains("[48x48@2/places]\nSize=48\nScale=2\nContext=Places"));
+        }
+        // At 200%: XP's own art twice the size where it drew one (the 32px
+        // folder for 16), else the same pixels doubled, never smoothed.
+        QVERIFY(!QFileInfo::exists(theme + QLatin1String("/16x16@2/places/folder.png")));
+        const QImage folder(theme + QLatin1String("/48x48/places/folder.png"));
+        const QImage doubled(theme + QLatin1String("/48x48@2/places/folder.png"));
+        QCOMPARE(doubled.size(), QSize(96, 96));
+        for (int y = 0; y < 96; ++y)
+            for (int x = 0; x < 96; ++x)
+                QCOMPARE(doubled.pixel(x, y), folder.pixel(x / 2, y / 2));
+        // Larger than XP drew it: the largest blown up, unsmoothed -- read the
+        // way KDE reads an icon, at the size asked for.
+        QVERIFY(index.seek(0));
+        QVERIFY(index.readAll().contains("[48x48-up/places]\nSize=49\nScale=1\nContext=Places\nType=Scalable\nMinSize=49\nMaxSize=1024"));
+        if (QImageReader::supportedImageFormats().contains("svg")) {
+            QImageReader reader(theme + QLatin1String("/48x48-up/places/folder.svg"));
+            reader.setScaledSize(QSize(96, 96));
+            const QImage large = reader.read().convertToFormat(QImage::Format_ARGB32);
+            QCOMPARE(large.size(), QSize(96, 96));
+            // (Each pixel a 2x2 block of one colour: XP's, to a premultiplied
+            // rounding, but never a blend of its neighbours.)
+            for (int y = 0; y < 96; ++y)
+                for (int x = 0; x < 96; ++x)
+                    QCOMPARE(large.pixel(x, y), large.pixel(x & ~1, y & ~1));
         }
         // The shortcut arrow in KDE's emblem squares, bottom-right, XP's size:
         // the 7px arrow for small icons, the 11px one at 32.
