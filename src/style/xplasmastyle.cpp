@@ -2342,10 +2342,15 @@ QRect XPlasmaStyle::subElementRect(SubElement element, const QStyleOption *optio
             // XP's single-line Edit (EM_GETRECT, Luna, Tahoma 8): text 4px in
             // from the 2px client edge and top-aligned 1px down -- not
             // centred. QLineEdit adds 2px of its own and centres within this
-            // rect, so hand it a rect exactly one text line tall.
+            // rect, so at its natural height hand it a rect one text line
+            // tall. Taller, the rect grows with the box (3px kept below):
+            // callers sizing an edit by its frame -- the box less this rect
+            // -- need that frame not to grow with the box, or they never
+            // settle (LibreOffice recursed until its stack ran out, #2).
             const QRect r = frame->rect;
             const int line = xpTextHeight(widget ? widget->font() : QApplication::font());
-            return QRect(r.left() + 4, r.top() + 3, qMax(0, r.width() - 8), qMin(line, qMax(0, r.height() - 3)));
+            const int height = qMax(qMin(line, r.height() - 3), r.height() - 6);
+            return QRect(r.left() + 4, r.top() + 3, qMax(0, r.width() - 8), qMax(0, height));
         }
     }
     if (m_renderer && element == SE_HeaderLabel && hasPart({QStringLiteral("header"), 1, Normal, {}})) {

@@ -45,8 +45,9 @@ elif [ -n "${XPLASMA_TEST_HOST:-}" ]; then
   # test-core's vectors, at ../../tests/core/vectors from itself)
   remote="/tmp/xplasma-tests.$$"
   echo "tests on $XPLASMA_TEST_HOST"
+  # (and test-style's plugin, two above it: build/linux-qt6/libxplasma.so)
   # shellcheck disable=SC2086
-  tar -cf - $tests tests/core/vectors build/linux-tests-lib | ssh "$XPLASMA_TEST_HOST" "rm -rf $remote && mkdir -p $remote && tar -xf - -C $remote"
+  tar -cf - $tests tests/core/vectors build/linux-tests-lib build/linux-qt6/libxplasma.so | ssh "$XPLASMA_TEST_HOST" "rm -rf $remote && mkdir -p $remote && tar -xf - -C $remote"
   status=0
   run_tests "$remote" | ssh "$XPLASMA_TEST_HOST" sh -s || status=$?
   ssh "$XPLASMA_TEST_HOST" "rm -rf $remote"

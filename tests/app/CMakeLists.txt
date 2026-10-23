@@ -32,3 +32,10 @@ if(TARGET X11::Xtst)
 endif()
 
 xplasma_power_wayland(test-powerprompt)
+
+# The style plugin as applications load it (the build's own libxplasma.so).
+add_executable(test-style test_style.cpp)
+target_link_libraries(test-style PRIVATE ${XPLASMA_STDCXX_LINK} Qt6::Widgets Qt6::Test)
+add_dependencies(test-style xplasma)
+add_test(NAME test-style COMMAND test-style)
+set_tests_properties(test-style PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
