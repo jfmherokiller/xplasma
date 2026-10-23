@@ -132,7 +132,8 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("xplasma-service"));
     QApplication::setApplicationDisplayName(QStringLiteral("XPlasma"));
-    // (KWin knows its windows by it: apply's rule keeps them on top.)
+    // (KWin knows its windows by it -- apply's rule keeps them on top -- and
+    // the taskbar and the portal find its icon and name through it.)
     QApplication::setDesktopFileName(QStringLiteral("fyi.hotsocket.xplasma.service"));
     QApplication::setQuitOnLastWindowClosed(false);
     // (One per session: started again, by hand or by a second login item,

@@ -143,7 +143,7 @@ set_tests_properties(setup-screenshots PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=of
 # plugins) and the launcher; install.sh points the launcher at the real path.
 install(TARGETS xplasma-cli xplasma-edit xplasma-power xplasma-service xplasma-setup RUNTIME DESTINATION bin)
 install(FILES data/fyi.hotsocket.xplasma.desktop data/fyi.hotsocket.xplasma.datetime.desktop
-              data/fyi.hotsocket.xplasma.power.desktop DESTINATION share/applications)
+              data/fyi.hotsocket.xplasma.power.desktop data/fyi.hotsocket.xplasma.service.desktop DESTINATION share/applications)
 # (run at login: installed into ~/.config/autostart by Setup and install.sh)
 install(FILES data/fyi.hotsocket.xplasma.updates.desktop data/fyi.hotsocket.xplasma.text.desktop DESTINATION share/xplasma/autostart)
 # (the licence and the third-party notices, with the programs)

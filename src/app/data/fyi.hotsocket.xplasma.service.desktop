@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=XPlasma
+Comment=What XPlasma looks after through the session: XP's text kept to the display's scale
+Exec=xplasma-service
+Icon=preferences-desktop-theme
+Terminal=false
+NoDisplay=true

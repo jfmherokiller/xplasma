@@ -1887,6 +1887,9 @@ private Q_SLOTS:
                  QStringLiteral("someone-elses,xplasma-copy-dialog,xplasma-display-properties,xplasma-service"));
         QCOMPARE(session.config.value(QStringLiteral("kwinrulesrc|General|count")), QStringLiteral("4"));
         QCOMPARE(session.config.value(QStringLiteral("kwinrulesrc|xplasma-service|aboverule")), QStringLiteral("2"));
+        // xplasma-service started now, not at the next login.
+        QVERIFY(std::any_of(session.detached.begin(), session.detached.end(),
+                            [](const QStringList &a) { return a.value(0).endsWith(QLatin1String("xplasma-service")); }));
         QCOMPARE(session.config.value(QStringLiteral("kwinrulesrc|xplasma-display-properties|wmclass")),
                  QStringLiteral("^fyi\\.hotsocket\\.xplasma(\\.datetime)?$"));
         QCOMPARE(session.config.value(QStringLiteral("kwinrulesrc|xplasma-copy-dialog|minimizerule")), QStringLiteral("2"));

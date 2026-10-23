@@ -245,6 +245,13 @@ QString editorPath()
     return QFileInfo(beside).isExecutable() ? beside : QStringLiteral("xplasma-edit");
 }
 
+// The same for xplasma-service.
+QString servicePath()
+{
+    const QString beside = QCoreApplication::applicationDirPath() + QLatin1String("/xplasma-service");
+    return QFileInfo(beside).isExecutable() ? beside : QStringLiteral("xplasma-service");
+}
+
 // Plasma's helper that switches the icon theme: in its libexec, wherever the
 // distribution keeps that -- found beside Plasma's own tools first.
 QString iconHelper()
@@ -581,6 +588,9 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
     // XP's text first: the shell restarts below, and reads fontconfig anew.
     if (!xptext::apply(session, state, &why))
         report(o, QStringLiteral("  text stays as it was: %1").arg(why));
+    // And kept to the display's scale from now, not from the next login
+    // (xplasma-service: one per session, so a second start just ends).
+    session.startDetached({servicePath()});
     installWindowRules(session);
     // (Its name forgotten first: plasma-apply-colorscheme won't apply the
     // scheme that's already current -- a look applied again, regenerated.)

@@ -123,7 +123,8 @@ QStringList installedPaths()
         out << QLatin1String("bin/") + p;
     out << QStringLiteral("lib/xplasma") << QStringLiteral("share/applications/fyi.hotsocket.xplasma.desktop")
         << QStringLiteral("share/applications/fyi.hotsocket.xplasma.datetime.desktop")
-        << QStringLiteral("share/applications/fyi.hotsocket.xplasma.power.desktop") << QStringLiteral("share/licenses/xplasma");
+        << QStringLiteral("share/applications/fyi.hotsocket.xplasma.power.desktop")
+        << QStringLiteral("share/applications/fyi.hotsocket.xplasma.service.desktop") << QStringLiteral("share/licenses/xplasma");
     for (const char *name : kRetiredEntries)
         out << QLatin1String("share/applications/") + QLatin1String(name);
     return out;
