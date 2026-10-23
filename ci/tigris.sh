@@ -1,8 +1,10 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The Tigris CLI (pinned), signed in with the CI's secrets the first time:
-# TIGRIS_STORAGE_ACCESS_KEY_ID and TIGRIS_STORAGE_SECRET_ACCESS_KEY, an
-# Editor key for the bucket.
+# The Tigris CLI (pinned), signed in with TIGRIS_STORAGE_ACCESS_KEY_ID and
+# TIGRIS_STORAGE_SECRET_ACCESS_KEY (an Editor key for the bucket) the first
+# time. Only for release 1's update feed, xplasma.t3.tigrisfiles.io/latest.json,
+# the address release 1 was built with: kept pointing at the download site by
+# hand (README's CI). Releases are published to the site (ci/publish.sh).
 #
 #   ci/tigris.sh cp FILE t3://BUCKET/KEY
 set -eu

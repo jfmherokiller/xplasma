@@ -1,9 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# XPlasma-Setup: the wizard with a tar payload, its offset (8 bytes,
-# little-endian), and "XPLSETUP" appended (src/app/wizard/main.cpp).
+# XPlasma-Setup-Linux-x64: the wizard with a tar payload, its offset (8
+# bytes, little-endian), and "XPLSETUP" appended (src/app/wizard/main.cpp).
 #
-#   ./package.sh linux   writes build/XPlasma-Setup
+#   ./package.sh linux   writes build/XPlasma-Setup-Linux-x64
 #
 # All or nothing: the payload must hold both styles and the widgets of every
 # Plasma series in forks.json.
@@ -13,7 +13,7 @@ usage="usage: $0 linux"
 mode="$1"
 root="$(cd "$(dirname "$0")" && pwd)"
 case "$mode" in
-  linux) from="$root/build/$mode"; out="$root/build/XPlasma-Setup" ;;
+  linux) from="$root/build/$mode"; out="$root/build/XPlasma-Setup-Linux-x64" ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
 for f in bin/xplasma bin/xplasma-edit bin/xplasma-power bin/xplasma-setup \

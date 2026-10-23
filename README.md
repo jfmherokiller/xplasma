@@ -137,7 +137,7 @@ XPlasma's targets only. A series' plugins are put out only if every one uses
 public Qt API alone, nothing past the series' oldest Qt, and glibc 2.34 at
 most. Then it stages the release into `build/linux/` -- the app, both styles
 and every series' forks, or nothing (`QT_MAJORS=6` builds, but doesn't
-stage) -- and `./package.sh linux` makes `build/XPlasma-Setup` of it, refusing
+stage) -- and `./package.sh linux` makes `build/XPlasma-Setup-Linux-x64` of it, refusing
 a tree that lacks any series in `forks.json`. No Linux binary is executed on
 FreeBSD.
 
@@ -165,7 +165,7 @@ $ XPLASMA_SAFE=1 …    # the plugin draws nothing of its own (classic only)
 
 ## Installing and running
 
-The one file to hand out is `XPlasma-Setup`, a Windows Installer–style
+The one file to hand out is `XPlasma-Setup-Linux-x64`, a Windows Installer–style
 wizard with XPlasma packed inside it (a self-extracting archive; nothing of
 Windows ships in it: its look is XPlasma's own Classic drawing, its pictures
 its own). Run, it downloads Windows XP from the Internet Archive (or uses the
@@ -175,7 +175,7 @@ launch XPlasma. Choosing a look is XPlasma Properties' job, never the
 wizard's. Run again, it repairs or removes XPlasma.
 
 ```console
-$ ./build.sh linux && ./package.sh linux   # build/XPlasma-Setup
+$ ./build.sh linux && ./package.sh linux   # build/XPlasma-Setup-Linux-x64
 ```
 
 From a checkout, for development:
@@ -281,42 +281,34 @@ isn't installed with XPlasma.
 The release job is `ci/release.sh`, for whatever runs it (a self-hosted
 runner, cron, a person) on a FreeBSD or Linux machine with what
 `./build.sh linux` needs: `./build.sh linux`, the tests, `./package.sh
-linux`, then with `PUBLISH=1` `ci/publish.sh` into a public Tigris bucket
-(that needs Node, `curl` and `jq` besides). The tests are the cross-built
-Linux programs: they run in place on a Linux machine, or on
-`XPLASMA_TEST_HOST` (an ssh destination: a Linux machine with Qt 6.8 or newer)
-from elsewhere; without either, the job says it skipped them.
+linux`, then with `PUBLISH=1` `ci/publish.sh` onto the download site (that
+needs Rust's `cargo` besides, once). The tests are the cross-built Linux
+programs: they run in place on a Linux machine, or on `XPLASMA_TEST_HOST` (an
+ssh destination: a Linux machine with Qt 6.8 or newer) from elsewhere; without
+either, the job says it skipped them. `Jenkinsfile` runs it on Jenkins, from
+Tangled's push webhook, with the SDKs kept in `JENKINS_HOME`.
 
 ```console
 $ XPLASMA_TEST_HOST=tester@linux-box ci/release.sh       # build, test, package
-$ PUBLISH=1 TIGRIS_BUCKET=xplasma TIGRIS_PUBLIC_URL=https://xplasma.t3.tigrisfiles.io ci/release.sh
+$ PUBLISH=1 WISPCTL_APP_PASSWORD=... ci/release.sh       # and publish a new release
 ```
 
-Published, every object is at `https://xplasma.t3.tigrisfiles.io/KEY`
-(`TIGRIS_PUBLIC_URL`):
+The download site is a [wisp.place](https://wisp.place) site at
+`UpdatesUrl`'s address (`https://xplasma.hotsocket.fyi`), and only ever the
+newest release: `index.html` (`ci/site/index.html`), `latest.json` -- what
+the update check reads: the version, the page, project.ini's `Notes`, the
+installer's SHA-256 -- and `XPlasma-Setup-Linux-x64`. `ci/site.cmake` makes them, and
+only when project.ini's `Version` is newer than the site's, so a publish of
+a build that isn't a new release does nothing. `wispctl` (pinned) is built
+from source into the SDK's host tools the first time: it has no FreeBSD
+binary. `WISPCTL_APP_PASSWORD` is an app password of the account the site
+belongs to (`WISP_HANDLE`, default `hotsocket.fyi`; `WISP_SITE`, default
+`xplasma`).
 
-| A run with `PUBLISH=1` | Goes to |
-|------|---------|
-| every one | `builds/COMMIT/XPlasma-Setup`, `builds/trunk/XPlasma-Setup` |
-| with a `Version` not yet released | also `releases/N/XPlasma-Setup` and `SHA256SUMS`, `latest/XPlasma-Setup`, `latest.json` |
-
-project.ini's `Notes` become latest.json's notes, which XPlasma's update box
-shows. `ci/release.sh` keeps nothing in the bucket: a runner keeps its own
-`build/` (the SDKs, built once, are most of the first run's time:
-`docs/build-times.md`).
-
-Once, with the Tigris CLI (`npm install -g @tigrisdata/cli`, `tigris login`):
-
-```console
-$ tigris buckets create BUCKET --public
-$ tigris access-keys create xplasma-ci --bucket BUCKET --role Editor
-```
-
-then the key's ID and secret into the release job's environment as
-`TIGRIS_STORAGE_ACCESS_KEY_ID` and `TIGRIS_STORAGE_SECRET_ACCESS_KEY`, with
-`TIGRIS_BUCKET` and `TIGRIS_PUBLIC_URL`, and in project.ini
-`UpdatesUrl=PUBLIC_URL/latest.json` (and `IssuesUrl`, the repository's
-issues).
+Release 1 checks `https://xplasma.t3.tigrisfiles.io/latest.json`, the address
+it was built with, so that one file stays in the Tigris bucket, pointing at
+the site (`ci/tigris.sh`, by hand); from release 2 on it's the project's own
+domain, so the host can change without stranding an install.
 
 A release, then: `Version` one higher and new `Notes` in project.ini,
 committed and pushed.

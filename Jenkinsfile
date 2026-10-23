@@ -44,7 +44,7 @@ pipeline {
     }
     post {
         success {
-            archiveArtifacts artifacts: 'build/XPlasma-Setup', fingerprint: true
+            archiveArtifacts artifacts: 'build/XPlasma-Setup-Linux-x64', fingerprint: true
         }
     }
 }
