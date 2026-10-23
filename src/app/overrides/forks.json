@@ -75,6 +75,9 @@
     "dir": "containments/panel",
     "files": {
      "panel/main.qml": "main.qml"
+    },
+    "extras": {
+     "xp-native-text.cpp": "xp-native-text.cpp"
     }
    }
   ],
@@ -245,6 +248,9 @@
     "dir": "containments/panel",
     "files": {
      "panel/main.qml": "main.qml"
+    },
+    "extras": {
+     "xp-native-text.cpp": "xp-native-text.cpp"
     }
    }
   ],
@@ -415,6 +421,9 @@
     "dir": "containments/panel",
     "files": {
      "panel/main.qml": "main.qml"
+    },
+    "extras": {
+     "xp-native-text.cpp": "xp-native-text.cpp"
     }
    }
   ],

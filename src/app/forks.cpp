@@ -53,8 +53,8 @@ std::optional<QByteArray> readFile(const QString &path)
 
 // The build file's changes: the widget's QML kept as source -- code compiled
 // ahead from it calls Qt's private API, which would tie the build to one Qt
-// (set first: Qt decides as the files are registered) -- and the files it
-// adds registered with the widget's QML module.
+// (set first: Qt decides as the files are registered) -- the files it adds
+// registered with the widget's QML module, and its added C++ compiled in.
 QByteArray cmakeEdited(const QByteArray &original, const Widget &w)
 {
     QByteArray out = "# --- XPlasma: this widget's QML kept as source (code compiled ahead from it\n"
@@ -75,6 +75,15 @@ QByteArray cmakeEdited(const QByteArray &original, const Widget &w)
                 out += " PATH " + path.toUtf8();
             out += ")\n";
         }
+    }
+    // (and its C++, compiled into the widget's plugin)
+    QStringList sources;
+    for (const QString &dest : w.extras)
+        if (dest.endsWith(QLatin1String(".cpp")))
+            sources << dest;
+    if (!sources.isEmpty()) {
+        sources.sort();
+        out += "\n# --- XPlasma: the code it adds.\ntarget_sources(" + w.id.toUtf8() + " PRIVATE " + sources.join(QLatin1Char(' ')).toUtf8() + ")\n";
     }
     return out;
 }

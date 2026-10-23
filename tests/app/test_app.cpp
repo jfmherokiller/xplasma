@@ -1623,17 +1623,21 @@ private Q_SLOTS:
         w.files.insert(QStringLiteral("taskmanager/code/layoutmetrics.js"), QStringLiteral("code/metrics.js"));
         w.extras.insert(QStringLiteral("XpButton.qml"), QStringLiteral("XpButton.qml"));
         w.registered.insert(QString(), {QStringLiteral("XpButton.qml")});
+        w.extras.insert(QStringLiteral("xp-native-text.cpp"), QStringLiteral("xp-native-text.cpp"));
         series.widgets = {w};
         QString error;
         auto written = forks::syncSources(series, pristine, work, &error);
         QVERIFY2(written, qPrintable(error));
-        QCOMPARE(*written, 4);
+        QCOMPARE(*written, 5);
         const QString tree = work + QLatin1String("/plasma-desktop-9.9");
         QVERIFY(readFile(tree + QLatin1String("/applets/tm/code/metrics.js")).contains("xpTaskband"));
         const QByteArray cmake = readFile(tree + QLatin1String("/applets/tm/CMakeLists.txt"));
         QVERIFY(cmake.contains("QT_QML_SKIP_CACHEGEN TRUE") && cmake.indexOf("QT_QML_SKIP_CACHEGEN") < cmake.indexOf("plasma_add_applet"));
         QVERIFY(cmake.contains("ecm_target_qml_sources(org.example.tm SOURCES XpButton.qml)"));
         QVERIFY(QFileInfo::exists(tree + QLatin1String("/applets/tm/XpButton.qml")));
+        // Added C++ compiled into the widget's plugin.
+        QVERIFY(cmake.contains("target_sources(org.example.tm PRIVATE xp-native-text.cpp)"));
+        QVERIFY(readFile(tree + QLatin1String("/applets/tm/xp-native-text.cpp")).contains("NativeTextRendering"));
         written = forks::syncSources(series, pristine, work, &error);
         QVERIFY(written);
         QCOMPARE(*written, 0);
