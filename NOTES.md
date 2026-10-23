@@ -28,6 +28,26 @@ Plasma set up, nothing of XPlasma's, for trying Setup from scratch.
 
 ## Open
 
+- **Wayland: the Turn Off Computer chooser falls back to a plain window in
+  the release build** (2026-10-22, openSUSE 6.8.0): the release's app has no
+  LayerShellQt (`LayerShellQt unavailable` in every `./build.sh linux`), so
+  no frozen, greyed desktop, and the chooser is an ordinary window -- off
+  centre, in the taskbar. X11 (Debian) is fine. Proposed: the Wayland overlay
+  as a small plugin per Plasma series, built against that series'
+  layer-shell-qt like the widget forks, loaded at runtime.
+- **The chooser quits silently when KWin refuses the screenshot** ("The
+  process is not authorized to take a screenshot", exit 2): Turn Off does
+  nothing at all. It should show the plain chooser instead.
+- **Dev trap: a look applied by a build-tree XPlasma points everything at the
+  build tree** (2026-10-22, zettai): apply writes its own directory into the
+  desktop's Properties launcher, the clock's Date and Time, the Start menu's
+  power command and the login-time check-forks. KWin then refuses the
+  build-tree editor's screenshots (only the installed path's desktop entry
+  allows them), so Turn Off did nothing; and the desktop's Properties,
+  opening the build-tree editor, re-applied the same paths. Way out: open
+  XPlasma Properties from the app menu (the installed one) and Shift+Apply.
+  Users can't hit it; only a look applied from build/ does it.
+
 - **X11 is noticeably worse than Wayland in a few areas** (2026-10-22, Debian
   13's X11 session against openSUSE's Wayland one, the same installer).
   Nothing to fix: X11 is second-class at best (README). Worth knowing when a

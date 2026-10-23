@@ -34,7 +34,7 @@ if [ -x "$prefix/bin/xplasma" ]; then
 fi
 mkdir -p "$prefix/bin" "$prefix/lib/xplasma" "$prefix/share/applications"
 # (A fresh name, then a rename: a running editor keeps its old binary.)
-for f in xplasma xplasma-edit; do
+for f in xplasma xplasma-edit xplasma-power; do
   cp "$from/bin/$f" "$prefix/bin/.$f.new" && mv -f "$prefix/bin/.$f.new" "$prefix/bin/$f"
 done
 for m in 6 5; do
@@ -42,17 +42,23 @@ for m in 6 5; do
   mkdir -p "$d"
   cp "$from/lib/xplasma/qt$m/styles/libxplasma.so" "$d/.libxplasma.so.new" && mv -f "$d/.libxplasma.so.new" "$d/libxplasma.so"
 done
+# The power chooser's Wayland layer-surface plugin, built for this machine
+# (when it has LayerShellQt).
+if [ -f "$from/lib/xplasma/xplasma-layershell.so" ]; then
+  cp "$from/lib/xplasma/xplasma-layershell.so" "$prefix/lib/xplasma/.xplasma-layershell.so.new" &&
+    mv -f "$prefix/lib/xplasma/.xplasma-layershell.so.new" "$prefix/lib/xplasma/xplasma-layershell.so"
+fi
 # XPlasma's builds of Plasma's widgets, per Plasma series (apply picks one).
 if [ -d "$from/lib/xplasma/forks" ]; then
   rm -rf "$prefix/lib/xplasma/forks.new"
   cp -r "$from/lib/xplasma/forks" "$prefix/lib/xplasma/forks.new"
   rm -rf "$prefix/lib/xplasma/forks" && mv "$prefix/lib/xplasma/forks.new" "$prefix/lib/xplasma/forks"
 fi
-# The desktop entries (XPlasma Properties, Date and Time), pointed at the
-# installed editor.
+# The desktop entries (XPlasma Properties, Date and Time, the Turn Off
+# chooser), pointed at the installed programs.
 rm -f "$prefix/share/applications/fyi.hotsocket.xplasma.sounds.desktop"   # (retired: now a tab)
 for desktop in "$from"/share/applications/*.desktop; do
-  sed "s|^Exec=xplasma-edit|Exec=$prefix/bin/xplasma-edit|" "$desktop" > "$prefix/share/applications/${desktop##*/}"
+  sed "s|^Exec=xplasma-|Exec=$prefix/bin/xplasma-|" "$desktop" > "$prefix/share/applications/${desktop##*/}"
 done
 command -v update-desktop-database >/dev/null && update-desktop-database -q "$prefix/share/applications" || true
 # What runs at login: the update check (XP's globe when a newer XPlasma is out).

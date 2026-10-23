@@ -141,6 +141,12 @@ QString shippedForks()
     return shipped(QStringLiteral("forks"));
 }
 
+QString shippedLayerShell(const QString &series)
+{
+    return series.isEmpty() ? shipped(QStringLiteral("xplasma-layershell.so"))
+                            : shipped(QStringLiteral("forks/%1/plasma/xplasma-layershell.so").arg(series));
+}
+
 void removeEmptyDirs(const QString &dir, const QString &top)
 {
     const QString stop = QDir::cleanPath(top);

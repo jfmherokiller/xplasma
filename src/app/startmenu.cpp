@@ -109,7 +109,8 @@ QJsonObject writeStartTheme(const Look &look, const QString &directory, QString 
     const QJsonObject power = writePowerDialog(look, directory, error);
     if (power.isEmpty()) return {};
     theme.insert(QStringLiteral("powerDialog"), power);
-    const QString editor = QCoreApplication::applicationDirPath() + QLatin1String("/xplasma-edit");
+    // (xplasma-power: the chooser on its own, quicker to start than the editor)
+    const QString chooser = QCoreApplication::applicationDirPath() + QLatin1String("/xplasma-power");
     auto shellWord = [](QString word) -> QString {
         word.replace(QLatin1Char('\''), QLatin1String("'\\''"));
         return QLatin1Char('\'') + word + QLatin1Char('\'');
@@ -117,7 +118,7 @@ QJsonObject writeStartTheme(const Look &look, const QString &directory, QString 
     // Foreground: Plasma collects the result only after the helper has
     // released its grabs. If the shell exits, its process cleanup releases
     // the helper's grabs too. Do not use the detached editor launch command.
-    const QString powerCommand = shellWord(QFileInfo(editor).isExecutable() ? editor : QStringLiteral("xplasma-edit"))
+    const QString powerCommand = shellWord(QFileInfo(chooser).isExecutable() ? chooser : QStringLiteral("xplasma-power"))
         + QStringLiteral(" --power-dialog ") + shellWord(QDir(directory).absoluteFilePath(QStringLiteral("theme.json")));
     theme.insert(QStringLiteral("powerCommand"), powerCommand);
     theme.insert(QStringLiteral("button"), images);

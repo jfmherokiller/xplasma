@@ -66,7 +66,7 @@ bool copyTree(const QString &from, const QString &to, QString *error)
 
 // (The Setup wizard is a program of its own, not installed: run again, it
 // repairs or removes, as a Windows Installer package does.)
-const QStringList kPrograms{QStringLiteral("xplasma"), QStringLiteral("xplasma-edit")};
+const QStringList kPrograms{QStringLiteral("xplasma"), QStringLiteral("xplasma-edit"), QStringLiteral("xplasma-power")};
 // What runs at login (~/.config/autostart): the update check.
 const char *const kAutostart[] = {"fyi.hotsocket.xplasma.updates.desktop"};
 // Desktop entries earlier XPlasmas installed, gone since: removed on install.
@@ -120,7 +120,8 @@ QStringList installedPaths()
     for (const QString &p : kPrograms)
         out << QLatin1String("bin/") + p;
     out << QStringLiteral("lib/xplasma") << QStringLiteral("share/applications/fyi.hotsocket.xplasma.desktop")
-        << QStringLiteral("share/applications/fyi.hotsocket.xplasma.datetime.desktop") << QStringLiteral("share/licenses/xplasma");
+        << QStringLiteral("share/applications/fyi.hotsocket.xplasma.datetime.desktop")
+        << QStringLiteral("share/applications/fyi.hotsocket.xplasma.power.desktop") << QStringLiteral("share/licenses/xplasma");
     for (const char *name : kRetiredEntries)
         out << QLatin1String("share/applications/") + QLatin1String(name);
     return out;

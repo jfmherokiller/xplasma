@@ -8,8 +8,10 @@
 # Into build/linux-forks/SERIES/:
 #   work/   the series' Plasma sources, patched by `xplasma fork-sources` (the
 #           CLI built for this host against the SDK's Qt: XPLASMA_HOST_TOOL)
-#   build/  a build tree per project: XPlasma's targets only
-#   out/plasma/applets/  the plugins, replaced only when every one is built
+#   build/  a build tree per project: XPlasma's targets only; and one for the
+#           power chooser's layer-surface plugin (src/app/layershell/)
+#   out/plasma/applets/  the plugins (and out/plasma/xplasma-layershell.so),
+#           replaced only when every one is built
 #           and passes: no private Qt API, no Qt newer than the series'
 #           oldest, no glibc newer than 2.34, no search path into the build
 cmake_minimum_required(VERSION 3.24)
@@ -139,11 +141,40 @@ foreach(project IN LISTS projects)
   endforeach()
 endforeach()
 
+# The power chooser's Wayland layer-surface plugin (src/app/layershell/),
+# against this series' layer-shell-qt: beside the widgets, out/plasma/.
+set(build "${dir}/build/xplasma-layershell")
+string(SHA256 id "${sdk_id};${HOST_CC};${HOST_CXX};${configure}")
+set(fresh "")
+if(EXISTS "${build}/CMakeCache.txt")
+  set(old "")
+  if(EXISTS "${build}/.xplasma-id")
+    file(READ "${build}/.xplasma-id" old)
+  endif()
+  if(NOT old STREQUAL id)
+    set(fresh --fresh)
+  endif()
+endif()
+if(fresh OR NOT EXISTS "${build}/build.ninja")
+  execute_process(COMMAND "${CMAKE_COMMAND}" ${fresh} -S "${ROOT}/src/app/layershell" -B "${build}" ${configure}
+                  OUTPUT_FILE "${build}.configure.log" ERROR_FILE "${build}.configure.log"
+                  RESULT_VARIABLE rc)
+  if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "forks: xplasma-layershell didn't configure: see ${build}.configure.log")
+  endif()
+endif()
+file(WRITE "${build}/.xplasma-id" "${id}")
+execute_process(COMMAND "${CMAKE_COMMAND}" --build "${build}" --parallel ${JOBS} RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+  message(FATAL_ERROR "forks: xplasma-layershell didn't build")
+endif()
+set(layershell "${build}/xplasma-layershell.so")
+
 # Every plugin portable, or none is put out: public Qt API only, nothing past
 # the series' oldest Qt, glibc no newer than the app's.
 set(bad "")
 set(report "")
-foreach(so IN LISTS plugins)
+foreach(so IN LISTS plugins layershell)
   get_filename_component(name "${so}" NAME)
   execute_process(COMMAND "${OBJDUMP}" -T "${so}" OUTPUT_VARIABLE dump RESULT_VARIABLE rc)
   if(NOT rc EQUAL 0)
@@ -190,5 +221,6 @@ set(fresh_out "${dir}/.out-new")
 file(REMOVE_RECURSE "${fresh_out}")
 file(MAKE_DIRECTORY "${fresh_out}/plasma/applets")
 file(COPY ${plugins} DESTINATION "${fresh_out}/plasma/applets")
+file(COPY "${layershell}" DESTINATION "${fresh_out}/plasma")
 file(REMOVE_RECURSE "${dir}/out")
 file(RENAME "${fresh_out}" "${dir}/out")

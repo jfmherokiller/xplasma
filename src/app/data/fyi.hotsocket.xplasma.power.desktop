@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Turn Off Computer
+Comment=Windows XP's Turn Off Computer chooser, from the Start menu
+Exec=xplasma-power
+Icon=system-shutdown
+Terminal=false
+NoDisplay=true
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2

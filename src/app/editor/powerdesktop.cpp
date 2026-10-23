@@ -90,15 +90,11 @@ private:
     bool m_grabbed = false;
 };
 }
-#ifdef XPLASMA_LAYER_SHELL
 std::unique_ptr<PowerDesktop> waylandPowerDesktop();
-#endif
 std::unique_ptr<PowerDesktop> powerDesktopForPlatform()
 {
     if (QGuiApplication::platformName() == QLatin1String("xcb")) return std::make_unique<X11Desktop>();
-#ifdef XPLASMA_LAYER_SHELL
     if (QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) return waylandPowerDesktop();
-#endif
     return {};
 }
 }

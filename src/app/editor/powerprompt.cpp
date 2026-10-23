@@ -4,6 +4,7 @@
 #include <QAbstractButton>
 #include <QApplication>
 #include <QCursor>
+#include <QDateTime>
 #include <QFile>
 #include <QJsonDocument>
 #include <QKeyEvent>
@@ -125,9 +126,11 @@ bool PowerPrompt::prepareDesktop(QString *error)
     m_card->move(area.center() - QPoint(m_card->width() / 2, m_card->height() / 2));
     return true;
 }
+void powerTiming(const char *what);
 void PowerPrompt::showEvent(QShowEvent *event)
 {
     QDialog::showEvent(event);
+    powerTiming("shown");
     if (!m_desktop) return;
     QTimer::singleShot(0, this, [this] {
         if (!isVisible()) return;
@@ -193,8 +196,16 @@ bool PowerPrompt::eventFilter(QObject *object, QEvent *event)
     }
     return QDialog::eventFilter(object, event);
 }
+// XPLASMA_POWER_TIMING set: when each step happens, on stderr (milliseconds
+// since the epoch, to line up with whatever started the chooser).
+void powerTiming(const char *what)
+{
+    if (qEnvironmentVariableIsSet("XPLASMA_POWER_TIMING"))
+        QTextStream(stderr) << QDateTime::currentMSecsSinceEpoch() << " power: " << what << Qt::endl;
+}
 int runPowerPrompt(const QString &themeFile, const QStringList &capabilities)
 {
+    powerTiming("started");
     QLockFile lock(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + QStringLiteral("/xplasma-power.lock"));
     if (!lock.tryLock(0)) return 3;
     QFile file(themeFile);
@@ -203,10 +214,18 @@ int runPowerPrompt(const QString &themeFile, const QStringList &capabilities)
     if (art.isEmpty()) return 2;
     for (auto it = art.begin(); it != art.end(); ++it)
         if (it.key() != QLatin1String("cancelText") && pixmap(art, it.key()).isNull()) return 2;
-    PowerPrompt dialog(art, capabilities, true);
+    auto dialog = std::make_unique<PowerPrompt>(art, capabilities, true);
+    powerTiming("art loaded");
     QString error;
-    if (!dialog.prepareDesktop(&error)) { QTextStream(stderr) << error << '\n'; return 2; }
-    if (dialog.exec() == QDialog::Accepted) QTextStream(stdout) << dialog.selectedAction() << Qt::endl;
+    const bool prepared = dialog->prepareDesktop(&error);
+    powerTiming("desktop captured");
+    if (!prepared) {
+        // Without the desktop behind it (no layer-shell plugin, a screenshot
+        // refused...): the chooser on its own, never nothing.
+        QTextStream(stderr) << error << " -- the chooser without the desktop effect\n";
+        dialog = std::make_unique<PowerPrompt>(art, capabilities, false);
+    }
+    if (dialog->exec() == QDialog::Accepted) QTextStream(stdout) << dialog->selectedAction() << Qt::endl;
     return 0;
 }
 }

@@ -103,8 +103,6 @@ target_link_libraries(xplasma-icons-sheet PRIVATE ${XPLASMA_STDCXX_LINK} xplasma
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 add_executable(xplasma-edit
   editor/main.cpp
-  editor/powerprompt.cpp
-  editor/powerdesktop.cpp
   editor/displayproperties.cpp
   editor/datetime.cpp
   editor/soundstab.cpp
@@ -124,6 +122,11 @@ qt_add_resources(xplasma-edit "licenses" PREFIX /licenses BASE ${PROJECT_SOURCE_
 add_test(NAME editor-screenshots COMMAND xplasma-edit --screenshots ${CMAKE_BINARY_DIR}/editor-screenshots)
 set_tests_properties(editor-screenshots PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 
+# The Start menu's Turn Off Computer chooser, on its own: only what it needs,
+# so it starts quickly.
+add_executable(xplasma-power power/main.cpp editor/powerprompt.cpp editor/powerdesktop.cpp)
+target_link_libraries(xplasma-power PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-app Qt6::Widgets)
+
 # The Setup wizard: a program of its own, which carries XPlasma (package.sh
 # appends the release tree to it) and isn't installed with it.
 add_executable(xplasma-setup wizard/main.cpp wizard/art.cpp)
@@ -133,23 +136,25 @@ set_tests_properties(setup-screenshots PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=of
 
 # Installed as <prefix>/bin/xplasma{,-edit}, beside lib/xplasma (the style
 # plugins) and the launcher; install.sh points the launcher at the real path.
-install(TARGETS xplasma-cli xplasma-edit xplasma-setup RUNTIME DESTINATION bin)
-install(FILES data/fyi.hotsocket.xplasma.desktop data/fyi.hotsocket.xplasma.datetime.desktop DESTINATION share/applications)
+install(TARGETS xplasma-cli xplasma-edit xplasma-power xplasma-setup RUNTIME DESTINATION bin)
+install(FILES data/fyi.hotsocket.xplasma.desktop data/fyi.hotsocket.xplasma.datetime.desktop
+              data/fyi.hotsocket.xplasma.power.desktop DESTINATION share/applications)
 # (run at login: installed into ~/.config/autostart by Setup and install.sh)
 install(FILES data/fyi.hotsocket.xplasma.updates.desktop DESTINATION share/xplasma/autostart)
 # (the licence and the third-party notices, with the programs)
 install(FILES ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/THIRD-PARTY-NOTICES DESTINATION share/licenses/xplasma)
 
-# LayerShellQt's public interface keeps compositor-specific surfaces out of the chooser.
-find_package(LayerShellQt QUIET)
+# The power chooser's Wayland desktop: always built, its one LayerShellQt
+# call in a plugin loaded at run time (layershell/), so XPlasma links no
+# Plasma library. Built here for this machine when it has LayerShellQt; the
+# Linux release builds one per Plasma series (cmake/forks.cmake). Without
+# one, the chooser shows without the desktop effect.
 function(xplasma_power_wayland target)
-  if(TARGET LayerShellQt::Interface)
-    target_sources(${target} PRIVATE ${PROJECT_SOURCE_DIR}/src/app/editor/powerdesktop_wayland.cpp)
-    target_compile_definitions(${target} PRIVATE XPLASMA_LAYER_SHELL)
-    target_link_libraries(${target} PRIVATE LayerShellQt::Interface)
-  endif()
+  target_sources(${target} PRIVATE ${PROJECT_SOURCE_DIR}/src/app/editor/powerdesktop_wayland.cpp)
 endfunction()
-xplasma_power_wayland(xplasma-edit)
-if(NOT TARGET LayerShellQt::Interface)
-  message(WARNING "LayerShellQt unavailable: power dialog will not cover the Wayland desktop")
+xplasma_power_wayland(xplasma-power)
+find_package(LayerShellQt QUIET)
+if(TARGET LayerShellQt::Interface AND NOT XPLASMA_HOST_TOOL)
+  add_subdirectory(layershell)
+  install(TARGETS xplasma-layershell LIBRARY DESTINATION lib/xplasma)
 endif()

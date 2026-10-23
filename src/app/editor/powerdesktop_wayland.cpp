@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/editor/powerdesktop.h"
-#include <LayerShellQt/Window>
+#include "app/paths.h"
+#include "app/state.h"
 #include <QApplication>
 #include <QCursor>
 #include <QDBusConnection>
@@ -9,6 +10,7 @@
 #include <QDBusPendingReply>
 #include <QDBusUnixFileDescriptor>
 #include <QEventLoop>
+#include <QLibrary>
 #include <QPainter>
 #include <QScreen>
 #include <QSocketNotifier>
@@ -109,27 +111,38 @@ public:
     qreal fade = 0;
     void paintEvent(QPaintEvent *) override { QPainter painter(this); backdrop.paint(painter, rect(), fade); }
 };
-bool configure(QWidget *widget, QScreen *screen, bool keyboard)
+// The layer-surface plugin (layershell/): the build for the Plasma series
+// whose widgets XPlasma installed, or the one built for this machine. Null
+// if neither loads.
+using LayerWindow = bool (*)(QWindow *, QScreen *, bool);
+LayerWindow layerWindow(QString *error)
 {
+    static LayerWindow resolved = [] {
+        const QString series = State::load().settings.value(QStringLiteral("forkSeries")).toString();
+        for (const QString &path : {paths::shippedLayerShell(series), paths::shippedLayerShell(QString())}) {
+            if (path.isEmpty())
+                continue;
+            QLibrary library(path);
+            if (auto f = reinterpret_cast<LayerWindow>(library.resolve("xplasma_layer_window")))
+                return f;   // (QLibrary leaves it loaded)
+        }
+        return LayerWindow(nullptr);
+    }();
+    if (!resolved && error)
+        *error = QStringLiteral("No layer-shell plugin for this Plasma");
+    return resolved;
+}
+bool configure(QWidget *widget, QScreen *screen, bool keyboard, QString *error)
+{
+    const LayerWindow layer = layerWindow(error);
+    if (!layer) return false;
     widget->setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
     widget->setAttribute(Qt::WA_NativeWindow);
     widget->windowHandle()->setScreen(screen);
-    auto *layer = LayerShellQt::Window::get(widget->windowHandle());
-    if (!layer) return false;
-    // Since 6.6 the layer has its own output property; older releases use QWindow.
-    if (layer->metaObject()->indexOfProperty("screen") >= 0)
-        layer->setProperty("screen", QVariant::fromValue(screen));
-    layer->setLayer(LayerShellQt::Window::LayerOverlay);
-    layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) | LayerShellQt::Window::AnchorBottom
-                      | LayerShellQt::Window::AnchorLeft | LayerShellQt::Window::AnchorRight);
-    layer->setExclusiveZone(-1);
-    layer->setKeyboardInteractivity(keyboard ? LayerShellQt::Window::KeyboardInteractivityExclusive
-                                           : LayerShellQt::Window::KeyboardInteractivityNone);
-    // KWin derives the window type from the layer-shell scope. Unknown scopes
-    // become Normal and animate the whole captured desktop on opening/closing.
-    // Utility surfaces are excluded by its scale, fade and fading-popup effects;
-    // the shared chooser still controls the intentional grayscale transition.
-    layer->setScope(QStringLiteral("utility"));
+    if (!layer(widget->windowHandle(), screen, keyboard)) {
+        if (error) *error = QStringLiteral("Wayland layer shell is unavailable");
+        return false;
+    }
     widget->resize(screen->geometry().size());
     return true;
 }
@@ -137,6 +150,7 @@ class WaylandDesktop final : public PowerDesktop {
 public:
     ~WaylandDesktop() override { releaseInput(); }
     bool prepare(QWidget *overlay, QString *error) override {
+        if (!layerWindow(error)) return false;   // (before capturing anything)
         m_overlay = overlay;
         auto *target = QGuiApplication::screenAt(QCursor::pos());
         if (!target) target = QGuiApplication::primaryScreen();
@@ -149,17 +163,15 @@ public:
             else {
                 auto cover = std::make_unique<ScreenCover>();
                 cover->backdrop = backdrop;
-                if (!configure(cover.get(), screen, false)) return false;
+                if (!configure(cover.get(), screen, false, error)) return false;
                 m_covers.push_back(std::move(cover));
             }
             QObject::connect(screen, &QScreen::geometryChanged, overlay, &QWidget::close);
         }
         QObject::connect(qApp, &QGuiApplication::screenAdded, overlay, &QWidget::close);
         QObject::connect(qApp, &QGuiApplication::screenRemoved, overlay, &QWidget::close);
-        if (!configure(overlay, target, true)) {
-            if (error) *error = QStringLiteral("Wayland layer shell is unavailable");
+        if (!configure(overlay, target, true, error))
             return false;
-        }
         m_rect = QRect(QPoint(), target->geometry().size());
         return true;
     }

@@ -49,6 +49,11 @@ QString shippedStylePlugin(int qtMajor);
 // (build-forks.sh): <prefix>/lib/xplasma/forks/<series>/plasma/applets/
 // <id>.so; empty if this copy has none.
 QString shippedForks();
+// The power chooser's Wayland layer-surface plugin (layershell/): the one
+// built for a Plasma series (forks/<series>/plasma/xplasma-layershell.so),
+// or, series empty, the one built for this machine (xplasma-layershell.so);
+// empty if this copy has none.
+QString shippedLayerShell(const QString &series);
 // Where Qt apps find it: ~/.local/lib/qt<N>/plugins.
 QString stylePluginRoot(int qtMajor);
 

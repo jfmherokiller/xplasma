@@ -178,7 +178,7 @@ private Q_SLOTS:
         theme.write(QJsonDocument(QJsonObject{{QStringLiteral("powerDialog"), art}}).toJson());
         theme.close();
         QProcess helper;
-        helper.start(QCoreApplication::applicationDirPath() + QLatin1String("/../../src/app/xplasma-edit"),
+        helper.start(QCoreApplication::applicationDirPath() + QLatin1String("/../../src/app/xplasma-power"),
                      {QStringLiteral("--power-dialog"), theme.fileName(), QStringLiteral("--power-capabilities"), QStringLiteral("suspend")});
         QVERIFY(helper.waitForStarted());
         QTest::qWait(1000);
