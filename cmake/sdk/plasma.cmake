@@ -238,32 +238,9 @@ if(SDK_HOST_BUILT)
 endif()
 
 # -- tools.cmake --------------------------------------------------------------
-# (Replaced only when it changes: every fork build tree depends on it, and a
-# newer one sends each back through CMake.)
-file(WRITE "${out}/tools.cmake.new" "# Written by plasma.cmake for Plasma ${SERIES}: include before project()
-# (CMAKE_PROJECT_INCLUDE_BEFORE) in a cross-build against ${sysroot}.
-if(TARGET KF6::kconfig_compiler)
-  return()   # (sub-projects call project() again)
-endif()
-set(QT_HOST_PATH \"${qt_host}\" CACHE PATH \"host Qt ${qt_version}\")
-set(QT_HOST_PATH_CMAKE_DIR \"${qt_host}/lib/cmake\" CACHE PATH \"host Qt ${qt_version}\")
-set(WaylandScanner_EXECUTABLE \"${wayland_scanner}\" CACHE FILEPATH \"host wayland-scanner ${wayland_version}\" FORCE)
-set(PKG_CONFIG_EXECUTABLE \"${pkgconf}\" CACHE FILEPATH \"host pkgconf ${pkgconf_version}\" FORCE)
-# pkg-config sees the sysroot only, and leaves variables (paths a project
-# prefixes itself, like xkb_base) unprefixed, as freedesktop's did.
-set(ENV{PKG_CONFIG_SYSROOT_DIR} \"${sysroot}\")
-set(ENV{PKG_CONFIG_LIBDIR} \"${sysroot}/usr/lib/pkgconfig:${sysroot}/usr/share/pkgconfig:${sysroot}/usr/lib64/pkgconfig\")
-set(ENV{PKG_CONFIG_PATH} \"\")
-set(ENV{PKG_CONFIG_FDO_SYSROOT_RULES} 1)
-# KConfig's tools: the compiler is a host build; kconf_update isn't needed,
-# but KF6Config defines both or neither.
-add_executable(KF6::kconfig_compiler IMPORTED GLOBAL)
-set_target_properties(KF6::kconfig_compiler PROPERTIES IMPORTED_LOCATION \"${kconfig_compiler}\")
-file(WRITE \"\${CMAKE_BINARY_DIR}/host-stubs/kconf_update\" \"#!/bin/sh\\necho 'kconf_update is not built for the host' >&2\\nexit 1\\n\")
-file(CHMOD \"\${CMAKE_BINARY_DIR}/host-stubs/kconf_update\" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
-add_executable(KF6::kconf_update IMPORTED GLOBAL)
-set_target_properties(KF6::kconf_update PROPERTIES IMPORTED_LOCATION \"\${CMAKE_BINARY_DIR}/host-stubs/kconf_update\")
-")
-file(COPY_FILE "${out}/tools.cmake.new" "${out}/tools.cmake" ONLY_IF_DIFFERENT)
-file(REMOVE "${out}/tools.cmake.new")
+# From plasma-tools.cmake.in: a file of its own, not part of this script's
+# hash, so a change to it reconfigures the fork builds without rebuilding
+# the sysroots. (configure_file rewrites it only when it changes: every fork
+# build tree depends on it, and a newer one sends each back through CMake.)
+configure_file("${here}/plasma-tools.cmake.in" "${out}/tools.cmake" @ONLY)
 message(STATUS "sdk: Plasma ${SERIES} ready: ${out}")

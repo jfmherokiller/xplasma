@@ -1,0 +1,41 @@
+# Written by cmake/sdk/plasma.cmake (from plasma-tools.cmake.in) for Plasma
+# @SERIES@: include before project() (CMAKE_PROJECT_INCLUDE_BEFORE) in a
+# cross-build against @sysroot@.
+# (A template of its own, outside plasma.cmake: what's in it is no part of a
+# sysroot, so changing it reconfigures the fork builds, and only that.)
+if(TARGET KF6::kconfig_compiler)
+  return()   # (sub-projects call project() again)
+endif()
+set(QT_HOST_PATH "@qt_host@" CACHE PATH "host Qt @qt_version@")
+set(QT_HOST_PATH_CMAKE_DIR "@qt_host@/lib/cmake" CACHE PATH "host Qt @qt_version@")
+set(WaylandScanner_EXECUTABLE "@wayland_scanner@" CACHE FILEPATH "host wayland-scanner @wayland_version@" FORCE)
+set(PKG_CONFIG_EXECUTABLE "@pkgconf@" CACHE FILEPATH "host pkgconf @pkgconf_version@" FORCE)
+# pkg-config sees the sysroot only, and leaves variables (paths a project
+# prefixes itself, like xkb_base) unprefixed, as freedesktop's did.
+set(ENV{PKG_CONFIG_SYSROOT_DIR} "@sysroot@")
+set(ENV{PKG_CONFIG_LIBDIR} "@sysroot@/usr/lib/pkgconfig:@sysroot@/usr/share/pkgconfig:@sysroot@/usr/lib64/pkgconfig")
+set(ENV{PKG_CONFIG_PATH} "")
+set(ENV{PKG_CONFIG_FDO_SYSROOT_RULES} 1)
+
+# Stand-ins for host tools a project finds but XPlasma's targets never run:
+# each says so and fails, if anything ever does run it.
+function(xplasma_host_stub tool)
+  file(WRITE "${CMAKE_BINARY_DIR}/host-stubs/${tool}" "#!/bin/sh\necho '${tool} is not part of the XPlasma SDK' >&2\nexit 1\n")
+  file(CHMOD "${CMAKE_BINARY_DIR}/host-stubs/${tool}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+endfunction()
+
+# KConfig's tools: the compiler is a host build; kconf_update isn't needed,
+# but KF6Config defines both or neither.
+add_executable(KF6::kconfig_compiler IMPORTED GLOBAL)
+set_target_properties(KF6::kconfig_compiler PROPERTIES IMPORTED_LOCATION "@kconfig_compiler@")
+xplasma_host_stub(kconf_update)
+add_executable(KF6::kconf_update IMPORTED GLOBAL)
+set_target_properties(KF6::kconf_update PROPERTIES IMPORTED_LOCATION "${CMAKE_BINARY_DIR}/host-stubs/kconf_update")
+
+# gettext's tools: KF6I18n wants them found, but only translations run them,
+# and a fork builds XPlasma's targets only. Stubs, not the host's own (a host
+# without gettext couldn't configure; one with it leaked in).
+xplasma_host_stub(msgfmt)
+xplasma_host_stub(msgmerge)
+set(GETTEXT_MSGFMT_EXECUTABLE "${CMAKE_BINARY_DIR}/host-stubs/msgfmt" CACHE FILEPATH "not part of the XPlasma SDK" FORCE)
+set(GETTEXT_MSGMERGE_EXECUTABLE "${CMAKE_BINARY_DIR}/host-stubs/msgmerge" CACHE FILEPATH "not part of the XPlasma SDK" FORCE)
