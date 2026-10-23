@@ -70,11 +70,12 @@ packages plus CMake and Ninja for the normal native build.
 The `linux` mode builds the Qt 6 app and Qt 6/5 style plugins as Linux
 x86_64 programs, the same way on FreeBSD or Linux, and without running any
 Linux program. The host needs only **LLVM (Clang, LLD and its binary tools),
-CMake 3.24+ and Ninja**:
+CMake 3.24+, Ninja and Python 3** (KDE's build of Plasma's widgets runs a
+Python script of its i18n):
 
 ```console
-# pkg install llvm19 cmake ninja             # FreeBSD
-# zypper install clang lld llvm cmake ninja  # openSUSE (other distributions alike)
+# pkg install llvm19 cmake ninja python3                     # FreeBSD
+# zypper install clang lld llvm cmake ninja python3         # openSUSE (other distributions alike)
 $ ./build.sh linux
 ```
 
