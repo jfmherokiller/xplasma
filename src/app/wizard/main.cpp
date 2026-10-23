@@ -840,6 +840,10 @@ public:
                             + QStringLiteral("\n\nClick the Finish button to exit the Setup Wizard."));
         }
         m_launch->setVisible(ok && !remove);
+        // (After an update the look was made by the older XPlasma: Properties
+        // applies it again as it opens.)
+        m_launch->setText(m_plan->mode == Mode::Update ? QStringLiteral("Launch XPlasma and apply your look again")
+                                                       : QStringLiteral("Launch XPlasma"));
         const bool reporting = !m_diagnostics->toPlainText().isEmpty();
         m_diagnostics->setVisible(reporting);
         m_copy->setVisible(reporting);
@@ -849,9 +853,14 @@ public:
     {
         // (In a transient unit of its own, as XPlasma launches things: it
         // outlives the wizard whatever started it.)
-        if (!m_dryRun && m_launch->isVisible() && m_launch->isChecked())
+        if (!m_dryRun && m_launch->isVisible() && m_launch->isChecked()) {
+            QStringList arguments;
+            if (m_plan->mode == Mode::Update)
+                arguments << QStringLiteral("--reapply");
             QProcess::startDetached(QStringLiteral("/bin/sh"),
-                                    {QStringLiteral("-c"), overrides::launchCommand(m_plan->prefix + QLatin1String("/bin/xplasma-edit"))});
+                                    {QStringLiteral("-c"),
+                                     overrides::launchCommand(m_plan->prefix + QLatin1String("/bin/xplasma-edit"), arguments)});
+        }
         return true;
     }
 

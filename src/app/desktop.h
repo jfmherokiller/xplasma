@@ -6,6 +6,7 @@
 // changing anything; a Plasma newer than XPlasma's newest build of Plasma's
 // widgets is let through (it may well take them), but marked, so a failure
 // there asks for a bug report, with diagnostics() to paste in it.
+#include "app/project.h"
 #include "app/session.h"
 
 #include <QList>
@@ -13,8 +14,8 @@
 
 namespace xpl::desktop {
 
-// The oldest Plasma XPlasma runs on (the oldest tested: Debian 13's).
-inline constexpr const char *kOldestPlasma = "6.3";
+// The oldest Plasma XPlasma runs on: project.ini's OldestPlasma.
+inline constexpr const char *kOldestPlasma = project::kOldestPlasma;
 // The newest Plasma series XPlasma has builds of Plasma's widgets for
 // (overrides/forks.json): "6.7".
 QString newestKnownPlasma();

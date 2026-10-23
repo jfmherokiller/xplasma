@@ -9,5 +9,6 @@ inline constexpr int kVersion = @XPLASMA_VERSION@;              // this release'
 inline constexpr const char *kIssuesUrl = "@XPLASMA_ISSUES_URL@";     // empty: none yet
 inline constexpr const char *kUpdatesUrl = "@XPLASMA_UPDATES_URL@";   // empty: none yet
 inline constexpr const char *kArchiveUrl = "@XPLASMA_ARCHIVE_URL@";
+inline constexpr const char *kOldestPlasma = "@XPLASMA_OLDEST_PLASMA@";  // the oldest Plasma it runs on ("6.3")
 
 } // namespace xpl::project

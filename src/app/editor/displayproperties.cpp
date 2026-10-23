@@ -1010,6 +1010,14 @@ void DisplayProperties::showTab(const QString &name)
             m_tabs->setCurrentIndex(i);
 }
 
+void DisplayProperties::reapply()
+{
+    // (Once shown, as the user would press it: its progress and any error in
+    // the dialog as usual.)
+    if (m_outdated)
+        QTimer::singleShot(0, this, [this] { apply(); });
+}
+
 bool DisplayProperties::saveScreenshots(const QString &dir)
 {
     QDir().mkpath(dir);

@@ -118,7 +118,8 @@ checked for exactly that.
 to another snapshot) works out a series' packages and pins them.
 
 The oldest Plasma XPlasma supports is the one Debian stable ships: Plasma 6.3
-on Debian 13 today. When a new Debian stable comes out, its Plasma becomes the
+on Debian 13 today (project.ini's `OldestPlasma`, which Setup's check and the
+download page use). When a new Debian stable comes out, its Plasma becomes the
 oldest supported one, and the Qt floor can move up to its Qt. Qt 6.8 is
 Debian 13's Qt, so it's the Qt the app and styles are built against.
 
@@ -190,6 +191,7 @@ $ xplasma reset                          # back to Plasma's own look
 $ xplasma-edit                           # XPlasma Properties: Themes, Desktop, Appearance, Pointers, Sounds (also in the app menu)
 $ xplasma-edit --date-time               # Date and Time Properties (double-click the clock)
 $ xplasma-edit --sounds                  # ... opened on its Sounds tab: XP's sound schemes
+$ xplasma-edit --reapply                 # ... applying the look again if an older XPlasma made it (Setup, after an update)
 $ xplasma-edit --check-updates --now     # XP's update globe, if project.ini's UpdatesUrl names a higher release number (run at login)
 $ xplasma sounds 'Windows Default'       # or 'No Sounds', a saved scheme, or off (kept off by later applies)
 ```

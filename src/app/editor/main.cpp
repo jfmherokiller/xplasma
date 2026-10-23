@@ -101,6 +101,9 @@ int main(int argc, char **argv)
     parser.addOption(dateTime);
     const QCommandLineOption soundsOption(QStringLiteral("sounds"), QStringLiteral("XPlasma Properties, on its Sounds tab."));
     parser.addOption(soundsOption);
+    const QCommandLineOption reapplyOption(QStringLiteral("reapply"),
+                                           QStringLiteral("XPlasma Properties, applying the look again if an older XPlasma made it."));
+    parser.addOption(reapplyOption);
     const QCommandLineOption checkUpdates(QStringLiteral("check-updates"), QStringLiteral("Show XP's update globe if a newer XPlasma is out."));
     parser.addOption(checkUpdates);
     const QCommandLineOption now(QStringLiteral("now"), QStringLiteral("With --check-updates: check even if checked today."));
@@ -152,5 +155,7 @@ int main(int argc, char **argv)
         dialog.showTab(QStringLiteral("Sounds"));
     serveInstance(QStringLiteral("display"), &dialog);
     dialog.show();
+    if (parser.isSet(reapplyOption))
+        dialog.reapply();
     return app.exec();
 }

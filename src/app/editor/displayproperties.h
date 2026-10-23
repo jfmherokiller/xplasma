@@ -44,6 +44,11 @@ public:
     // The tab of that name shown ("Sounds").
     void showTab(const QString &name);
 
+    // Apply pressed once the dialog is up, if the look was made by an older
+    // XPlasma (Setup, after an update: xplasma-edit --reapply); otherwise
+    // nothing.
+    void reapply();
+
     // What the dialog would apply.
     Look look() const;
     Wallpaper wallpaper() const;
