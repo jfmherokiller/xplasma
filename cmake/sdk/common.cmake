@@ -230,14 +230,18 @@ set(SDK_QT_HOST_OFF dbus_linked icu glib opengl vulkan xcb xlib xkbcommon waylan
 set(SDK_QT_HOST_QML_OFF qml_animation qml_network qml_debug qml_preview qml_profiler
     qml_worker_script qml_xmllistmodel qml_labs)
 
-# sdk_qt_host(VERSION OUT_VAR MODULE_ARCHIVE... [KEEP FEATURE...]): Qt VERSION
-# for the host, from the given qt*-everywhere-src archives (qtbase first),
-# installed into host/qt-VERSION; OUT_VAR gets that prefix, for QT_HOST_PATH.
-# KEEP: features of SDK_QT_HOST_OFF this Qt keeps after all. (Emptied and
+# sdk_qt_host(VERSION OUT_VAR MODULE_ARCHIVE... [KEEP FEATURE...]
+#             [WAYLAND_SCANNER PATH]): Qt VERSION for the host, from the given
+# qt*-everywhere-src archives (qtbase first), installed into host/qt-VERSION;
+# OUT_VAR gets that prefix, for QT_HOST_PATH. KEEP: features of
+# SDK_QT_HOST_OFF this Qt keeps after all. WAYLAND_SCANNER: the SDK's own
+# wayland-scanner, for qtbase's qtwaylandscanner -- built only when it finds
+# one, so otherwise a host's own decides (a desktop has one, a server not,
+# and a build without it falls back to the sysroot's, which can't run). (Emptied and
 # installed into afresh when what Qt is built with changes: an install only
 # adds, and a later module would find what an earlier Qt left there.)
 function(sdk_qt_host version out)
-  cmake_parse_arguments(PARSE_ARGV 2 arg "" "" "KEEP")
+  cmake_parse_arguments(PARSE_ARGV 2 arg "" "WAYLAND_SCANNER" "KEEP")
   set(archives ${arg_UNPARSED_ARGUMENTS})
   set(off ${SDK_QT_HOST_OFF})
   if(arg_KEEP)
@@ -247,6 +251,11 @@ function(sdk_qt_host version out)
   # off but INPUT_opengl unset, qtbase still demands a working OpenGL, and a
   # machine without its headers -- a server -- fails to configure.)
   set(inputs -DINPUT_opengl=no)
+  if(arg_WAYLAND_SCANNER)
+    list(APPEND inputs -DWaylandScanner_EXECUTABLE=${arg_WAYLAND_SCANNER})
+  else()
+    list(APPEND inputs -DFEATURE_qtwaylandscanner=OFF)
+  endif()
   set(prefix "${SDK}/host/qt-${version}")
   string(SHA256 qt_id "${HOST_CC};${HOST_CXX};${archives};${off};${inputs};${SDK_QT_HOST_QML_OFF}")
   set(old_id "")

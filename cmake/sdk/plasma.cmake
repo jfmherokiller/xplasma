@@ -64,7 +64,6 @@ foreach(file IN LISTS files tool_files)
 endforeach()
 
 # -- Host tools (all but KConfig's, which needs the sysroot's ECM) -----------
-sdk_qt_host(${qt_version} qt_host ${qt_archives})
 set(tools "${SDK}/host/tools")
 sdk_unpack("${expat_archive}" expat_source)
 sdk_host_build(expat "${expat_source}" INSTALL ARGS -DCMAKE_INSTALL_PREFIX=${tools}
@@ -79,6 +78,8 @@ sdk_host_build(pkgconf-${pkgconf_version} "${here}/../pkgconf" ARGS -DPKGCONF_SO
 set(pkgconf "${SDK}/host/build/pkgconf-${pkgconf_version}/pkgconf")
 sdk_check_host_links("${SDK}/host/build/wayland-scanner-${wayland_version}"
                      "${SDK}/host/build/pkgconf-${pkgconf_version}")
+# Qt after them: its qtwaylandscanner wants a wayland-scanner, this one.
+sdk_qt_host(${qt_version} qt_host ${qt_archives} WAYLAND_SCANNER "${wayland_scanner}")
 
 # -- Sysroot ------------------------------------------------------------------
 file(READ "${here}/../../src/app/overrides/forks.json" forks)
