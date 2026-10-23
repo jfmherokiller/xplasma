@@ -16,7 +16,7 @@ case "$mode" in
   linux) from="$root/build/$mode"; out="$root/build/XPlasma-Setup-Linux-x64" ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
-for f in bin/xplasma bin/xplasma-edit bin/xplasma-power bin/xplasma-setup \
+for f in bin/xplasma bin/xplasma-edit bin/xplasma-power bin/xplasma-service bin/xplasma-setup \
          lib/xplasma/qt6/styles/libxplasma.so lib/xplasma/qt5/styles/libxplasma.so; do
   [ -f "$from/$f" ] || { echo "no $f in $from: run ./build.sh $mode first" >&2; exit 1; }
 done
@@ -30,7 +30,7 @@ for series in $all_series; do
 done
 tar="$(mktemp)"
 trap 'rm -f "$tar" "$out.new"' EXIT
-tar -C "$from" -cf "$tar" bin/xplasma bin/xplasma-edit bin/xplasma-power lib share
+tar -C "$from" -cf "$tar" bin/xplasma bin/xplasma-edit bin/xplasma-power bin/xplasma-service lib share
 cp "$from/bin/xplasma-setup" "$out.new"
 offset=$(wc -c < "$out.new" | tr -d '[:space:]')
 cat "$tar" >> "$out.new"

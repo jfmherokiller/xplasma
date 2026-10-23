@@ -127,6 +127,11 @@ set_tests_properties(editor-screenshots PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=o
 add_executable(xplasma-power power/main.cpp editor/powerprompt.cpp editor/powerdesktop.cpp)
 target_link_libraries(xplasma-power PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-app Qt6::Widgets)
 
+# What XPlasma looks after through the session (XP's text kept to the
+# display's scale), started at login.
+add_executable(xplasma-service service/main.cpp)
+target_link_libraries(xplasma-service PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-app Qt6::Widgets)
+
 # The Setup wizard: a program of its own, which carries XPlasma (package.sh
 # appends the release tree to it) and isn't installed with it.
 add_executable(xplasma-setup wizard/main.cpp wizard/art.cpp)
@@ -136,11 +141,11 @@ set_tests_properties(setup-screenshots PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=of
 
 # Installed as <prefix>/bin/xplasma{,-edit}, beside lib/xplasma (the style
 # plugins) and the launcher; install.sh points the launcher at the real path.
-install(TARGETS xplasma-cli xplasma-edit xplasma-power xplasma-setup RUNTIME DESTINATION bin)
+install(TARGETS xplasma-cli xplasma-edit xplasma-power xplasma-service xplasma-setup RUNTIME DESTINATION bin)
 install(FILES data/fyi.hotsocket.xplasma.desktop data/fyi.hotsocket.xplasma.datetime.desktop
               data/fyi.hotsocket.xplasma.power.desktop DESTINATION share/applications)
 # (run at login: installed into ~/.config/autostart by Setup and install.sh)
-install(FILES data/fyi.hotsocket.xplasma.updates.desktop DESTINATION share/xplasma/autostart)
+install(FILES data/fyi.hotsocket.xplasma.updates.desktop data/fyi.hotsocket.xplasma.text.desktop DESTINATION share/xplasma/autostart)
 # (the licence and the third-party notices, with the programs)
 install(FILES ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/THIRD-PARTY-NOTICES DESTINATION share/licenses/xplasma)
 

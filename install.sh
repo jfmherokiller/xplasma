@@ -34,7 +34,7 @@ if [ -x "$prefix/bin/xplasma" ]; then
 fi
 mkdir -p "$prefix/bin" "$prefix/lib/xplasma" "$prefix/share/applications"
 # (A fresh name, then a rename: a running editor keeps its old binary.)
-for f in xplasma xplasma-edit xplasma-power; do
+for f in xplasma xplasma-edit xplasma-power xplasma-service; do
   cp "$from/bin/$f" "$prefix/bin/.$f.new" && mv -f "$prefix/bin/.$f.new" "$prefix/bin/$f"
 done
 for m in 6 5; do
@@ -61,11 +61,12 @@ for desktop in "$from"/share/applications/*.desktop; do
   sed "s|^Exec=xplasma-|Exec=$prefix/bin/xplasma-|" "$desktop" > "$prefix/share/applications/${desktop##*/}"
 done
 command -v update-desktop-database >/dev/null && update-desktop-database -q "$prefix/share/applications" || true
-# What runs at login: the update check (XP's globe when a newer XPlasma is out).
+# What runs at login: the update check (XP's globe when a newer XPlasma is
+# out), and XP's text kept to the display's scale.
 mkdir -p "$HOME/.config/autostart"
 for desktop in "$from"/share/xplasma/autostart/*.desktop; do
   [ -f "$desktop" ] || continue
-  sed "s|^Exec=xplasma-edit|Exec=$prefix/bin/xplasma-edit|" "$desktop" > "$HOME/.config/autostart/${desktop##*/}"
+  sed "s|^Exec=xplasma|Exec=$prefix/bin/xplasma|" "$desktop" > "$HOME/.config/autostart/${desktop##*/}"
 done
 # The licence and the third-party notices.
 if [ -d "$from/share/licenses/xplasma" ]; then

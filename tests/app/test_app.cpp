@@ -1894,10 +1894,12 @@ private Q_SLOTS:
         QVERIFY(QFileInfo::exists(share + QLatin1String("/aurorae/themes/Mine")));
         // Switched to.
         QCOMPARE(session.config.value(QStringLiteral("kwinrc|org.kde.kdecoration2|theme")), QStringLiteral("__aurorae__svg__windows-xp-style-silver"));
-        // The copy dialog's and the editor's rules, beside the user's own.
+        // The copy dialog's, the editor's and the service's rules, beside the
+        // user's own.
         QCOMPARE(session.config.value(QStringLiteral("kwinrulesrc|General|rules")),
-                 QStringLiteral("someone-elses,xplasma-copy-dialog,xplasma-display-properties"));
-        QCOMPARE(session.config.value(QStringLiteral("kwinrulesrc|General|count")), QStringLiteral("3"));
+                 QStringLiteral("someone-elses,xplasma-copy-dialog,xplasma-display-properties,xplasma-service"));
+        QCOMPARE(session.config.value(QStringLiteral("kwinrulesrc|General|count")), QStringLiteral("4"));
+        QCOMPARE(session.config.value(QStringLiteral("kwinrulesrc|xplasma-service|aboverule")), QStringLiteral("2"));
         QCOMPARE(session.config.value(QStringLiteral("kwinrulesrc|xplasma-display-properties|wmclass")),
                  QStringLiteral("^fyi\\.hotsocket\\.xplasma(\\.datetime)?$"));
         QCOMPARE(session.config.value(QStringLiteral("kwinrulesrc|xplasma-copy-dialog|minimizerule")), QStringLiteral("2"));

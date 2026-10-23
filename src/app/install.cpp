@@ -66,9 +66,11 @@ bool copyTree(const QString &from, const QString &to, QString *error)
 
 // (The Setup wizard is a program of its own, not installed: run again, it
 // repairs or removes, as a Windows Installer package does.)
-const QStringList kPrograms{QStringLiteral("xplasma"), QStringLiteral("xplasma-edit"), QStringLiteral("xplasma-power")};
-// What runs at login (~/.config/autostart): the update check.
-const char *const kAutostart[] = {"fyi.hotsocket.xplasma.updates.desktop"};
+const QStringList kPrograms{QStringLiteral("xplasma"), QStringLiteral("xplasma-edit"), QStringLiteral("xplasma-power"),
+                            QStringLiteral("xplasma-service")};
+// What runs at login (~/.config/autostart): the update check, and XP's text
+// kept to the display's scale.
+const char *const kAutostart[] = {"fyi.hotsocket.xplasma.updates.desktop", "fyi.hotsocket.xplasma.text.desktop"};
 // Desktop entries earlier XPlasmas installed, gone since: removed on install.
 const char *const kRetiredEntries[] = {"fyi.hotsocket.xplasma.sounds.desktop"};   // (now XPlasma Properties' Sounds tab)
 
@@ -180,7 +182,7 @@ bool installFiles(const QString &package, const QString &prefix, const Progress 
         return false;
     for (const char *name : kRetiredEntries)
         QFile::remove(apps + QLatin1Char('/') + QLatin1String(name));
-    // (and what runs at login: the update check)
+    // (and what runs at login: the update check, the text's scale)
     if (!entries(package + QLatin1String("/share/xplasma/autostart"), autostartDir()))
         return false;
     if (const QString tool = QStandardPaths::findExecutable(QStringLiteral("update-desktop-database")); !tool.isEmpty())

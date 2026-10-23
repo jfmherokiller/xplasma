@@ -152,9 +152,9 @@ void applyDecoration(Session &session, const QString &id)
 }
 
 // KWin rules for XPlasma's own windows that XP gave no minimize or maximize
-// box: the copy dialog (plasmashell's, titled "Copying..." and the like) and
-// the editor (XPlasma Properties and its dialogs, and Date and Time
-// Properties, property sheets on XP).
+// box: the copy dialog (plasmashell's, titled "Copying..." and the like), the
+// editor (XPlasma Properties and its dialogs, and Date and Time Properties,
+// property sheets on XP), and xplasma-service's questions (message boxes).
 // Wayland has no way for a window to say so itself. With neither box, the
 // decoration shows Close alone, as XP does. Other rules are left as they are.
 const QString kRulesFile = QStringLiteral("kwinrulesrc");
@@ -180,6 +180,15 @@ const QList<std::pair<QString, Rule>> kRules{
      Rule{{QStringLiteral("Description"), QStringLiteral("XPlasma: XPlasma Properties, Date and Time Properties (Close only)")},
           {QStringLiteral("wmclass"), QStringLiteral("^fyi\\.hotsocket\\.xplasma(\\.datetime)?$")},
           {QStringLiteral("wmclassmatch"), QStringLiteral("3")}}      // regular expression
+         + kNoBoxes},
+    // (Asked over System Settings, where the scale was just changed: kept
+    // above it, as a window can't keep itself on Wayland.)
+    {QStringLiteral("xplasma-service"),
+     Rule{{QStringLiteral("Description"), QStringLiteral("XPlasma: its questions, as the display's scale changes (on top, Close only)")},
+          {QStringLiteral("wmclass"), QStringLiteral("fyi.hotsocket.xplasma.service")},
+          {QStringLiteral("wmclassmatch"), QStringLiteral("1")},      // exact
+          {QStringLiteral("above"), QStringLiteral("true")},
+          {QStringLiteral("aboverule"), QStringLiteral("2")}}         // force
          + kNoBoxes},
 };
 

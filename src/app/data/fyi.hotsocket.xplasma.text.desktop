@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=XPlasma Text
+Comment=Keeps Windows XP's text smoothing matched to the display's scale
+Exec=xplasma-service
+Terminal=false
+NoDisplay=true
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2
