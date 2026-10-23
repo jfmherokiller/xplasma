@@ -1581,8 +1581,9 @@ void XPlasmaStyle::drawComplexControl(ComplexControl control, const QStyleOption
                         // The buddy edit: its border, its inside (the face
                         // when disabled), and the up-down's own white ground.
                         const PartRef edit{QStringLiteral("edit"), 1, enabled(spin) ? Normal : Disabled, {}};
-                        drawPart(painter, edit, spin->rect);
-                        const QRect inside = m_renderer->contentRect(inContext(edit), spin->rect);
+                        const QRect box = spinBoxRect(spin, widget);
+                        drawPart(painter, edit, box);
+                        const QRect inside = m_renderer->contentRect(inContext(edit), box);
                         painter->fillRect(inside, spin->palette.brush(enabled(spin) ? QPalette::Active : QPalette::Disabled,
                                                                       enabled(spin) ? QPalette::Base : QPalette::Window));
                         const QRect up = proxy()->subControlRect(CC_SpinBox, spin, SC_SpinBoxUp, widget);
@@ -2184,6 +2185,14 @@ QSize XPlasmaStyle::sizeFromContents(ContentsType type, const QStyleOption *opti
         s.setHeight(qMax(s.height(), xpTextHeight(widget->font()) + 8));
         return s;
     }
+    if (type == CT_LineEdit && (m_renderer || classic()) && !widget) {
+        // A QtQuick spin box's height (qqc2-desktop-style sizes it as an
+        // edit): tall enough for its text and the 6px it's set in by
+        // (spinBoxRect). Its text fields size themselves so already.
+        QSize s = QProxyStyle::sizeFromContents(type, option, size, widget);
+        s.setHeight(qMax(s.height(), xpTextHeight(QApplication::font()) + 12));
+        return s;
+    }
     if (type == CT_MdiControls && m_renderer && hasPart({QStringLiteral("window"), 20, 1, {}}))
         return QSize(3 * sysMetric(u"menubarwidth", 18), sysMetric(u"menubarheight", 19));
     if (type == CT_MdiControls && (classic() || m_renderer))
@@ -2527,6 +2536,20 @@ int XPlasmaStyle::xpTextHeight(const QFont &font) const
     }
     const QFontMetrics fm(font);
     return fm.ascent() + fm.descent();
+}
+
+// Where a spin box is drawn: its whole box -- or, a QtQuick one's (no
+// widget), XP's height (its font's + 8: 21 at Tahoma 8) centred in it.
+// qqc2-desktop-style's SpinBox sets its text 6px in from top and bottom and
+// clips it there, so it's made taller than XP's for the text to fit
+// (sizeFromContents, CT_LineEdit), and looks XP's size all the same.
+QRect XPlasmaStyle::spinBoxRect(const QStyleOptionSpinBox *spin, const QWidget *widget) const
+{
+    const QRect r = spin->rect;
+    if (widget)
+        return r;
+    const int h = xpTextHeight(QApplication::font()) + 8;
+    return r.height() > h ? QRect(r.left(), r.top() + (r.height() - h) / 2, r.width(), h) : r;
 }
 
 // Label + 12 wide (TCM_GETITEMRECT: 49/70/60 for General/Appearance/
@@ -3481,7 +3504,7 @@ bool XPlasmaStyle::drawClassicComplex(ComplexControl control, const QStyleOption
             // The buddy edit's sunken edge, its inside, and the up-down: two
             // raised scroll-edge buttons with a face row between, Marlett's
             // arrows shrunk to 3x2.
-            const QRect r = spin->rect;
+            const QRect r = spinBoxRect(spin, widget);
             if (spin->frame) {
                 qDrawWinPanel(painter, r, spin->palette, true, nullptr);
                 painter->fillRect(r.adjusted(2, 2, -2, -2),
@@ -3842,7 +3865,7 @@ QRect XPlasmaStyle::subControlRect(ComplexControl control, const QStyleOptionCom
         if (spin && spin->buttonSymbols != QAbstractSpinBox::NoButtons) {
             // XP's up-down (Classic, 80 x 21): SM_CXVSCROLL - 1 wide inside
             // the edit's 2px edge, two 8px buttons with a face row between.
-            const QRect r = spin->rect;
+            const QRect r = spinBoxRect(spin, widget);
             const int inset = spin->frame ? 2 : 0;
             const int bw = sysMetric(u"scrollbarwidth", 17) - 1;
             const int x = r.right() - inset - bw + 1;
@@ -3889,7 +3912,7 @@ QRect XPlasmaStyle::subControlRect(ComplexControl control, const QStyleOptionCom
             // (their art brings its own 1px white margin) with one row of
             // button face between. The text sits 4px into the edit's
             // client (EM_GETRECT 4,1), QLineEdit adding 2 of those.
-            const QRect r = spin->rect;
+            const QRect r = spinBoxRect(spin, widget);
             const int inset = spin->frame ? 1 : 0;
             const int bw = sysMetric(u"scrollbarwidth", 17);
             const int x = r.right() - inset - bw + 1;

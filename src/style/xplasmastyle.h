@@ -92,6 +92,7 @@ private:
     QSize xpTabSize(const QStyleOptionTab *tab, const QSize &size, const QWidget *widget) const;
     void drawXpTabLabel(const QStyleOptionTab *tab, QPainter *painter, const QWidget *widget) const;
     int xpTextHeight(const QFont &font) const;
+    QRect spinBoxRect(const QStyleOptionSpinBox *spin, const QWidget *widget) const;
     void unkern(QApplication *app);
     QString frameClass(const QWidget *widget) const;
     bool isTabBody(const QWidget *page) const;
