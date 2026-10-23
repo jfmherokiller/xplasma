@@ -7,7 +7,10 @@
 //
 // Triggered by Tangled's push webhook through the Generic Webhook Trigger
 // plugin, whose variables are `after` (the commit pushed) and `ref`; built
-// is exactly `after`, or trunk's head when started by hand.
+// is exactly `after`, or trunk's head when started by hand. Only a release
+// is built: a push whose project.ini Version isn't newer than the site's
+// stops after the check (FORCE, by hand, builds anyway -- and publishes
+// nothing, the release being out).
 //
 // The SDK (host Qts, sysroots, downloads: the long first build) is kept in
 // JENKINS_HOME, outside the workspace, so it's built once per machine and
@@ -20,6 +23,9 @@ pipeline {
         // (The first build makes the SDK: about an hour on a 4-core laptop.)
         timeout(time: 4, unit: 'HOURS')
         buildDiscarder(logRotator(numToKeepStr: '50', artifactNumToKeepStr: '10'))
+    }
+    parameters {
+        booleanParam(name: 'FORCE', defaultValue: false, description: 'Build even if project.ini\'s Version is already released')
     }
     environment {
         XPLASMA_SDK_HOME = "${env.JENKINS_HOME}/caches/xplasma-sdk"
@@ -37,19 +43,31 @@ pipeline {
                         git fetch -q origin "$after"
                         git checkout -q --detach "$after"
                     fi
-                    git log -1 --format='building %H: %s'
+                    git log -1 --format='commit %H: %s'
                 '''
             }
         }
-        stage('Release') {
+        stage('Release check') {
             steps {
-                sh 'ci/release.sh'
+                // ("new": project.ini's Version is newer than the site's;
+                // "out": it's released already, so there's nothing to build.)
+                sh 'cmake -DROOT="$PWD" -DOUT="$PWD/build/site" -DCHECK="$PWD/build/release.check" -P ci/site.cmake'
+                script {
+                    env.RELEASE = readFile('build/release.check').trim()
+                }
             }
         }
-    }
-    post {
-        success {
-            archiveArtifacts artifacts: 'build/XPlasma-Setup-Linux-x64', fingerprint: true
+        stage('Release') {
+            when {
+                anyOf {
+                    environment name: 'RELEASE', value: 'new'
+                    expression { params.FORCE }
+                }
+            }
+            steps {
+                sh 'ci/release.sh'
+                archiveArtifacts artifacts: 'build/XPlasma-Setup-Linux-x64', fingerprint: true
+            }
         }
     }
 }

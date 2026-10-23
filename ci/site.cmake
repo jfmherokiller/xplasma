@@ -9,6 +9,11 @@
 # XPlasma-Setup-Linux-x64. Only when project.ini's Version is newer than the release
 # the site has now: otherwise OUT is left empty, and ci/publish.sh deploys
 # nothing.
+#
+#   cmake -DROOT=. -DOUT=build/site -DCHECK=build/release.check -P ci/site.cmake
+#
+# CHECK: only whether there's a release to make -- "new" or "out" written to
+# that file -- and nothing else (the Jenkins job skips building without one).
 cmake_minimum_required(VERSION 3.24)
 foreach(var ROOT OUT)
   if(NOT ${var})
@@ -52,6 +57,16 @@ if(code EQUAL 0)
   endif()
 endif()
 file(REMOVE "${OUT}.live.json")
+if(CHECK)
+  if(live LESS Version)
+    file(WRITE "${CHECK}" "new\n")
+    message(STATUS "site: release ${Version} is new (the site has ${live})")
+  else()
+    file(WRITE "${CHECK}" "out\n")
+    message(STATUS "site: release ${live} is out already")
+  endif()
+  return()
+endif()
 if(NOT live LESS Version)
   message(STATUS "site: release ${live} is out already (a new one: Version one higher)")
   return()
