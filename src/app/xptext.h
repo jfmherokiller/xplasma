@@ -30,9 +30,12 @@ QByteArray rules(const QString &fontsDir, double scale = 1.0);
 // The main screen's scale (1, 1.25, 2...): KWin's saved setup for the
 // screens connected now (~/.config/kwinoutputconfig.json and the kernel's
 // connector states), its first-priority screen's. Readable at login, before
-// KWin starts. 1 when it can't tell.
+// KWin starts. 1 when there's no setup for them; when which screens are
+// connected can't be told (FreeBSD, before KWin), every setup's, if they
+// agree -- else 0: not known.
 double displayScale();
-// The same, from that file's contents and the connectors connected ("eDP-1").
+// The same, from that file's contents and the connectors connected ("eDP-1";
+// none: not known).
 double displayScale(const QByteArray &kwinOutputConfig, const QStringList &connected);
 
 bool apply(Session &session, State &state, QString *error = nullptr);

@@ -20,10 +20,11 @@
 
 namespace xpl::editor {
 namespace {
-QFont labelFont(const QString &family, int pixels, bool bold = false)
+// (Smoothed or not by the size on the screen: `scale`, the widget's.)
+QFont labelFont(const QString &family, int pixels, qreal scale, bool bold = false)
 {
     QFont f(family); f.setPixelSize(pixels); f.setBold(bold); f.setKerning(false);
-    return gdiFont(f);
+    return gdiFont(f, scale);
 }
 QPixmap pixmap(const QJsonObject &art, const QString &key)
 {
@@ -41,7 +42,7 @@ protected:
         p.setClipRect(1, 1, 312, 198);
         p.drawPixmap(1, 1, pixmap(m_art, QStringLiteral("background")));
         p.drawPixmap(265, 1, pixmap(m_art, QStringLiteral("flag")));
-        p.setPen(Qt::white); p.setFont(labelFont(QStringLiteral("Franklin Gothic Medium"), 19));
+        p.setPen(Qt::white); p.setFont(labelFont(QStringLiteral("Franklin Gothic Medium"), 19, devicePixelRatioF()));
         p.drawText(QRect(12, 1, 243, 42), Qt::AlignVCenter, QStringLiteral("Turn off computer"));
     }
 private:
@@ -66,7 +67,7 @@ protected:
         const QString state = !isEnabled() ? QStringLiteral("disabled") : isDown() ? QStringLiteral("pressed")
             : underMouse() ? QStringLiteral("hot") : QStringLiteral("normal");
         p.drawPixmap(cancel ? 0 : 21, 0, pixmap(m_art, m_name + QLatin1Char('-') + state));
-        p.setFont(labelFont(QStringLiteral("Tahoma"), 11, !cancel));
+        p.setFont(labelFont(QStringLiteral("Tahoma"), 11, devicePixelRatioF(), !cancel));
         p.setPen(cancel ? QColor(m_art.value(QStringLiteral("cancelText")).toString(QStringLiteral("black")))
                         : isEnabled() ? QColor(Qt::white) : QColor(QStringLiteral("#aca899")));
         p.drawText(cancel ? rect() : QRect(0, 38, width(), 15), Qt::AlignCenter | Qt::TextShowMnemonic, text());

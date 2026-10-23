@@ -63,11 +63,11 @@ int gdiTextWidth(const QFont &font, const QString &text)
     return width;
 }
 
-bool gdiSmooths(const QFont &font)
+bool gdiSmooths(const QFont &font, qreal scale)
 {
     const QRawFont raw = QRawFont::fromFont(font);
     const QByteArray gasp = raw.fontTable("gasp");
-    const int px = font.pixelSize() > 0 ? font.pixelSize() : int(std::lround(raw.pixelSize()));
+    const int px = int(std::lround((font.pixelSize() > 0 ? font.pixelSize() : raw.pixelSize()) * scale));
     // gasp: version, numRanges, then {rangeMaxPPEM, rangeGaspBehavior};
     // GASP_DOGRAY is 0x0002.
     const int ranges = u16(gasp, 2);
@@ -77,10 +77,10 @@ bool gdiSmooths(const QFont &font)
     return gasp.isEmpty();   // (no table: smoothed)
 }
 
-QFont gdiFont(QFont font)
+QFont gdiFont(QFont font, qreal scale)
 {
     font.setHintingPreference(QFont::PreferFullHinting);
-    if (!gdiSmooths(font))
+    if (!gdiSmooths(font, scale))
         font.setStyleStrategy(QFont::NoAntialias);
     return font;
 }

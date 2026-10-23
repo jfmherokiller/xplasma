@@ -114,7 +114,9 @@ QByteArray rules(const QString &fontsDir, double scale)
 bool apply(Session &session, State &state, QString *error)
 {
     const QString dir = fontconfigDir();
-    const double scale = displayScale();
+    double scale = displayScale();
+    if (!(scale > 0))
+        scale = 1.0;   // (not known: as a 1x display)
     if (!write(dir + QLatin1Char('/') + QLatin1String(kRulesName), rules(paths::xpFonts(), scale))) {
         if (error)
             *error = QStringLiteral("can't write %1/%2").arg(dir, QLatin1String(kRulesName));
@@ -157,7 +159,8 @@ bool refresh(Session &session, State &state)
     if (!QFileInfo::exists(file))
         return false;   // (not applied)
     const double scale = displayScale();
-    if (qFuzzyCompare(state.settings.value(QStringLiteral("xpTextScale")).toDouble(1.0), scale))
+    // (Not known now: the rules stay for the scale they were written for.)
+    if (!(scale > 0) || qFuzzyCompare(state.settings.value(QStringLiteral("xpTextScale")).toDouble(1.0), scale))
         return false;
     if (!write(file, rules(paths::xpFonts(), scale)))
         return false;
@@ -200,16 +203,8 @@ double displayScale(const QByteArray &kwinOutputConfig, const QStringList &conne
             setups = o.value(QLatin1String("data")).toArray();
     }
     auto connector = [&](int index) { return outputs.at(index).toObject().value(QLatin1String("connectorName")).toString(); };
-    const QSet<QString> now(connected.cbegin(), connected.cend());
-    for (const QJsonValue &setup : std::as_const(setups)) {
-        // The setup for exactly the screens connected now...
-        const QJsonArray members = setup.toObject().value(QLatin1String("outputs")).toArray();
-        QSet<QString> theirs;
-        for (const QJsonValue &m : members)
-            theirs.insert(connector(m.toObject().value(QLatin1String("outputIndex")).toInt(-1)));
-        if (theirs != now)
-            continue;
-        // ...its main screen: enabled, first in priority.
+    // A setup's main screen -- enabled, first in priority -- and its scale.
+    auto mainScale = [&](const QJsonArray &members) {
         int best = -1, bestPriority = INT_MAX;
         for (const QJsonValue &m : members) {
             const QJsonObject mo = m.toObject();
@@ -221,6 +216,25 @@ double displayScale(const QByteArray &kwinOutputConfig, const QStringList &conne
         }
         const double scale = outputs.at(best).toObject().value(QLatin1String("scale")).toDouble(1.0);
         return scale > 0 ? scale : 1.0;
+    };
+    // The screens connected unknown (FreeBSD before KWin starts: no
+    // /sys/class/drm, no KScreen yet): every setup's main screen, if they
+    // agree; else not known (0), rather than a guess.
+    if (connected.isEmpty()) {
+        QSet<double> scales;
+        for (const QJsonValue &setup : std::as_const(setups))
+            scales.insert(mainScale(setup.toObject().value(QLatin1String("outputs")).toArray()));
+        return scales.size() == 1 ? *scales.cbegin() : 0.0;
+    }
+    const QSet<QString> now(connected.cbegin(), connected.cend());
+    for (const QJsonValue &setup : std::as_const(setups)) {
+        // The setup for exactly the screens connected now: its main screen.
+        const QJsonArray members = setup.toObject().value(QLatin1String("outputs")).toArray();
+        QSet<QString> theirs;
+        for (const QJsonValue &m : members)
+            theirs.insert(connector(m.toObject().value(QLatin1String("outputIndex")).toInt(-1)));
+        if (theirs == now)
+            return mainScale(members);
     }
     return 1.0;
 }

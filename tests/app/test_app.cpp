@@ -1674,6 +1674,17 @@ private Q_SLOTS:
         QCOMPARE(xptext::displayScale(config, {QStringLiteral("eDP-1"), QStringLiteral("DP-1")}), 1.5);
         QCOMPARE(xptext::displayScale(config, {QStringLiteral("HDMI-A-1")}), 1.0);   // (no setup for it)
         QCOMPARE(xptext::displayScale(QByteArray("not json"), {QStringLiteral("eDP-1")}), 1.0);
+        // The screens connected unknown (FreeBSD before KWin starts): every
+        // setup's main screen, if they agree -- zettai's laptop at 2x in both
+        // its setups -- else not known (0), never a guessed 1.
+        QCOMPARE(xptext::displayScale(config, {}), 0.0);
+        const QByteArray laptop = R"([
+            {"name": "outputs", "data": [{"connectorName": "eDP-1", "scale": 2}]},
+            {"name": "setups", "data": [
+                {"outputs": [{"outputIndex": 0, "enabled": true, "priority": 1}]},
+                {"outputs": [{"outputIndex": 0, "enabled": true, "priority": 1}]}]}
+        ])";
+        QCOMPARE(xptext::displayScale(laptop, {}), 2.0);
 
         // GTK 4 smooths its text at fractional scales (its one-bit glyphs lose
         // stems stretched), and the user's setting is back at whole ones.
