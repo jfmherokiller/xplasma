@@ -842,7 +842,7 @@ public:
         m_launch->setVisible(ok && !remove);
         // (After an update the look was made by the older XPlasma: Properties
         // applies it again as it opens.)
-        m_launch->setText(m_plan->mode == Mode::Update ? QStringLiteral("Launch XPlasma and apply your look again")
+        m_launch->setText(m_plan->mode == Mode::Update ? QStringLiteral("Launch XPlasma to reapply your theme")
                                                        : QStringLiteral("Launch XPlasma"));
         const bool reporting = !m_diagnostics->toPlainText().isEmpty();
         m_diagnostics->setVisible(reporting);
