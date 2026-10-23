@@ -39,3 +39,12 @@ xplasma_host_stub(msgfmt)
 xplasma_host_stub(msgmerge)
 set(GETTEXT_MSGFMT_EXECUTABLE "${CMAKE_BINARY_DIR}/host-stubs/msgfmt" CACHE FILEPATH "not part of the XPlasma SDK" FORCE)
 set(GETTEXT_MSGMERGE_EXECUTABLE "${CMAKE_BINARY_DIR}/host-stubs/msgmerge" CACHE FILEPATH "not part of the XPlasma SDK" FORCE)
+
+# intltool-merge: KAccounts runs it while configuring (an account provider
+# file, for attica-kde: not one of XPlasma's targets) and stops without it.
+# A stand-in that copies its input (the second-last argument) to its output
+# (the last), which --no-translations nearly is; nothing of it is shipped.
+file(WRITE "${CMAKE_BINARY_DIR}/host-stubs/intltool-merge"
+     "#!/bin/sh\nwhile [ $# -gt 2 ]; do shift; done\nexec cp \"$1\" \"$2\"\n")
+file(CHMOD "${CMAKE_BINARY_DIR}/host-stubs/intltool-merge" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+set(INTLTOOL_MERGE "${CMAKE_BINARY_DIR}/host-stubs/intltool-merge" CACHE FILEPATH "a stand-in: not part of the XPlasma SDK" FORCE)
