@@ -119,6 +119,14 @@ target_link_libraries(xplasma-dump PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-core)
 if(QT_MAJOR EQUAL 6)
   add_subdirectory(src/app)
 endif()
+# The window decoration, where KWin's decoration API is there to build on.
+if(QT_MAJOR EQUAL 6 AND NOT XPLASMA_HOST_TOOL)
+  find_package(KDecoration3 CONFIG QUIET)
+  find_package(KF6CoreAddons CONFIG QUIET)
+  if(KDecoration3_FOUND AND KF6CoreAddons_FOUND)
+    add_subdirectory(src/decoration)
+  endif()
+endif()
 
 # --- tests ------------------------------------------------------------------------
 add_executable(test-core tests/core/test_core.cpp)

@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Id": "fyi.hotsocket.xplasma.decoration",
+        "Name": "XPlasma",
+        "Description": "Windows XP's title bars and window frames, drawn from the look's visual style",
+        "License": "GPL-3.0-or-later"
+    },
+    "org.kde.kdecoration3": {
+        "blur": false,
+        "kcmodule": false
+    }
+}

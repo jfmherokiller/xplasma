@@ -94,6 +94,10 @@ elif [ "$mode" = linux ]; then
     printf '%s\n' "$id" > "$root/build/linux-qt$m/.xplasma-sdk-id"
     cmake --build "$root/build/linux-qt$m" --parallel "$JOBS"
     "$root/check-abi.sh" "$root/build/linux-qt$m/libxplasma.so"
+    # (and the window decoration, Qt 6's: one build for every Plasma)
+    if [ "$m" = 6 ]; then
+      "$root/check-abi.sh" "$root/build/linux-qt6/src/decoration/fyi.hotsocket.xplasma.decoration.so"
+    fi
   done
   # Every series' widget forks, each against its own SDK.
   for series in $(sed -n 's/^ "\([0-9.]*\)": {$/\1/p' "$root/src/app/overrides/forks.json"); do

@@ -28,3 +28,8 @@ c492f1394210560fe483a7dc3ee414014791b02ed191971577665d25221d8e40 https://dl.rock
 d49582ba0be32a420d30b95ad6e35d4b1e5b61c87c74f28f6cb82668e54d27bb https://dl.rockylinux.org/pub/rocky/9.8/AppStream/x86_64/os/Packages/l/libglvnd-opengl-1.3.4-1.el9.x86_64.rpm https://dl.rockylinux.org/vault/rocky/9.8/AppStream/x86_64/os/Packages/l/libglvnd-opengl-1.3.4-1.el9.x86_64.rpm
 e806faf168de52e934b88a52aa6c16a87cedefaae97d130e4bc10a997d14f93f https://dl.rockylinux.org/pub/rocky/9.8/AppStream/x86_64/os/Packages/l/libxkbcommon-1.0.3-4.el9.x86_64.rpm https://dl.rockylinux.org/vault/rocky/9.8/AppStream/x86_64/os/Packages/l/libxkbcommon-1.0.3-4.el9.x86_64.rpm
 fdb28b3722d1bd7b512d391ca7d5dd38e4af9ff49b07186608b8f70c285a0aa9 https://dl.rockylinux.org/pub/rocky/9.8/AppStream/x86_64/os/Packages/l/libxkbcommon-devel-1.0.3-4.el9.x86_64.rpm https://dl.rockylinux.org/vault/rocky/9.8/AppStream/x86_64/os/Packages/l/libxkbcommon-devel-1.0.3-4.el9.x86_64.rpm
+# The window decoration's KDE libraries, from the oldest Plasma's (6.3) time,
+# so it loads into it and everything since: KDecoration3 6.3.0, KCoreAddons
+# 6.10 (older than Debian 13's 6.13). Arch's, from its archive.
+0749245853e58cbbdeb6089c9ea255274add0a4f2668bc91918c209013facdac https://archive.archlinux.org/packages/k/kdecoration/kdecoration-6.3.0-1-x86_64.pkg.tar.zst
+50c2f9ca0b750a9c2120d12313d8e2eedc50c00214666aa4159237c974d5fe71 https://archive.archlinux.org/packages/k/kcoreaddons/kcoreaddons-6.10.0-1-x86_64.pkg.tar.zst
