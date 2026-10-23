@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The release job on Jenkins: ci/release.sh -- build, test where a test
-// host is set (XPLASMA_TEST_HOST), package. Not published yet (no PUBLISH).
+// host is set (XPLASMA_TEST_HOST), package, and publish (ci/publish.sh),
+// which only does anything when project.ini's Version is newer than the
+// download site's. Publishing signs in with the Jenkins credential
+// `wisp-app-password` (Secret text): an app password of the site's account.
 //
 // Triggered by Tangled's push webhook through the Generic Webhook Trigger
 // plugin, whose variables are `after` (the commit pushed) and `ref`; built
@@ -23,6 +26,8 @@ pipeline {
         // (FreeBSD's services start with only the base system's PATH; LLVM,
         // CMake and Ninja are packages, in /usr/local/bin.)
         PATH = "/usr/local/bin:/usr/local/sbin:${env.PATH}"
+        PUBLISH = '1'
+        WISPCTL_APP_PASSWORD = credentials('wisp-app-password')
     }
     stages {
         stage('Commit') {
