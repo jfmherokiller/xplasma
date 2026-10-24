@@ -1930,6 +1930,17 @@ int XPlasmaStyle::pixelMetric(PixelMetric metric, const QStyleOption *option, co
             break;
         case PM_MdiSubWindowFrameWidth:
             return sysMetric(u"sizingborderwidth", 1) + 3;   // SM_CXSIZEFRAME
+        case PM_SliderThickness:
+        case PM_SliderLength: {
+            // The thumb (sliderThumbSize's, before it's fitted to the widget):
+            // a scroll bar's height and a third across, half that along --
+            // 21 x 11 -- and the slider 4px thicker, as themed. (Qt's own made
+            // it too thin, and the thumb was squeezed to fit.)
+            const auto *slider = qstyleoption_cast<const QStyleOptionSlider *>(option);
+            const bool vertical = slider && slider->orientation == Qt::Vertical;
+            const int across = sysMetric(vertical ? u"scrollbarwidth" : u"scrollbarheight", 17) * 4 / 3;
+            return metric == PM_SliderLength ? (across + 1) / 2 : across + 4;
+        }
         default:
             break;
         }
