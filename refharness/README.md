@@ -5,19 +5,26 @@ renderer has to match what comes back. PLAN.md §7.
 
 | File | Runs on | What |
 | --- | --- | --- |
-| `vm.sh` | host | Boots `~/clod/xpvm/xp.sh` with a QMP socket and `-snapshot` (test runs never write to `xp.qcow2`). `XPVM_PERSIST=1` to change the VM for real. |
-| `vm.py` | host | QMP client: `screendump`, `type`, `key`, `run`, `wait`, `powerdown`. **One connection per process**: QMP serves one client at a time, and a second connect blocks. |
-| `oracle.py` | host | Runs a job: builds an ISO, hot-swaps it into XP's CD drive, XP autoruns it, results come back over HTTP, and the black/white BMP pairs become RGBA PNGs. |
+| `vm.sh` | host | Starts VirtualBox's VM `xp` from a live snapshot (`clean`: Luna; `classic`: Windows Classic), so every run begins at the same settled desktop and keeps nothing. |
+| `vm.py` | host | Drives the VM through VirtualBox's API (`vboxapi`): `screendump`, `type`, `key`, `run`, `click`, `drag`, `restore`, `wait`, `powerdown`; discs in and out. The pointer is a USB tablet: absolute screen pixels, no Guest Additions. |
+| `oracle.py` | host | Runs a job: builds an ISO, puts it in XP's CD drive, XP autoruns it, results come back over HTTP, and the black/white BMP pairs become RGBA PNGs. |
 | `uxdump.c` | XP | Draws `class part state w h` with real uxtheme, over black and over white, and records uxtheme's metrics. Loads non-applied styles through uxtheme's ordinals 2/3/16 (`OpenThemeFile`, `CloseThemeFile`, `OpenThemeDataFromFile`). |
 | `xput.c` | XP | PUTs a directory's files to the host (`10.0.2.2:8765`). |
 | `build.sh` | host | Cross-compiles both with Clang and LLD against mingw-w64's headers and import libraries (`cmake/sdk/mingw.cmake`): 32-bit, **no C runtime** (mingw-w64 now links the UCRT, which XP lacks), XP 5.1 subsystem. |
 
 ```sh
 refharness/build.sh
-refharness/vm.sh &                     # boot (≈50 s to a settled desktop)
+refharness/vm.sh [classic]             # restore and start (≈5 s, then ≈15 s to settle)
 .venv/bin/python3 refharness/vm.py wait
 .venv/bin/python3 refharness/oracle.py job.txt out/ --style path/to/Royale.msstyles
 ```
+
+The VM (2026-10-24): XP Professional SP3 from the CD image Setup downloads,
+installed by VirtualBox's unattended setup; 512 MB, IDE disk, PCnet NIC, NAT,
+USB tablet; logs in as Administrator (password `xp`) at 1024 x 768 32-bit;
+Security Center alerts, Automatic Updates, the screensaver and power-down
+off; the CD drive empty. The snapshots are live, so a restore lands at the
+running desktop.
 
 A job:
 
@@ -49,7 +56,8 @@ class -- and names the files `Sub--Class`.
   "Start" in bold Tahoma, drawn bi-level as Tahoma's gasp table asks.
   (Switching to Classic live left a 34px bar until explorer restarted.)
 
-- Transport: QEMU's read-write `vvfat` crashes on the guest's first write
+- Transport (from the earlier QEMU VM, and still how it's done): QEMU's
+  read-write `vvfat` crashed on the guest's first write
   ("cluster 0 used more than once"), so jobs go in on an ISO and results come
   out over HTTP. A round trip takes about 2 s.
 - Semi-transparent pixels: recovering RGBA from the two renders is only exact

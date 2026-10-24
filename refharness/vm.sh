@@ -1,21 +1,16 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Boot the XP reference VM for the pixel oracle: ~/clod/xpvm/xp.sh plus
-#   * a QMP control socket (refharness/vm.py drives it: screenshots, keys),
-#   * -snapshot: nothing a test run does touches xp.qcow2; it is all thrown
-#     away at power-off. XPVM_PERSIST=1 boots without it, for when the VM
-#     itself should change.
-# Jobs go in on an ISO swapped into the CD drive over QMP, and results come
-# back over HTTP (xput.exe -> 10.0.2.2); refharness/oracle.py does both. (A
-# read-write FAT drive was tried first: QEMU's vvfat crashed with "cluster 0
-# used more than once" on the guest's first write.)
+# Start the XP reference VM for the pixel oracle: VirtualBox's VM "xp" (XPVM
+# names another), restored to a live snapshot -- "clean" (Luna) unless named
+# ("classic": Windows Classic) -- so it comes back at a settled desktop and
+# nothing an earlier run did is kept.
+#
+#   refharness/vm.sh [SNAPSHOT]
+#
+# XPVM_FRONTEND=headless runs it without a window. Jobs go in on an ISO put
+# in the CD drive and results come back over HTTP (xput.exe -> 10.0.2.2,
+# the host from inside VirtualBox's NAT); refharness/oracle.py does both.
+# (On FreeBSD, bhyve's vmm.ko holds VT-x while it's loaded: unload it first.)
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
-run="${XDG_RUNTIME_DIR:-/tmp}/xplasma-vm"
-mkdir -p "$run"
-rm -f "$run/qmp.sock"
-snapshot="-snapshot"
-[ "${XPVM_PERSIST:-0}" = 1 ] && snapshot=""
-exec "${XPVM:-$HOME/clod/xpvm/xp.sh}" $snapshot \
-    -qmp "unix:$run/qmp.sock,server=on,wait=off" \
-    "$@"
+exec python3 "$here/vm.py" restore "${1:-clean}"

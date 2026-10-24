@@ -260,8 +260,10 @@ $ ./fuzz.sh [SECONDS]                                   # the core's parsers und
 
 Tests that need the official styles or the XP media find them where setup
 imported them, and skip when they are absent. Optional Python oracle tools use
-`python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt`;
-the C++ contact-sheet tool below needs no Python packages.
+`python3 -m venv --system-site-packages .venv && .venv/bin/pip install -r requirements-dev.txt`
+(the system's site-packages for `vboxapi`, which VirtualBox installs: the XP
+VM is driven through it); the C++ contact-sheet tool below needs no Python
+packages.
 
 To identify XP resources by eye, use the C++ contact-sheet tool (built with
 the app; it reads your XP media through the same PE and bitmap decoders):

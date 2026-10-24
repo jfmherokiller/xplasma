@@ -13,7 +13,7 @@ carried into the VM, and a job refers to one as `{style:NAME}`, e.g.
 What happens, with the VM already running (refharness/vm.sh):
 
 1. The job, uxdump.exe, xput.exe, the styles and a GO.CMD are written to an
-   ISO, and QMP swaps it into XP's CD drive.
+   ISO, and VirtualBox puts it in XP's CD drive.
 2. XP autoruns GO.CMD (or, if autorun doesn't fire, it is started from
    the Run dialog). GO.CMD copies everything to C:\\xpl\\<run>, runs uxdump
    there, then xput.exe sends the results to this script's HTTP receiver
@@ -39,7 +39,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from vm import QMP, connect  # noqa: E402
+from vm import VM  # noqa: E402
 
 PORT = 8765
 
@@ -91,13 +91,6 @@ def _iso(files: dict[str, bytes]) -> bytes:
     return out.getvalue()
 
 
-def _cd_device(vm: QMP) -> str:
-    for dev in vm.command("query-block"):
-        if dev.get("removable") and "cd" in (dev.get("qdev", "") + dev.get("device", "")).lower():
-            return dev.get("qdev") or dev["device"]
-    raise RuntimeError("the VM has no CD drive")
-
-
 def pair_to_rgba(black: Image.Image, white: Image.Image) -> Image.Image:
     """Recover the exact RGBA uxtheme drew from renders over black and white."""
     b = black.convert("RGB").tobytes()
@@ -116,9 +109,9 @@ def pair_to_rgba(black: Image.Image, white: Image.Image) -> Image.Image:
 
 
 def run(job_text: str, outdir: str, styles: list[str], timeout: float = 120.0, progress=print,
-        vm: QMP | None = None) -> str:
-    """Run one job in the VM; returns OUTDIR. Pass `vm` to reuse a connection:
-    QMP serves one client at a time, so a second one would wait forever."""
+        vm: VM | None = None) -> str:
+    """Run one job in the VM; returns OUTDIR. Pass `vm` to reuse one lock on
+    the VM across jobs."""
     run_id = uuid.uuid4().hex[:8]
     guest_dir = f"C:\\xpl\\{run_id}"
     files: dict[str, bytes] = {}
@@ -148,15 +141,14 @@ def run(job_text: str, outdir: str, styles: list[str], timeout: float = 120.0, p
     thread = threading.Thread(target=receiver.serve_forever, daemon=True)
     thread.start()
     own = vm is None
-    vm = vm or connect()
+    vm = vm or VM()
     iso_path = None
     try:
         with tempfile.NamedTemporaryFile(suffix=".iso", delete=False) as fh:
             fh.write(_iso(files))
             iso_path = fh.name
-        device = _cd_device(vm)
-        progress(f"run {run_id}: swapping the job disc into {device}")
-        vm.command("blockdev-change-medium", id=device, filename=iso_path, format="raw")
+        progress(f"run {run_id}: putting the job disc in")
+        vm.insert(iso_path)
         started = time.time()
         # Autorun announces itself; only if it never does, start the job by
         # hand -- a second copy of a long job would run over the first.
@@ -171,7 +163,7 @@ def run(job_text: str, outdir: str, styles: list[str], timeout: float = 120.0, p
         receiver.shutdown()
         receiver.server_close()
         try:
-            vm.command("eject", id=_cd_device(vm), force=True)
+            vm.eject()
         finally:
             if own:
                 vm.close()
