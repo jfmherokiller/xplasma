@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "xplasmastyle.h"
 
+#include "core/config.h"
 #include "core/schema.h"
 #include "core/themefile.h"
 
@@ -64,52 +65,6 @@ int fourState(const QStyleOption *o)
     return hovered(o) ? Hot : Normal;
 }
 
-// xplasmarc: in the config folder -- or, in a Flatpak sandbox, whose config
-// folder is the app's own, the copy XPlasma keeps beside the frozen look
-// (HOST_XDG_DATA_HOME, else ~/.local/share, /xplasma/active), the folder its
-// Flatpak permission shows every app, live. That one first there: an
-// xplasmarc in the app's own folder is at most a stand-in Flatpak left.
-QString rcPath()
-{
-    const QString own = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QLatin1String("/xplasmarc");
-    if (!QFileInfo::exists(QStringLiteral("/.flatpak-info")))
-        return own;
-    const QString shared = qEnvironmentVariable("HOST_XDG_DATA_HOME", QDir::homePath() + QLatin1String("/.local/share"))
-                           + QLatin1String("/xplasma/active/xplasmarc");
-    return QFileInfo::exists(shared) ? shared : own;
-}
-
-// Where XPlasma's configuration says the style to draw is. XPLASMA_THEME
-// ("/path/Luna.msstyles" or "/path/Luna.msstyles:NORMALMETALLIC_INI")
-// overrides it per process, for tests and previews.
-std::pair<QString, QString> configuredTheme()
-{
-    const QString env = qEnvironmentVariable("XPLASMA_THEME");
-    if (!env.isEmpty()) {
-        const int colon = int(env.lastIndexOf(QLatin1Char(':')));
-        if (colon > 0 && env.mid(colon + 1).endsWith(QLatin1String("_INI"), Qt::CaseInsensitive))
-            return {env.left(colon), env.mid(colon + 1)};
-        return {env, QString()};
-    }
-    QSettings settings(rcPath(), QSettings::IniFormat);
-    settings.beginGroup(QStringLiteral("Theme"));
-    return {settings.value(QStringLiteral("Path")).toString(), settings.value(QStringLiteral("Variant")).toString()};
-}
-
-// Windows Classic: the colour scheme a .theme holds. [XPlasma] ScrollWidth
-// overrides NonclientMetrics' scroll bar size (what the Python app writes).
-std::optional<xpl::ClassicScheme> loadScheme(const QString &path)
-{
-    const auto file = xpl::ThemeFile::load(path);
-    if (!file || !file->hasSection(u"Control Panel\\Colors"))
-        return std::nullopt;
-    xpl::ClassicScheme scheme = xpl::ClassicScheme::fromThemeFile(*file);
-    bool ok = false;
-    if (const int v = file->value(u"XPlasma", u"ScrollWidth").toInt(&ok); ok && v > 0 && v < 512)
-        scheme.metrics.scrollWidth = scheme.metrics.scrollHeight = v;
-    return scheme;
-}
-
 } // namespace
 
 XPlasmaStyle::XPlasmaStyle()
@@ -144,8 +99,8 @@ XPlasmaStyle::XPlasmaStyle()
     // replaces the file atomically, so the watch is on the file and re-armed
     // after each change; a short delay folds bursts together.
     if (qEnvironmentVariableIsEmpty("XPLASMA_THEME")) {
-        m_configPath = rcPath();
-        m_loaded = configuredTheme();
+        m_configPath = xpl::xplasmarcPath();
+        m_loaded = xpl::configuredTheme();
         m_watcher = new QFileSystemWatcher(this);
         m_watcher->addPath(QFileInfo(m_configPath).absolutePath());
         if (QFileInfo::exists(m_configPath))
@@ -170,7 +125,7 @@ void XPlasmaStyle::reloadIfChanged()
 {
     if (QFileInfo::exists(m_configPath) && !m_watcher->files().contains(m_configPath))
         m_watcher->addPath(m_configPath);
-    const auto now = configuredTheme();
+    const auto now = xpl::configuredTheme();
     if (now == m_loaded)
         return;
     m_loaded = now;
@@ -196,12 +151,12 @@ void XPlasmaStyle::reloadIfChanged()
 
 void XPlasmaStyle::loadTheme()
 {
-    const auto [path, variant] = configuredTheme();
+    const auto [path, variant] = xpl::configuredTheme();
     if (path.isEmpty())
         return;
     if (path.endsWith(QLatin1String(".theme"), Qt::CaseInsensitive)) {
         // Windows Classic: no visual style, a colour scheme.
-        m_scheme = loadScheme(path);
+        m_scheme = xpl::loadScheme(path);
         if (!m_scheme)
             qWarning("XPlasma: no [Control Panel\\Colors] in %s", qPrintable(path));
         return;
@@ -471,7 +426,7 @@ void XPlasmaStyle::polish(QApplication *app)
 // the platform theme hands out new fonts.
 void XPlasmaStyle::unkern(QApplication *app)
 {
-    if (QSettings(rcPath(), QSettings::IniFormat).value(QStringLiteral("Text/Kerning"), true).toBool())
+    if (QSettings(xpl::xplasmarcPath(), QSettings::IniFormat).value(QStringLiteral("Text/Kerning"), true).toBool())
         return;
     QFont font = app->font();
     if (!font.kerning())

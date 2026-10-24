@@ -284,18 +284,7 @@ DecorationArt decorationArt(const Look &look)
 
 DecorationLayout decorationLayout(const Look &look)
 {
-    const NonClientMetrics &m = look.system.metrics;
-    DecorationLayout l;
-    l.frame = m.borderWidth + 3;
-    l.caption = m.captionHeight + 1;
-    if (look.classic()) {
-        // SM_CXSIZE - 2 by SM_CYSIZE - 4; min and max touch, close 2px off.
-        l.button = QSize(qMax(8, m.captionWidth - 2), qMax(8, m.captionHeight - 4));
-    } else {
-        // Square, SM_CYSIZE - 4, 2px apart (measured, Luna).
-        l.button = QSize(qMax(8, m.captionHeight - 4), qMax(8, m.captionHeight - 4));
-    }
-    return l;
+    return decorationLayout(look.system.metrics, look.classic());
 }
 
 QString writeDecoration(const Look &look, const QString &directory, QString *error)

@@ -9,6 +9,7 @@
 // SM_CYSIZE - 4 square, 2px in), so what's fixed in XP is fixed here pixel for
 // pixel and only what XP itself stretches or tiles is left to KSvg.
 #include "app/look.h"
+#include "core/window.h"
 
 #include <QImage>
 #include <QList>
@@ -16,13 +17,6 @@
 
 namespace xpl {
 
-struct DecorationLayout
-{
-    int frame = 4;            // SM_CXSIZEFRAME
-    int caption = 26;         // SM_CYCAPTION
-    QSize button;             // caption buttons
-    int buttonGap = 2;
-};
 DecorationLayout decorationLayout(const Look &look);
 
 // The art, before it becomes SVG: decoration.svg's elements by id, and each

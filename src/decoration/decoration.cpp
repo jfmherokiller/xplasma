@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "decoration/decoration.h"
 
+#include "core/schema.h"
+
 #include <KDecoration3/DecoratedWindow>
 #include <KDecoration3/DecorationSettings>
 #include <KPluginFactory>
@@ -12,10 +14,12 @@ K_PLUGIN_FACTORY_WITH_JSON(XPlasmaDecorationFactory, "fyi.hotsocket.xplasma.deco
 namespace xpl::decoration {
 
 namespace {
-// Luna's sizes at Tahoma 8 (SM_CYCAPTION 25 + 1, SM_CXSIZEFRAME 4), until
-// they come from the look.
-constexpr qreal kCaption = 26;
-constexpr qreal kFrame = 4;
+
+int windowPart(const char *name)
+{
+    return schema::partId(u"window", QString::fromLatin1(name));
+}
+
 } // namespace
 
 Decoration::Decoration(QObject *parent, const QVariantList &args)
@@ -30,30 +34,136 @@ bool Decoration::init()
     connect(w, &KDecoration3::DecoratedWindow::captionChanged, this, [this] { update(); });
     connect(w, &KDecoration3::DecoratedWindow::widthChanged, this, &Decoration::updateLayout);
     connect(w, &KDecoration3::DecoratedWindow::maximizedChanged, this, &Decoration::updateLayout);
-    updateLayout();
+    // (Apply reconfigures KWin: a new look, or new fonts.)
+    connect(settings().get(), &KDecoration3::DecorationSettings::reconfigured, this, &Decoration::reloadLook);
+    reloadLook();
     return true;
 }
 
+void Decoration::reloadLook()
+{
+    m_look = currentLook();
+    updateLayout();
+}
+
+// XP's non-client area: a frame SM_CXSIZEFRAME wide round the window, a
+// caption SM_CYCAPTION tall under its top edge. Maximized, the frame is off
+// the screen and only the caption shows.
 void Decoration::updateLayout()
 {
+    const DecorationLayout &l = m_look->layout;
     const bool maximized = window()->isMaximized();
-    const qreal frame = maximized ? 0 : kFrame;
-    setBorders(QMarginsF(frame, kCaption, frame, frame));
-    setTitleBar(QRectF(frame, 0, window()->width(), kCaption));
+    const qreal frame = maximized ? 0 : l.frame;
+    setBorders(QMarginsF(frame, frame + l.caption, frame, frame));
+    setTitleBar(QRectF(0, 0, window()->width() + 2 * frame, frame + l.caption));
     update();
+}
+
+// From the edge 2px in, the window icon (16px), then the title 4px on
+// (Classic: 2px); the buttons 2px in from the right edge, the title ending
+// 2px short of them -- the geometry the Aurorae theme was cut to.
+QRect Decoration::titleRect() const
+{
+    const DecorationLayout &l = m_look->layout;
+    const bool maximized = window()->isMaximized();
+    const int edge = (maximized ? 0 : l.frame) + 2;
+    const int top = edge;
+    // Minimize, maximize and close: 2px apart (Classic: minimize and
+    // maximize touching, 2px before close).
+    const int buttons = 3 * l.button.width() + (m_look->classic() ? l.buttonGap : 2 * l.buttonGap);
+    const int left = edge + 16 + (m_look->classic() ? 2 : 4);
+    const int right = int(size().width()) - edge - buttons - 2;
+    return QRect(left, top, qMax(0, right - left), l.button.height());
 }
 
 void Decoration::paint(QPainter *painter, const QRectF &repaintArea)
 {
     Q_UNUSED(repaintArea)
+    painter->save();
+    // (XP's pixels, doubled at 200% rather than smoothed.)
+    painter->setRenderHint(QPainter::SmoothPixmapTransform, false);
+    if (m_look->classic())
+        paintClassic(painter);
+    else
+        paintStyle(painter);
+    paintTitle(painter);
+    painter->restore();
+}
+
+// A visual style: CAPTION across the top, FRAMELEFT / FRAMERIGHT down the
+// sides below it, FRAMEBOTTOM along the bottom -- each drawn at the window's
+// own size, as uxtheme draws a window's frame. Maximized, MAXCAPTION (or
+// CAPTION) as wide as the window and its frame, from a frame's width off
+// the screen.
+void Decoration::paintStyle(QPainter *painter) const
+{
+    const Renderer &r = *m_look->renderer;
+    const DecorationLayout &l = m_look->layout;
+    const int state = window()->isActive() ? 1 : 2;   // CS_ / FS_ACTIVE, INACTIVE
+    const QString cls = QStringLiteral("window");
+    const QSize all = size().toSize();
+    const int F = l.frame, H = l.frame + l.caption;
+    if (window()->isMaximized()) {
+        const PartRef max{cls, windowPart("maxcaption"), state, {}};
+        const PartRef ref = r.hasPart(max) ? max : PartRef{cls, windowPart("caption"), state, {}};
+        painter->drawImage(QPoint(-F, -F), r.background(ref, QSize(all.width() + 2 * F, H)));
+        return;
+    }
+    painter->drawImage(QPoint(0, 0), r.background({cls, windowPart("caption"), state, {}}, QSize(all.width(), H)));
+    const int sideHeight = all.height() - H - F;
+    if (sideHeight > 0) {
+        painter->drawImage(QPoint(0, H), r.background({cls, windowPart("frameleft"), state, {}}, QSize(F, sideHeight)));
+        painter->drawImage(QPoint(all.width() - F, H), r.background({cls, windowPart("frameright"), state, {}}, QSize(F, sideHeight)));
+    }
+    painter->drawImage(QPoint(0, all.height() - F), r.background({cls, windowPart("framebottom"), state, {}}, QSize(all.width(), F)));
+}
+
+// Windows Classic: the raised window edge in the face colour, and the
+// caption band -- the start colour to past the icon, the gradient, the end
+// colour from short of the buttons. Maximized, the band across the whole
+// width, the face below it.
+void Decoration::paintClassic(QPainter *painter) const
+{
+    const ClassicScheme &s = m_look->system;
+    const DecorationLayout &l = m_look->layout;
+    const QPalette pal = s.palette();
     const bool active = window()->isActive();
-    const QRectF all = rect();
-    painter->fillRect(all, active ? QColor(0x00, 0x54, 0xe3) : QColor(0x7a, 0x96, 0xdf));
-    const QRectF caption(borderLeft() + 6, 0, all.width() - borderLeft() - borderRight() - 12, borderTop());
-    QFont font = settings()->font();
+    const QColor from = s.colour(active ? u"ActiveTitle" : u"InactiveTitle");
+    const QColor to = s.colour(active ? u"GradientActiveTitle" : u"GradientInactiveTitle");
+    const QRect all(QPoint(0, 0), size().toSize());
+    const int bar = s.metrics.captionHeight;
+    if (window()->isMaximized()) {
+        painter->fillRect(all, pal.color(QPalette::Button));
+        classic::gradientFill(painter, QRect(0, 0, all.width(), bar), from, to);
+        return;
+    }
+    const int F = l.frame;
+    const int Lc = F + 2 + 16 + 2;
+    const int Rc = F + 2 + 3 * l.button.width() + l.buttonGap + 2;
+    painter->fillRect(all, pal.color(QPalette::Button));
+    classic::raisedEdge(painter, all, pal);
+    painter->fillRect(QRect(F, F, Lc - F, bar), from);
+    classic::gradientFill(painter, QRect(Lc, F, all.width() - Lc - Rc, bar), from, to);
+    painter->fillRect(QRect(all.width() - Rc, F, Rc - F, bar), to);
+}
+
+// The title: the WM font (the look's caption font, as apply sets it), the
+// title colours, left and vertically centred, cut short with "..."; the
+// style's text shadow under it.
+void Decoration::paintTitle(QPainter *painter) const
+{
+    const bool active = window()->isActive();
+    const QRect rect = titleRect();
+    const QFont font = settings()->font();
     painter->setFont(font);
-    painter->setPen(active ? Qt::white : QColor(0xd8, 0xe4, 0xf8));
-    painter->drawText(caption, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, window()->caption());
+    const QString text = painter->fontMetrics().elidedText(window()->caption(), Qt::ElideRight, rect.width());
+    const int flags = Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine;
+    if (const TextShadow shadow = textShadow(*m_look, active); shadow.colour.isValid()) {
+        painter->setPen(shadow.colour);
+        painter->drawText(rect.translated(shadow.offset), flags, text);
+    }
+    painter->setPen(m_look->system.colour(active ? u"TitleText" : u"InactiveTitleText"));
+    painter->drawText(rect, flags, text);
 }
 
 } // namespace xpl::decoration
