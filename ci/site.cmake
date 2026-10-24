@@ -15,6 +15,11 @@
 #
 # CHECK: only whether there's a release to make -- "new" or "out" written to
 # that file -- and nothing else (the Jenkins job skips building without one).
+#
+#   cmake -DROOT=. -DOUT=build/site-preview -DPREVIEW=1 -P ci/site.cmake
+#
+# PREVIEW: the site made whatever the site has now, to look at (ci/publish.sh
+# isn't run on it).
 cmake_minimum_required(VERSION 3.24)
 foreach(var ROOT OUT)
   if(NOT ${var})
@@ -68,7 +73,7 @@ if(CHECK)
   endif()
   return()
 endif()
-if(NOT live LESS Version)
+if(NOT live LESS Version AND NOT PREVIEW)
   message(STATUS "site: release ${live} is out already (a new one: Version one higher)")
   return()
 endif()
