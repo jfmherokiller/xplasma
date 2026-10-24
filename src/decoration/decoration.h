@@ -3,6 +3,7 @@
 // XPlasma's window decoration: KWin's title bars and frames drawn from the
 // look's .msstyles by uxtheme's rules, as XP draws a window's non-client
 // area (PLAN.md section 5) -- or Windows Classic's, from its scheme.
+#include "decoration/button.h"
 #include "decoration/look.h"
 
 #include <KDecoration3/Decoration>
@@ -21,9 +22,12 @@ public:
     bool init() override;
     void paint(QPainter *painter, const QRectF &repaintArea) override;
 
+    const Look &look() const { return *m_look; }
+
 private:
     void reloadLook();
     void updateLayout();
+    void updateButtons();
     // The title bar's caption area: past the icon, short of the buttons.
     QRect titleRect() const;
     void paintStyle(QPainter *painter) const;
@@ -31,6 +35,11 @@ private:
     void paintTitle(QPainter *painter) const;
 
     std::shared_ptr<const Look> m_look;
+    Button *m_menu = nullptr;
+    Button *m_help = nullptr;
+    Button *m_minimize = nullptr;
+    Button *m_maximize = nullptr;
+    Button *m_close = nullptr;
 };
 
 } // namespace xpl::decoration

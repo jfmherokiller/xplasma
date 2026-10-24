@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # XPlasma's window decoration: a KDecoration3 plugin, KWin's
 # org.kde.kdecoration3 plugin folder.
-add_library(xplasma-decoration MODULE decoration.cpp look.cpp)
+add_library(xplasma-decoration MODULE decoration.cpp button.cpp look.cpp)
 target_include_directories(xplasma-decoration PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(xplasma-decoration PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-core KDecoration3::KDecoration KF6::CoreAddons)
 # (KDecoration3's headers are C++20.)

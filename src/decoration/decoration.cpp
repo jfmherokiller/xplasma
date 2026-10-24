@@ -29,11 +29,21 @@ Decoration::Decoration(QObject *parent, const QVariantList &args)
 
 bool Decoration::init()
 {
+    using KDecoration3::DecorationButtonType;
+    m_menu = new Button(DecorationButtonType::Menu, this);
+    m_help = new Button(DecorationButtonType::ContextHelp, this);
+    m_minimize = new Button(DecorationButtonType::Minimize, this);
+    m_maximize = new Button(DecorationButtonType::Maximize, this);
+    m_close = new Button(DecorationButtonType::Close, this);
     KDecoration3::DecoratedWindow *w = window();
     connect(w, &KDecoration3::DecoratedWindow::activeChanged, this, [this] { update(); });
     connect(w, &KDecoration3::DecoratedWindow::captionChanged, this, [this] { update(); });
+    connect(w, &KDecoration3::DecoratedWindow::iconChanged, this, [this] { update(); });
     connect(w, &KDecoration3::DecoratedWindow::widthChanged, this, &Decoration::updateLayout);
     connect(w, &KDecoration3::DecoratedWindow::maximizedChanged, this, &Decoration::updateLayout);
+    for (auto signal : {&KDecoration3::DecoratedWindow::minimizeableChanged, &KDecoration3::DecoratedWindow::maximizeableChanged,
+                        &KDecoration3::DecoratedWindow::providesContextHelpChanged})
+        connect(w, signal, this, &Decoration::updateLayout);
     // (Apply reconfigures KWin: a new look, or new fonts.)
     connect(settings().get(), &KDecoration3::DecorationSettings::reconfigured, this, &Decoration::reloadLook);
     reloadLook();
@@ -56,29 +66,55 @@ void Decoration::updateLayout()
     const qreal frame = maximized ? 0 : l.frame;
     setBorders(QMarginsF(frame, frame + l.caption, frame, frame));
     setTitleBar(QRectF(0, 0, window()->width() + 2 * frame, frame + l.caption));
+    updateButtons();
     update();
 }
 
-// From the edge 2px in, the window icon (16px), then the title 4px on
-// (Classic: 2px); the buttons 2px in from the right edge, the title ending
-// 2px short of them -- the geometry the Aurorae theme was cut to.
-QRect Decoration::titleRect() const
+// XP's buttons: the window icon 2px in from the left edge; Help (where the
+// window has it), minimize, maximize and close 2px in from the right, 2px
+// apart (Classic: minimize and maximize touching, 2px before close), all
+// 2px below the frame. A window with neither a minimize nor a maximize box
+// -- a dialog -- shows only Close (and Help); with either, both show, the
+// other disabled. KWin's buttons XP had none of (keep above, all desktops,
+// shade) aren't there.
+void Decoration::updateButtons()
 {
     const DecorationLayout &l = m_look->layout;
     const bool maximized = window()->isMaximized();
     const int edge = (maximized ? 0 : l.frame) + 2;
-    const int top = edge;
-    // Minimize, maximize and close: 2px apart (Classic: minimize and
-    // maximize touching, 2px before close).
-    const int buttons = 3 * l.button.width() + (m_look->classic() ? l.buttonGap : 2 * l.buttonGap);
-    const int left = edge + 16 + (m_look->classic() ? 2 : 4);
-    const int right = int(size().width()) - edge - buttons - 2;
-    return QRect(left, top, qMax(0, right - left), l.button.height());
+    const QSizeF button(l.button);
+    m_menu->setGeometry(QRectF(edge, edge, 16, button.height()));
+    const bool boxes = window()->isMinimizeable() || window()->isMaximizeable();
+    m_minimize->setVisible(boxes);
+    m_maximize->setVisible(boxes);
+    // (Classic draws no Help button: Marlett's "?" isn't among its glyphs.)
+    m_help->setVisible(window()->providesContextHelp() && !m_look->classic());
+    qreal x = size().width() - edge;
+    for (Button *b : {m_close, m_maximize, m_minimize, m_help}) {
+        if (!b->isVisible())
+            continue;
+        x -= button.width();
+        b->setGeometry(QRectF(QPointF(x, edge), button));
+        // (the gap before the next one left)
+        x -= (m_look->classic() && b != m_close) ? 0 : l.buttonGap;
+    }
+}
+
+// The title: 4px past the icon (Classic: 2px), ending 2px short of the
+// first button -- the geometry the Aurorae theme was cut to.
+QRect Decoration::titleRect() const
+{
+    const DecorationLayout &l = m_look->layout;
+    const int left = int(m_menu->geometry().right()) + (m_look->classic() ? 2 : 4);
+    qreal right = size().width() - (window()->isMaximized() ? 0 : l.frame) - 2;
+    for (Button *b : {m_help, m_minimize, m_maximize, m_close})
+        if (b->isVisible())
+            right = qMin(right, b->geometry().left());
+    return QRect(left, int(m_menu->geometry().top()), qMax(0, int(right) - 2 - left), l.button.height());
 }
 
 void Decoration::paint(QPainter *painter, const QRectF &repaintArea)
 {
-    Q_UNUSED(repaintArea)
     painter->save();
     // (XP's pixels, doubled at 200% rather than smoothed.)
     painter->setRenderHint(QPainter::SmoothPixmapTransform, false);
@@ -87,6 +123,8 @@ void Decoration::paint(QPainter *painter, const QRectF &repaintArea)
     else
         paintStyle(painter);
     paintTitle(painter);
+    for (Button *b : {m_menu, m_help, m_minimize, m_maximize, m_close})
+        b->paint(painter, repaintArea);
     painter->restore();
 }
 
