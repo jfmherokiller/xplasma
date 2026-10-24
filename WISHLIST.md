@@ -13,7 +13,10 @@ XP go in NOTES.md instead; the plan for the big phases is PLAN.md.
 - **Flatpak's Qt 5 apps** (KDE runtime 5.15): the Qt 5 plugin as the same
   kind of extension, if its runtime's extension point takes it.
 - **GTK 2 apps** (a pixmap-engine gtkrc), if any still matter.
-- **A KDecoration plugin** on the same core, in place of Aurorae (optional).
+- **Tool windows' small captions** in the window decoration (Window class
+  `SMALLCAPTION` and the small frame and close button).
+- **A Help button in Classic**: Marlett has no "?", so it needs a glyph of
+  its own.
 - **Real rendering in the editor's previews** (`xplasma-render`).
 - **Plasma 6.5 builds**, if a distribution still ships 6.5.
 - **A Plasma 6.7 build for Qt 6.10**, if a distribution turns up with that pair.
@@ -29,6 +32,9 @@ XP go in NOTES.md instead; the plan for the big phases is PLAN.md.
 
 ## Done
 
+- XPlasma's own window decoration, in place of Aurorae: XP's title text
+  shadow on Plasma 6.7 and newer, dialogs with only Close, and looks
+  switched on the spot (PLAN.md §5) (2026-10-23).
 - GPL-3.0-or-later (the user's choice), with the third-party notices
   (libarchive, bzip2, KDE's widgets) shipped beside it; XPlasma Properties'
   About tab: release, copyright, licence and notices, this computer's
