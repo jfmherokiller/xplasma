@@ -2815,7 +2815,8 @@ void XPlasmaStyle::drawMenuItem(const QStyleOptionMenuItem *item, QPainter *pain
                                      : sysColour(u"menutext", Qt::black);
 
     // The check column: the item's icon, or its check mark / bullet (both
-    // Marlett, in the one 13 px cell).
+    // Marlett, 13 px; the bullet's cell 2px lower than the check's, as XP
+    // draws them -- measured in a 17px item: check rows 6-12, bullet 7-12).
     const QPoint menuCheckCell(r.left() + 1, r.top() + (r.height() - 6) / 2 - 3);
     if (!item->icon.isNull()) {
         const int s = qMin(16, r.height() - 1);
@@ -2829,7 +2830,7 @@ void XPlasmaStyle::drawMenuItem(const QStyleOptionMenuItem *item, QPainter *pain
             painter->restore();
         }
     } else if (item->checked && item->checkType == QStyleOptionMenuItem::Exclusive) {
-        drawGlyph(painter, 'h', menuCheckCell, fg);
+        drawGlyph(painter, 'h', menuCheckCell + QPoint(0, 2), fg);
     } else if (item->checked && item->checkType != QStyleOptionMenuItem::NotCheckable) {
         drawGlyph(painter, 'a', menuCheckCell, fg);
     }
