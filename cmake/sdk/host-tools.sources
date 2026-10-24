@@ -1,5 +1,9 @@
 # SHA-256  URL: sources of host tools every Plasma series' SDK shares.
-# Neither publishes a checksum to verify against; pinned as downloaded
-# (twice, matching) on 2026-10-21. pkgconf: the version Arch had then.
+# expat and pkgconf publish no checksum to verify against; pinned as
+# downloaded (twice, matching) on 2026-10-21. pkgconf: the version Arch had then.
 1e6371862cc31999b368c3b89b49994f0677e1bab5f1b2b85ae3741f5d803051 https://github.com/libexpat/libexpat/releases/download/R_2_9_0/expat-2.9.0.tar.xz
 c926ff491cbd9a331a589160811bd97ab1749b4d5198a519338f2cdfabe6940a https://distfiles.ariadne.space/pkgconf/pkgconf-3.0.7.tar.xz
+# wayland-scanner for building Qt's own host tools (qtwaylandscanner), the
+# same for every series so series on one Qt share its build. (Each series'
+# widgets use its own wayland's.) The same archive as Plasma 6.7's and 6.8's.
+64176eaa46e4969903e286f8e5ef8331affc17fdf03ac9b58381d2b23162b7a3 https://gitlab.freedesktop.org/wayland/wayland/-/releases/1.26.0/downloads/wayland-1.26.0.tar.xz
