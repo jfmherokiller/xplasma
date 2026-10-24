@@ -4,7 +4,8 @@
 #
 #   cmake -DROOT=. -DOUT=build/site -P ci/site.cmake
 #
-# Three files into OUT: index.html (ci/site/index.html filled in),
+# Four files into OUT: index.html (ci/site/index.html filled in),
+# history.html (every release's notes, from project.ini's history in git),
 # latest.json (what the update check reads: project.ini's UpdatesUrl) and
 # XPlasma-Setup-Linux-x64. Only when project.ini's Version is newer than the release
 # the site has now: otherwise OUT is left empty, and ci/publish.sh deploys
@@ -129,5 +130,64 @@ set(DOWNLOADS "${downloads}")
 set(REPO_URL "${html_repo}")
 set(ISSUES_URL "${html_IssuesUrl}")
 configure_file("${ROOT}/ci/site/index.html" "${OUT}/index.html" @ONLY)
+
+# history.html (ci/site/history.html filled in): every release, newest
+# first, from project.ini's history in git -- its Notes as the last commit
+# with that Version had them, dated by the first. (Whole history needed: a
+# shallow clone would leave releases out.)
+execute_process(COMMAND git -C "${ROOT}" rev-parse --is-shallow-repository OUTPUT_VARIABLE shallow OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(shallow STREQUAL "true")
+  message(FATAL_ERROR "site: the version history needs the repository's whole history, and this clone is shallow")
+endif()
+execute_process(COMMAND git -C "${ROOT}" log --format=%H%x09%as -- project.ini
+                OUTPUT_VARIABLE log RESULT_VARIABLE rc OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT rc EQUAL 0)
+  message(FATAL_ERROR "site: can't read project.ini's history from git")
+endif()
+function(html_escaped out text)
+  string(REPLACE "&" "&amp;" text "${text}")
+  string(REPLACE "<" "&lt;" text "${text}")
+  string(REPLACE ">" "&gt;" text "${text}")
+  set(${out} "${text}" PARENT_SCOPE)
+endfunction()
+set(versions "")
+string(REPLACE "\n" ";" log "${log}")
+foreach(entry IN LISTS log)   # (newest first)
+  string(REPLACE "\t" ";" e "${entry}")
+  list(GET e 0 commit)
+  list(GET e 1 date)
+  execute_process(COMMAND git -C "${ROOT}" show "${commit}:project.ini" OUTPUT_VARIABLE text RESULT_VARIABLE rc)
+  if(NOT rc EQUAL 0 OR NOT text MATCHES "\nVersion=([0-9]+)\n")
+    continue()   # (none, or before release numbers)
+  endif()
+  set(v "${CMAKE_MATCH_1}")
+  set(date_${v} "${date}")   # (the oldest commit with it, last)
+  if(v IN_LIST versions)
+    continue()
+  endif()
+  list(APPEND versions "${v}")
+  # Its notes, a list item each -- walked as text, not a CMake list: a note
+  # may hold a ';'.
+  set(items "")
+  while(text MATCHES "\nNotes=([^\n]*)")
+    html_escaped(note "${CMAKE_MATCH_1}")
+    string(APPEND items "\t\t\t<li>${note}</li>\n")
+    string(FIND "${text}" "\nNotes=" at)
+    math(EXPR at "${at} + 7")
+    string(SUBSTRING "${text}" ${at} -1 text)
+  endwhile()
+  set(items_${v} "${items}")
+endforeach()
+set(RELEASES "")
+foreach(v IN LISTS versions)
+  if(RELEASES)
+    string(APPEND RELEASES "\n\n\t\t")
+  endif()
+  string(APPEND RELEASES "<h2>Version ${v}</h2>\n\t\t<p>${date_${v}}</p>")
+  if(items_${v})
+    string(APPEND RELEASES "\n\t\t<ul>\n${items_${v}}\t\t</ul>")
+  endif()
+endforeach()
+configure_file("${ROOT}/ci/site/history.html" "${OUT}/history.html" @ONLY)
 file(WRITE "${OUT}/latest.json" "${json}\n")
 message(STATUS "site: release ${Version} (the site has ${live}) in ${OUT}")
