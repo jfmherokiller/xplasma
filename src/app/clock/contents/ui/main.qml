@@ -73,7 +73,10 @@ PlasmoidItem {
         onDoubleClicked: root.openDateTime()
 
         // XP's tray art behind the clock: over the panel's whole height, from
-        // just left of the clock to the panel's right edge.
+        // the clock's left edge to the panel's right edge. (Not further left:
+        // the clock is drawn over the tray, so art reaching into it would hide
+        // the last icon's right edge. The tray's own art reaches under the
+        // clock to close the gap between them.)
         KSvg.FrameSvg {
             id: traySvg
             imagePath: "widgets/xp-tray"
@@ -87,7 +90,7 @@ PlasmoidItem {
             // can't fill the panel.)
             anchors.topMargin: -panelInset
             anchors.bottomMargin: -panelInset
-            anchors.leftMargin: -8
+            anchors.leftMargin: 0
             anchors.rightMargin: -rightInset
             imagePath: "widgets/xp-tray"
             prefix: "clock"
