@@ -156,10 +156,18 @@ void pushEdge(QPainter *p, const QRect &r, const QPalette &pal, bool pressed);
 // rect one column wider than `r` (so the end colour itself isn't reached).
 void gradientFill(QPainter *p, const QRect &r, const QColor &from, const QColor &to);
 
-enum class CaptionGlyph { Close, Minimize, Maximize, Restore };
-// Marlett's caption glyph for the standard 16x14 button, from its top-left
-// corner, in one colour.
-void captionGlyph(QPainter *p, QPoint at, CaptionGlyph glyph, const QColor &colour);
+// Marlett, the symbol font DrawFrameControl draws its glyphs with, from the
+// user's own XP fonts (Setup installs every font on the CD): `glyph` (its
+// character, e.g. 'r' Close) one-bit, in one colour, in a `size` px cell whose
+// top-left is `cell`. Nothing, when Marlett isn't installed.
+void marlett(QPainter *p, QPoint cell, int size, char glyph, const QColor &colour);
+bool hasMarlett();
+
+enum class CaptionGlyph { Close, Minimize, Maximize, Restore, Help };
+// A DFC_CAPTION button's glyph, as DrawFrameControl places it: Marlett at
+// the button's smaller side less 4, centred in `button` (10 px in the
+// standard 16x14 button).
+void captionGlyph(QPainter *p, const QRect &button, CaptionGlyph glyph, const QColor &colour);
 // A whole DFC_CAPTION button: the push bevel and the glyph, shifted when
 // pushed, embossed (highlight under shadow) when disabled.
 void captionButton(QPainter *p, const QRect &r, CaptionGlyph glyph, const QPalette &pal, bool pressed, bool disabled);

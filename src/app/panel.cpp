@@ -300,7 +300,7 @@ void notifyArt(const Look &look, PanelArt &art)
             img.fill(Qt::transparent);
             QPainter p(&img);
             if (s == 0)
-                classic::captionGlyph(&p, QPoint(0, 0), classic::CaptionGlyph::Close, pal.color(QPalette::ButtonText));
+                classic::captionGlyph(&p, img.rect(), classic::CaptionGlyph::Close, pal.color(QPalette::ButtonText));
             else
                 classic::captionButton(&p, img.rect(), classic::CaptionGlyph::Close, pal, s == 2, false);
         }

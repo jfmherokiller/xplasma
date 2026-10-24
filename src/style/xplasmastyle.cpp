@@ -559,18 +559,12 @@ void XPlasmaStyle::unpolish(QWidget *widget)
 }
 
 namespace {
-// Marlett's check and submenu arrow as XP's menus draw them at 8pt.
-const char *const kMenuCheck[] = {"......#", ".....##", "#...###", "##.###.", "#####..", ".###...", "..#...."};
-const char *const kMenuBullet[] = {".###.", "#####", "#####", "#####", ".###."};
-const char *const kMenuArrow[] = {"#...", "##..", "###.", "####", "###.", "##..", "#..."};
-
-template<int N>
-void drawGlyph(QPainter *painter, const char *const (&rows)[N], QPoint at, const QColor &colour)
+// DrawFrameControl's glyphs: Marlett at the 13 px check size (SM_CXMENUCHECK),
+// in a cell at `cell`. 'a' the menu check, 'b' the check box's, 'h' the menu
+// bullet, '8' the submenu arrow.
+void drawGlyph(QPainter *painter, char glyph, QPoint cell, const QColor &colour)
 {
-    for (int y = 0; y < N; ++y)
-        for (int x = 0; rows[y][x]; ++x)
-            if (rows[y][x] == '#')
-                painter->fillRect(at.x() + x, at.y() + y, 1, 1, colour);
+    xpl::classic::marlett(painter, cell, 13, glyph, colour);
 }
 } // namespace
 
@@ -716,8 +710,7 @@ void XPlasmaStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *o
                                                                          : sysColour(u"btnface", Qt::lightGray));
             if (option->state & (State_On | State_NoChange)) {
                 const bool grey = (option->state & State_NoChange) || !enabled(option);
-                drawGlyph(painter, kMenuCheck, r.topLeft() + QPoint(3, 3),
-                          grey ? sysColour(u"btnshadow", Qt::gray) : sysColour(u"windowtext", Qt::black));
+                drawGlyph(painter, 'b', r.topLeft(), grey ? sysColour(u"btnshadow", Qt::gray) : sysColour(u"windowtext", Qt::black));
             }
             return;
         }
@@ -803,35 +796,24 @@ void XPlasmaStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *o
             }
             break;
         case PE_IndicatorRadioButton: {
-            // DFCS_BUTTONRADIO: Marlett's 12px circle in the four 3D colours,
-            // the window colour inside (the face when disabled), the dot in
-            // the text colour (the shadow when disabled).
-            static const char *const kRadio[] = {
-                "....SSSS....", "..SSDDDDSS..", ".SDDWWWWDDH.", ".SDWWWWWWLH.", "SDWWWKKWWWLH", "SDWWKKKKWWLH",
-                "SDWWKKKKWWLH", "SDWWWKKWWWLH", ".SDWWWWWWLH.", ".SLLWWWWLLH.", "..HHLLLLHH..", "....HHHH....",
-            };
-            const bool on = option->state & State_On;
-            const QColor colours[] = {sysColour(u"btnshadow", Qt::gray), sysColour(u"dkshadow3d", Qt::black),
-                                      sysColour(u"btnhighlight", Qt::white), sysColour(u"light3d", Qt::lightGray),
-                                      enabled(option) && !(option->state & State_Sunken) ? sysColour(u"window", Qt::white)
-                                                                                          : sysColour(u"btnface", Qt::lightGray),
-                                      enabled(option) ? sysColour(u"windowtext", Qt::black) : sysColour(u"btnshadow", Qt::gray)};
-            // (Held down, the well is the face, as a check box's is.)
-            const QPoint at = option->rect.topLeft() + QPoint(1, 0);
-            for (int y = 0; y < 12; ++y)
-                for (int x = 0; x < 12; ++x) {
-                    const char *key = std::strchr("SDHLWK", kRadio[y][x]);
-                    if (!key || kRadio[y][x] == '.')
-                        continue;
-                    int i = int(key - "SDHLWK");
-                    if (i == 5 && !on)
-                        i = 4;
-                    painter->fillRect(at.x() + x, at.y() + y, 1, 1, colours[i]);
-                }
+            // DFCS_BUTTONRADIO: Marlett's disc ('n') in the window colour (the
+            // face when disabled, or held down, as a check box's well is),
+            // its four arcs in the 3D colours over it -- 'j' the shadow, 'k'
+            // the highlight, 'l' the dark shadow, 'm' the light -- and the dot
+            // ('i') in the text colour (the shadow when disabled).
+            const QPoint cell = option->rect.topLeft();
+            drawGlyph(painter, 'n', cell, enabled(option) && !(option->state & State_Sunken) ? sysColour(u"window", Qt::white)
+                                                                                              : sysColour(u"btnface", Qt::lightGray));
+            drawGlyph(painter, 'j', cell, sysColour(u"btnshadow", Qt::gray));
+            drawGlyph(painter, 'k', cell, sysColour(u"btnhighlight", Qt::white));
+            drawGlyph(painter, 'l', cell, sysColour(u"dkshadow3d", Qt::black));
+            drawGlyph(painter, 'm', cell, sysColour(u"light3d", Qt::lightGray));
+            if (option->state & State_On)
+                drawGlyph(painter, 'i', cell, enabled(option) ? sysColour(u"windowtext", Qt::black) : sysColour(u"btnshadow", Qt::gray));
             return;
         }
         case PE_IndicatorCheckBox: {
-            // Qt's box is XP's; the tick is Marlett's (as in the menus), in
+            // Qt's box is XP's; the tick is Marlett's ('b', its cell the box), in
             // the button shadow when mixed or disabled, over the mixed
             // state's dither.
             QStyleOption box(*option);
@@ -852,7 +834,7 @@ void XPlasmaStyle::drawPrimitive(PrimitiveElement element, const QStyleOption *o
             }
             if (option->state & (State_On | State_NoChange)) {
                 const bool grey = (option->state & State_NoChange) || !enabled(option);
-                drawGlyph(painter, kMenuCheck, option->rect.topLeft() + QPoint(3, 3),
+                drawGlyph(painter, 'b', option->rect.topLeft(),
                           grey ? sysColour(u"btnshadow", Qt::gray) : sysColour(u"windowtext", Qt::black));
             }
             return;
@@ -1738,7 +1720,7 @@ void XPlasmaStyle::drawTitleBar(const QStyleOptionTitleBar *bar, QPainter *paint
 
 // A maximized MDI child's buttons in the menu bar: the style's WP_MDIMIN /
 // MDIRESTORE / MDICLOSEBUTTON; in Classic, DrawFrameControl's raised
-// edges and Marlett's glyphs at the 16 x 15 button (measured).
+// edges and Marlett's glyphs (11 px at the 16 x 15 button).
 void XPlasmaStyle::drawMdiControls(const QStyleOptionComplex *option, QPainter *painter, const QWidget *widget) const
 {
     if (m_renderer && hasPart({QStringLiteral("window"), 20, 1, {}})) {
@@ -1760,13 +1742,10 @@ void XPlasmaStyle::drawMdiControls(const QStyleOptionComplex *option, QPainter *
         }
         return;
     }
-    static const char *const kMin[] = {"", "", "", "", "", "", "", "", "", "", "...#######", "...#######", "", "", ""};
-    static const char *const kRestore[] = {"", "", "", "....#######", "....#######", "....#.....#", "..#######.#",
-                                           "..#######.#", "..#.....###", "..#.....#", "..#.....#", "..#######", "", "", ""};
-    static const char *const kClose[] = {"", "", "", "...##....##", "...###..###", "....######", ".....####",
-                                         ".....####", "....######", "...###..###", "...##....##", "", "", "", ""};
-    const struct { SubControl sub; const char *const *glyph; } buttons[] = {
-        {SC_MdiMinButton, kMin}, {SC_MdiNormalButton, kRestore}, {SC_MdiCloseButton, kClose},
+    using xpl::classic::CaptionGlyph;
+    const struct { SubControl sub; CaptionGlyph glyph; } buttons[] = {
+        {SC_MdiMinButton, CaptionGlyph::Minimize}, {SC_MdiNormalButton, CaptionGlyph::Restore},
+        {SC_MdiCloseButton, CaptionGlyph::Close},
     };
     QPalette pal = option->palette;
     pal.setColor(QPalette::Button, sysColour(u"btnface", pal.color(QPalette::Button)));
@@ -1780,12 +1759,7 @@ void XPlasmaStyle::drawMdiControls(const QStyleOptionComplex *option, QPainter *
         const QRect r = proxy()->subControlRect(CC_MdiControls, option, b.sub, widget);
         const bool down = (option->activeSubControls & b.sub) && (option->state & State_Sunken);
         classicPushEdge(painter, r, pal, down);
-        const QPoint at = r.topLeft() + (down ? QPoint(1, 1) : QPoint());
-        const QColor ink = sysColour(u"btntext", Qt::black);
-        for (int y = 0; y < 15 && y < r.height(); ++y)
-            for (int x = 0; b.glyph[y][x]; ++x)
-                if (b.glyph[y][x] == '#')
-                    painter->fillRect(at.x() + x, at.y() + y, 1, 1, ink);
+        xpl::classic::captionGlyph(painter, r.translated(down ? QPoint(1, 1) : QPoint()), b.glyph, sysColour(u"btntext", Qt::black));
     }
 }
 
@@ -1821,6 +1795,7 @@ void XPlasmaStyle::drawClassicTitleBar(const QStyleOptionTitleBar *bar, QPainter
     const struct { SubControl sub; CaptionGlyph glyph; } buttons[] = {
         {SC_TitleBarCloseButton, CaptionGlyph::Close}, {SC_TitleBarMaxButton, CaptionGlyph::Maximize},
         {SC_TitleBarNormalButton, CaptionGlyph::Restore}, {SC_TitleBarMinButton, CaptionGlyph::Minimize},
+        {SC_TitleBarContextHelpButton, CaptionGlyph::Help},
     };
     for (const auto &b : buttons) {
         const QRect r = xpTitleBarRect(bar, b.sub, widget);
@@ -1828,11 +1803,11 @@ void XPlasmaStyle::drawClassicTitleBar(const QStyleOptionTitleBar *bar, QPainter
             continue;
         const bool down = (bar->activeSubControls & b.sub) && (bar->state & State_Sunken);
         classicPushEdge(painter, r, bar->palette, down);
-        const QPoint at = r.topLeft() + (down ? QPoint(1, 1) : QPoint());
+        const QRect at = r.translated(down ? QPoint(1, 1) : QPoint());
         if (enabled(bar)) {
             xpl::classic::captionGlyph(painter, at, b.glyph, sysColour(u"btntext", Qt::black));
         } else {
-            xpl::classic::captionGlyph(painter, at + QPoint(1, 1), b.glyph, sysColour(u"btnhighlight", Qt::white));
+            xpl::classic::captionGlyph(painter, at.translated(1, 1), b.glyph, sysColour(u"btnhighlight", Qt::white));
             xpl::classic::captionGlyph(painter, at, b.glyph, sysColour(u"btnshadow", Qt::gray));
         }
     }
@@ -2828,7 +2803,9 @@ void XPlasmaStyle::drawMenuItem(const QStyleOptionMenuItem *item, QPainter *pain
                       : selected     ? sysColour(u"highlighttext", Qt::white)
                                      : sysColour(u"menutext", Qt::black);
 
-    // The check column: the item's icon, or its check mark / bullet.
+    // The check column: the item's icon, or its check mark / bullet (both
+    // Marlett, in the one 13 px cell).
+    const QPoint menuCheckCell(r.left() + 1, r.top() + (r.height() - 6) / 2 - 3);
     if (!item->icon.isNull()) {
         const int s = qMin(16, r.height() - 1);
         const QRect box(r.left() + 1, r.top() + (r.height() - s) / 2, s, s);
@@ -2841,9 +2818,9 @@ void XPlasmaStyle::drawMenuItem(const QStyleOptionMenuItem *item, QPainter *pain
             painter->restore();
         }
     } else if (item->checked && item->checkType == QStyleOptionMenuItem::Exclusive) {
-        drawGlyph(painter, kMenuBullet, QPoint(r.left() + 5, r.top() + (r.height() - 5) / 2), fg);
+        drawGlyph(painter, 'h', menuCheckCell, fg);
     } else if (item->checked && item->checkType != QStyleOptionMenuItem::NotCheckable) {
-        drawGlyph(painter, kMenuCheck, QPoint(r.left() + 4, r.top() + (r.height() - 7 + 1) / 2 + 1), fg);
+        drawGlyph(painter, 'a', menuCheckCell, fg);
     }
 
     QString text = item->text, accel;
@@ -2877,7 +2854,7 @@ void XPlasmaStyle::drawMenuItem(const QStyleOptionMenuItem *item, QPainter *pain
     texts(QPoint());
     painter->restore();
     if (item->menuItemType == QStyleOptionMenuItem::SubMenu)
-        drawGlyph(painter, kMenuArrow, QPoint(r.right() - 9, r.top() + (r.height() - 8) / 2), fg);
+        drawGlyph(painter, '8', QPoint(r.right() - 13, r.top() + (r.height() - 8) / 2 - 3), fg);
 }
 
 // A menu bar title: flat, and when hot or open, the menu highlight inside
@@ -3373,14 +3350,34 @@ bool XPlasmaStyle::drawClassicComplex(ComplexControl control, const QStyleOption
             classicSunken(painter, channel, slider->palette);
             if ((slider->subControls & SC_SliderTickmarks) && slider->tickPosition != QSlider::NoTicks)
                 drawSliderTicks(slider, channel, handle, painter);
-            // The pointed thumb as XP draws it, 11 x 22, point down (W the
-            // highlight, F the face, S the shadow, D the dark shadow).
-            // (L the Light3D just inside the highlight.)
-            static const char *const kPointed[] = {
-                "WWWWWWWWWWD", "WLLLLLLLLSD", "WLFFFFFFFSD", "WLFFFFFFFSD", "WLFFFFFFFSD", "WLFFFFFFFSD",
-                "WLFFFFFFFSD", "WLFFFFFFFSD", "WLFFFFFFFSD", "WLFFFFFFFSD", "WLFFFFFFFSD", "WLFFFFFFFSD",
-                "WLFFFFFFFSD", "WLFFFFFFFSD", "WLFFFFFFFSD", "WLFFFFFFFSD", "WLFFFFFFFSD", ".WLFFFFFSD.",
-                "..WLFFFSD..", "...WLFSD...", "....WSD....", ".....D.....",
+            // The pointed thumb as comctl32 draws it, 11 x 22, point down:
+            // a 17-row body edged like a raised button -- W the highlight
+            // along the top and left, L (Light3D) inside it, S the shadow and
+            // D the dark shadow down the right -- then a 5-row point whose
+            // edges step in a pixel a row, the dark shadow winning where the
+            // two sides meet. F the face; '.' outside.
+            auto pointedPixel = [](int row, int col) {
+                if (row < 17) {
+                    if (col == 10)
+                        return 'D';
+                    if (row == 0 || col == 0)
+                        return 'W';
+                    if (col == 9)
+                        return 'S';
+                    return row == 1 || col == 1 ? 'L' : 'F';
+                }
+                const int k = row - 16;   // (1 to 5)
+                if (col < k || col > 10 - k)
+                    return '.';
+                if (col == 10 - k)
+                    return 'D';
+                if (col == 9 - k)
+                    return 'S';
+                if (col == k)
+                    return 'W';
+                if (col == k + 1)
+                    return 'L';
+                return 'F';
             };
             const bool horizontal = slider->orientation == Qt::Horizontal;
             const QSlider::TickPosition ticks = slider->tickPosition;
@@ -3412,7 +3409,7 @@ bool XPlasmaStyle::drawClassicComplex(ComplexControl control, const QStyleOption
                     if (pointed) {
                         const int row = tableRow(j);
                         const int col = qBound(0, i, 10);
-                        c = kPointed[row][col];
+                        c = pointedPixel(row, col);
                         if (flip && (c == 'W' || c == 'L' || c == 'S' || c == 'D') && row > 0 && row < 17 && col != 0 && col < 9)
                             c = 'F';
                         if (flip && row == 0)

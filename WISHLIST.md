@@ -15,8 +15,6 @@ XP go in NOTES.md instead; the plan for the big phases is PLAN.md.
 - **GTK 2 apps** (a pixmap-engine gtkrc), if any still matter.
 - **Tool windows' small captions** in the window decoration (Window class
   `SMALLCAPTION` and the small frame and close button).
-- **A Help button in Classic**: Marlett has no "?", so it needs a glyph of
-  its own.
 - **Real rendering in the editor's previews** (`xplasma-render`).
 - **Plasma 6.5 builds**, if a distribution still ships 6.5.
 - **A Plasma 6.7 build for Qt 6.10**, if a distribution turns up with that pair.
@@ -32,6 +30,9 @@ XP go in NOTES.md instead; the plan for the big phases is PLAN.md.
 
 ## Done
 
+- Classic's glyphs from the user's own Marlett (caption buttons, check
+  marks, radio buttons, menu bullets and arrows), not copied into our
+  source; with it, Classic's Help button (2026-10-24).
 - XPlasma's own window decoration, in place of Aurorae: XP's title text
   shadow on Plasma 6.7 and newer, dialogs with only Close, and looks
   switched on the spot (PLAN.md §5) (2026-10-23).

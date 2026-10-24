@@ -89,8 +89,7 @@ void Decoration::updateButtons()
     const bool boxes = window()->isMinimizeable() || window()->isMaximizeable();
     m_minimize->setVisible(boxes);
     m_maximize->setVisible(boxes);
-    // (Classic draws no Help button: Marlett's "?" isn't among its glyphs.)
-    m_help->setVisible(window()->providesContextHelp() && !m_look->classic());
+    m_help->setVisible(window()->providesContextHelp());
     qreal x = size().width() - edge;
     for (Button *b : {m_close, m_maximize, m_minimize, m_help}) {
         if (!b->isVisible())

@@ -139,11 +139,10 @@ draws windows the same way.
 | Caption and frame (active, inactive, maximized) | Window class `CAPTION`, `MAXCAPTION`, `FRAMELEFT`/`RIGHT`/`BOTTOM`, sized by the look's metrics (`decorationLayout()` in `src/core/window`) |
 | Caption text | The caption font, with `TEXTSHADOWCOLOR`, `TEXTSHADOWOFFSET` and `TEXTSHADOWTYPE` |
 | Buttons | `CLOSEBUTTON`, `MINBUTTON`, `MAXBUTTON`, `RESTOREBUTTON`, `HELPBUTTON` in every state, and the window's icon as its menu. XP's rule: a window with neither minimize nor maximize shows only Close (and Help); with either, both show, the other disabled. KWin's buttons XP had none of (keep above, all desktops, shade) aren't there. |
-| Classic | Gradient captions, 3D edges, Marlett glyphs, from the scheme's colours and metrics |
-| 2× | Bitmaps doubled unsmoothed; text drawn at the device size |
+| Classic | Gradient captions and 3D edges from the scheme's colours and metrics; the buttons' glyphs (Help's "?" too) in Marlett, from the user's XP fonts |
+| 2× | Bitmaps doubled unsmoothed; text and Marlett drawn at the device size |
 
-Not yet: tool windows' small captions, and a Help button in Classic (Marlett
-has no "?"). Both are in WISHLIST.md.
+Not yet: tool windows' small captions (in WISHLIST.md).
 
 ### How it ships
 
@@ -209,6 +208,11 @@ so nobody re-learns them:
 - **Fontconfig in running apps.** Qt reads fontconfig's configuration once
   (`FcInit`) and never again, so new rules reach only programs started
   after them; the shell is restarted for them.
+- **Marlett.** DrawFrameControl's glyphs (caption buttons, check marks,
+  radio buttons, menu bullets and arrows) are Marlett characters, one-bit
+  and fully hinted: a caption button's at its smaller side less 4, centred;
+  the rest at the 13 px check size. Qt's FreeType draws them exactly as
+  GDI did; the font comes from the user's XP CD, never from our source.
 - **Scaled art.** QtSvg's `image-rendering` honours `optimizeSpeed` (no
   smoothing), not `pixelated`.
 - **Icons.** KIconThemes tries a theme's file types in turn, each at every

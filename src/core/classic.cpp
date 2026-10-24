@@ -6,6 +6,8 @@
 
 #include <limits>   // before QtEndian: Qt 5.15.2's qfloat16.h uses it unincluded (GCC 11+)
 
+#include <QFont>
+#include <QFontInfo>
 #include <QPainter>
 #include <QtEndian>
 
@@ -510,34 +512,55 @@ void gradientFill(QPainter *p, const QRect &r, const QColor &from, const QColor 
     }
 }
 
-void captionGlyph(QPainter *p, QPoint at, CaptionGlyph glyph, const QColor &colour)
+namespace {
+QFont marlettFont(int size)
 {
-    // Rows of '#' at the standard 16x14 button, from its corner.
-    static const char *const kMin[] = {"...........", ".........", "...", "...", "...", "...", "...", "...", "...",
-                                       "....######", "....######"};
-    static const char *const kMax[] = {"", "", "...#########", "...#########", "...#.......#", "...#.......#",
-                                       "...#.......#", "...#.......#", "...#.......#", "...#.......#", "...#########"};
-    static const char *const kRestore[] = {"", "", ".....######", ".....######", ".....#....#", "...######.#",
-                                           "...######.#", "...#....###", "...#....#", "...#....#", "...######"};
-    static const char *const kClose[] = {"", "", "", "....##....##", ".....##..##", "......####", ".......##",
-                                         "......####", ".....##..##", "....##....##", ""};
-    const char *const *rows = glyph == CaptionGlyph::Close      ? kClose
-                              : glyph == CaptionGlyph::Minimize ? kMin
-                              : glyph == CaptionGlyph::Maximize ? kMax
-                                                                : kRestore;
-    for (int y = 0; y < 11; ++y)
-        for (int x = 0; rows[y][x]; ++x)
-            if (rows[y][x] == '#')
-                p->fillRect(at.x() + x, at.y() + y, 1, 1, colour);
+    QFont f(QStringLiteral("Marlett"));
+    f.setPixelSize(size);
+    // One-bit and fully hinted, as GDI draws it: Marlett's hints put every
+    // stroke on whole pixels.
+    f.setStyleStrategy(QFont::StyleStrategy(QFont::NoAntialias | QFont::NoFontMerging));
+    f.setHintingPreference(QFont::PreferFullHinting);
+    return f;
+}
+} // namespace
+
+bool hasMarlett()
+{
+    static const bool has = QFontInfo(marlettFont(13)).family().compare(QLatin1String("Marlett"), Qt::CaseInsensitive) == 0;
+    return has;
+}
+
+void marlett(QPainter *p, QPoint cell, int size, char glyph, const QColor &colour)
+{
+    if (size <= 0 || !hasMarlett())
+        return;
+    p->save();
+    p->setFont(marlettFont(size));
+    p->setPen(colour);
+    // (A symbol font: its characters are at U+F000 up. The baseline is the
+    // cell's bottom.)
+    p->drawText(QPoint(cell.x(), cell.y() + size), QString(QChar(char16_t(0xf000 + uchar(glyph)))));
+    p->restore();
+}
+
+void captionGlyph(QPainter *p, const QRect &button, CaptionGlyph glyph, const QColor &colour)
+{
+    const char c = glyph == CaptionGlyph::Close      ? 'r'
+                   : glyph == CaptionGlyph::Minimize ? '0'
+                   : glyph == CaptionGlyph::Maximize ? '1'
+                   : glyph == CaptionGlyph::Restore  ? '2'
+                                                     : 's';
+    const int size = qMin(button.width(), button.height()) - 4;
+    marlett(p, button.topLeft() + QPoint((button.width() - size) / 2, (button.height() - size) / 2), size, c, colour);
 }
 
 void captionButton(QPainter *p, const QRect &r, CaptionGlyph glyph, const QPalette &pal, bool pressed, bool disabled)
 {
     pushEdge(p, r, pal, pressed);
-    // (Centred on the standard 16x14 button's placement at other sizes.)
-    const QPoint at = r.topLeft() + QPoint((r.width() - 16) / 2, (r.height() - 14) / 2) + (pressed ? QPoint(1, 1) : QPoint());
+    const QRect at = r.translated(pressed ? QPoint(1, 1) : QPoint());
     if (disabled) {
-        captionGlyph(p, at + QPoint(1, 1), glyph, pal.color(QPalette::Light));
+        captionGlyph(p, at.translated(1, 1), glyph, pal.color(QPalette::Light));
         captionGlyph(p, at, glyph, pal.color(QPalette::Dark));
     } else {
         captionGlyph(p, at, glyph, pal.color(QPalette::ButtonText));

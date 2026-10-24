@@ -42,6 +42,8 @@ void Button::paint(QPainter *painter, const QRectF &repaintArea)
             glyph = classic::CaptionGlyph::Minimize;
         else if (type() == DecorationButtonType::Maximize)
             glyph = isChecked() ? classic::CaptionGlyph::Restore : classic::CaptionGlyph::Maximize;
+        else if (type() == DecorationButtonType::ContextHelp)
+            glyph = classic::CaptionGlyph::Help;
         // (A Classic caption button looks the same in an inactive window.)
         classic::captionButton(painter, rect, glyph, look.system.palette(), isPressed() && isHovered(), !isEnabled());
         return;
