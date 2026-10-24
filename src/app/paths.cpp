@@ -83,6 +83,11 @@ QString statePath()
     return data() + QLatin1String("/state.json");
 }
 
+QString staging()
+{
+    return data() + QLatin1String("/staging");
+}
+
 QString cache()
 {
     return home() + QLatin1String("/.cache/xplasma");

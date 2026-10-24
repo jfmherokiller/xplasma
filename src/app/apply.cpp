@@ -54,24 +54,32 @@ QString share(const QString &relative)
     return paths::localShare() + QLatin1Char('/') + relative;
 }
 
-// A package directory built under `from` moved into place at `to`.
-// Copied in beside the old one, then swapped for it in one step: whatever
-// is watching (every app, for an icon theme in use) never finds it missing
-// or half there.
+// A package directory built under `from` moved into place at `to` (`from`
+// is gone after). Put beside the old one, then swapped for it in one step:
+// whatever is watching (every app, for an icon theme in use) never finds it
+// missing or half there.
 bool install(const QString &from, const QString &to, QString *error)
 {
     const QString fresh = to + QLatin1String(".xplasma-new");
     QDir(fresh).removeRecursively();
-    QDir().mkpath(fresh);
-    QDirIterator it(from, QDir::Files, QDirIterator::Subdirectories);
-    while (it.hasNext()) {
-        const QString file = it.next();
-        const QString target = fresh + file.mid(from.size());
-        QDir().mkpath(QFileInfo(target).absolutePath());
-        if (!QFile::copy(file, target)) {
-            QDir(fresh).removeRecursively();
-            return fail(error, QStringLiteral("can't install %1").arg(to + file.mid(from.size())));
+    QDir().mkpath(QFileInfo(fresh).absolutePath());
+    // Moved in one rename: it's staged on the same filesystem (paths::
+    // staging()). Copied file by file only if a destination is elsewhere (a
+    // symlink to another disk). (An icon theme is some 4000 files: copying
+    // them took 13 s.)
+    if (!QDir().rename(from, fresh)) {
+        QDir().mkpath(fresh);
+        QDirIterator it(from, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString file = it.next();
+            const QString target = fresh + file.mid(from.size());
+            QDir().mkpath(QFileInfo(target).absolutePath());
+            if (!QFile::copy(file, target)) {
+                QDir(fresh).removeRecursively();
+                return fail(error, QStringLiteral("can't install %1").arg(to + file.mid(from.size())));
+            }
         }
+        QDir(from).removeRecursively();
     }
 #ifdef RENAME_EXCHANGE
     const QByteArray a = QFile::encodeName(fresh), b = QFile::encodeName(to);
@@ -563,11 +571,15 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
         return fail(error, QStringLiteral("this Plasma can't take the whole XP look yet, so nothing was changed:\n  ")
                                + cannot.join(QStringLiteral("\n  ")));
     State state = State::load();
-    const QString build = paths::build() + QLatin1Char('/') + look.id;
+    // (Each file written once, here, and the packages renamed into place.)
+    const QString build = paths::staging() + QLatin1Char('/') + look.id;
     QDir(build).removeRecursively();
 
     // --- generate ------------------------------------------------------------
+    // (Each step's line before it: the last one showing is what's running.)
     report(o, QStringLiteral("Generating %1 ...").arg(look.name));
+    if (o.taskbar)
+        report(o, QStringLiteral("  the taskbar and Start menu"));
     const QString panel = o.taskbar ? writePanelTheme(look, build + QLatin1String("/desktoptheme"), error) : QString();
     if (o.taskbar && panel.isEmpty())
         return false;
@@ -597,7 +609,9 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
         // (its key), or everything is asked for.
         if (!o.regenerate && iconThemeKey(previous, trayGlyphs, drawn) == writtenIconThemeKey(share(QStringLiteral("icons/")) + QLatin1String(kIconThemeId))) {
             iconsCurrent = true;
+            report(o, QStringLiteral("  the icons: as they were, kept"));
         } else {
+            report(o, QStringLiteral("  the icons"));
             iconTheme = writeIconTheme(build + QLatin1String("/icons"), previous, trayGlyphs, &why, drawn);
             if (iconTheme.isEmpty())
                 report(o, QStringLiteral("  no XP icons: %1").arg(why));
@@ -606,6 +620,7 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
 
     // --- install ---------------------------------------------------------------
     report(o, QStringLiteral("Installing ..."));
+    report(o, QStringLiteral("  the colour scheme"));
     const QString colorsDest = share(QStringLiteral("color-schemes/")) + look.id + QLatin1String(".colors");
     const QString panelDest = share(QStringLiteral("plasma/desktoptheme/")) + look.id + QLatin1String("-taskbar");
     const QString iconsDest = share(QStringLiteral("icons/")) + QLatin1String(kIconThemeId);
@@ -616,6 +631,7 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
             return fail(error, QStringLiteral("%1: %2").arg(colorsDest, f.errorString()));
     }
     if (o.taskbar) {
+        report(o, QStringLiteral("  the taskbar, Start menu and clock"));
         if (!install(panel, panelDest, error) || !installStartPlasmoid(share(QStringLiteral("plasma/plasmoids")), error)
             || !installClockPlasmoid(share(QStringLiteral("plasma/plasmoids")), error))
             return false;
@@ -624,16 +640,19 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
             for (const QString &line : why.split(QLatin1Char('\n')))
                 report(o, QStringLiteral("  left as Plasma's own: %1").arg(line));
         if (builds) {
-            if (!forks::install(session, *builds, state, error))
-                return false;
             report(o, QStringLiteral("  Plasma's %1 as XPlasma builds them (Plasma %2)")
                           .arg(QStringList(builds->plugins.keys()).join(QStringLiteral(", ")), builds->series));
+            if (!forks::install(session, *builds, state, error))
+                return false;
         } else {
             forks::remove(state);   // (none wanted: an older Plasma's, if any, go)
         }
     }
-    if (!iconTheme.isEmpty() && !install(iconTheme, iconsDest, error))
-        return false;
+    if (!iconTheme.isEmpty()) {
+        report(o, QStringLiteral("  the icons"));
+        if (!install(iconTheme, iconsDest, error))
+            return false;
+    }
     QString why;
     // XP's Properties on the desktop's menu: this XPlasma's editor.
     const QString editor = QCoreApplication::applicationDirPath() + QLatin1String("/xplasma-edit");
@@ -656,6 +675,7 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
     // --- apply -------------------------------------------------------------------
     report(o, QStringLiteral("Applying ..."));
     // XP's text first: the shell restarts below, and reads fontconfig anew.
+    report(o, QStringLiteral("  text, colours and fonts"));
     if (!xptext::apply(session, state, &why))
         report(o, QStringLiteral("  text stays as it was: %1").arg(why));
     // And kept to the display's scale from now, not from the next login
@@ -671,11 +691,13 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
     // The window borders after the colours and fonts, which have KWin make
     // every window's anew: its last change, waited for. (The look they draw,
     // as the widget style's, xplasmarc names.)
+    report(o, QStringLiteral("  window borders"));
     if (!qtstyle::publishLook(session, look, &why))
         report(o, QStringLiteral("  window borders stay as they were: %1").arg(why));
     else
         applyDecoration(session, state, o);
     if (o.widgets) {
+        report(o, QStringLiteral("  Qt and GTK apps"));
         QStringList log;
         if (!qtstyle::apply(session, look, state, &log, &why))
             report(o, QStringLiteral("  Qt apps keep their style: %1").arg(why));
@@ -686,6 +708,7 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
             report(o, QStringLiteral("  ") + line);
     }
     if (o.taskbar) {
+        report(o, QStringLiteral("  the taskbar"));
         const QString panelId = look.id + QLatin1String("-taskbar");
         session.run({QStringLiteral("plasma-apply-desktoptheme"), panelId});
         // A running plasmashell neither finds a theme package that appeared
@@ -710,6 +733,7 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
             const QStringList parts = spec.split(QLatin1Char(','));
             clock = LogFont::fromPoints(parts.value(0).trimmed(), parts.value(1).trimmed().toInt(), spec.contains(QLatin1String("bold"), Qt::CaseInsensitive));
         }
+        report(o, QStringLiteral("  the taskbar's layout"));
         const auto layout = session.script(scriptFrom(QStringLiteral("layout"),
                                                       {{QStringLiteral("START"), QLatin1String(kStartPlasmoidId)},
                                                        {QStringLiteral("THEME"), startTheme.toVariantMap()},
@@ -752,12 +776,15 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
             }
         }
     }
-    if (o.wallpaper)
+    if (o.wallpaper) {
+        report(o, QStringLiteral("  the wallpaper"));
         applyWallpaper(session, *o.wallpaper, o.progress);
+    }
     // (Switched to unless it's on already: switching has every app reload
     // its icons.)
     if (!iconTheme.isEmpty()
         || (iconsCurrent && session.readConfig(QStringLiteral("kdeglobals"), {QStringLiteral("Icons")}, QStringLiteral("Theme")) != QLatin1String(kIconThemeId))) {
+        report(o, QStringLiteral("  the icons"));
         const QString helper = iconHelper();
         if (helper.isEmpty())
             report(o, QStringLiteral("  Plasma's icon helper isn't here; the XP icons are installed but not switched on"));
@@ -768,9 +795,8 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
     // XP's sounds, as XP had them from the start: the first time, unless
     // they've been turned off. (A failure there isn't the look's.)
     if (o.sounds && sounds::wantedWithLook(state)) {
-        if (sounds::apply(session, state, sounds::defaultScheme(), &why))
-            report(o, QStringLiteral("Sounds: Windows Default"));
-        else
+        report(o, QStringLiteral("  sounds: Windows Default"));
+        if (!sounds::apply(session, state, sounds::defaultScheme(), &why))
             report(o, QStringLiteral("  XP's sounds stay off: %1").arg(why));
     }
 
@@ -781,6 +807,7 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
     state.themeFile = o.themeFile;
     state.settings.insert(QLatin1String(kAppliedWithKey), project::kVersion);
     state.save();
+    QDir(build).removeRecursively();   // (emptied by the installs: what's left of it)
     report(o, QStringLiteral("Done."));
     return true;
 }

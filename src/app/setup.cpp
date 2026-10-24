@@ -577,6 +577,10 @@ void migrate(int from, const Progress &progress)
     // Each release's, with the release that first lays things out its way.
     const std::pair<int, void (*)(const Progress &)> releases[] = {
         {2, [](const Progress &p) { tidyPacks(p); }},
+        // Apply's packages were built under ~/.cache/xplasma/build and copied
+        // into place, and left there after: now they're staged beside where
+        // they go (paths::staging()), so the old copies only take room.
+        {6, [](const Progress &) { QDir(paths::build()).removeRecursively(); }},
     };
     for (const auto &[release, run] : releases)
         if (from < release)

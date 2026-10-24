@@ -23,11 +23,13 @@ QString xpFonts();       // ~/.local/share/fonts/xp: XP's fonts, from its media
 QString schemes();       // data()/schemes: saved Classic schemes (.theme)
 QString extracted();     // data()/extracted: files taken out of XP's media once (the Start flag...)
 QString statePath();     // data()/state.json
+QString staging();       // data()/staging: a look's packages, written once, then
+                         // renamed into place (beside them, on their filesystem)
 
 // Regenerable, apart from the XP media download.
 QString cache();         // ~/.cache/xplasma
 QString downloads();     //   .../downloads: the XP ISO and theme packs
-QString build();         //   .../build: generated packages before install
+QString build();         //   .../build: `xplasma generate`'s packages, to look at
 
 // What the session reads.
 QString config();        // ~/.config
