@@ -805,9 +805,17 @@ private Q_SLOTS:
         QString error;
         QImage drawnIcon(13, 13, QImage::Format_ARGB32_Premultiplied);
         drawnIcon.fill(Qt::red);
-        const QString theme = writeIconTheme(m_home.filePath(QStringLiteral("out")), QStringLiteral("breeze"), QColor(Qt::white), &error,
-                                             {{QStringLiteral("value-increase"), {{13, drawnIcon}}}});
+        const QHash<QString, QMap<int, QImage>> drawn{{QStringLiteral("value-increase"), {{13, drawnIcon}}}};
+        const QString theme = writeIconTheme(m_home.filePath(QStringLiteral("out")), QStringLiteral("breeze"), QColor(Qt::white), &error, drawn);
         QVERIFY2(!theme.isEmpty(), qPrintable(error));
+        // What it's made from, as a key it keeps: the same again unless
+        // something changes (apply makes it once).
+        QCOMPARE(writtenIconThemeKey(theme), iconThemeKey(QStringLiteral("breeze"), QColor(Qt::white), drawn));
+        QVERIFY(iconThemeKey(QStringLiteral("breeze"), QColor(Qt::black), drawn) != writtenIconThemeKey(theme));
+        QImage redrawn = drawnIcon;
+        redrawn.setPixel(0, 0, qRgb(0, 0, 255));
+        QVERIFY(iconThemeKey(QStringLiteral("breeze"), QColor(Qt::white), {{QStringLiteral("value-increase"), {{13, redrawn}}}})
+                != writtenIconThemeKey(theme));
         // Icons drawn for the look, at their own sizes, as actions.
         QCOMPARE(QImage(theme + QLatin1String("/13x13/actions/value-increase.png")).size(), QSize(13, 13));
         // XP's own sizes only: shell32's folder at 16, 32 and 48, never larger.

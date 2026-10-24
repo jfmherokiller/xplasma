@@ -903,6 +903,7 @@ bool DisplayProperties::apply()
         if (desktopChanged)
             o.wallpaper = desktop;
         o.themeFile = m_themeFile;
+        o.regenerate = everything;   // (Shift: made anew, every part)
         QStringList notices;
         ok = runJob(this, QStringLiteral("Applying %1").arg(l.name), [&](const JobContext &c, QString *e) {
             ApplyOptions options = o;

@@ -36,6 +36,9 @@ struct ApplyOptions
     bool sounds = true;        // XP's sounds with the look, as sounds::wantedWithLook says
     std::optional<Wallpaper> wallpaper;
     QString themeFile;         // the .theme the look came from, if any (recorded)
+    // Everything made anew -- XPlasma Properties' Shift+Apply -- even what
+    // would come out the same (the icon theme, made once otherwise).
+    bool regenerate = false;
     std::function<void(const QString &)> progress;
     // What the user must be told when it's done (XPlasma Properties shows
     // it in a box); without it, said as progress.

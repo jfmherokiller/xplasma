@@ -581,6 +581,7 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
             return false;
     }
     QString iconTheme;
+    bool iconsCurrent = false;   // (the installed one is this look's already)
     if (o.icons) {
         QString previous = state.settings.value(QStringLiteral("previousIconTheme")).toString();
         const QString current = session.readConfig(QStringLiteral("kdeglobals"), {QStringLiteral("Icons")}, QStringLiteral("Theme"));
@@ -590,9 +591,17 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
             state.settings.insert(QStringLiteral("previousIconTheme"), previous);
         QString why;
         // (the tray's icons XP has no art for, in the tray's text colour)
-        iconTheme = writeIconTheme(build + QLatin1String("/icons"), previous, panelArt(look).trayTextColour, &why, spinIcons(look));
-        if (iconTheme.isEmpty())
-            report(o, QStringLiteral("  no XP icons: %1").arg(why));
+        const QColor trayGlyphs = panelArt(look).trayTextColour;
+        const auto drawn = spinIcons(look);
+        // Made once: again only if something it's made from has changed
+        // (its key), or everything is asked for.
+        if (!o.regenerate && iconThemeKey(previous, trayGlyphs, drawn) == writtenIconThemeKey(share(QStringLiteral("icons/")) + QLatin1String(kIconThemeId))) {
+            iconsCurrent = true;
+        } else {
+            iconTheme = writeIconTheme(build + QLatin1String("/icons"), previous, trayGlyphs, &why, drawn);
+            if (iconTheme.isEmpty())
+                report(o, QStringLiteral("  no XP icons: %1").arg(why));
+        }
     }
 
     // --- install ---------------------------------------------------------------
@@ -745,7 +754,10 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
     }
     if (o.wallpaper)
         applyWallpaper(session, *o.wallpaper, o.progress);
-    if (!iconTheme.isEmpty()) {
+    // (Switched to unless it's on already: switching has every app reload
+    // its icons.)
+    if (!iconTheme.isEmpty()
+        || (iconsCurrent && session.readConfig(QStringLiteral("kdeglobals"), {QStringLiteral("Icons")}, QStringLiteral("Theme")) != QLatin1String(kIconThemeId))) {
         const QString helper = iconHelper();
         if (helper.isEmpty())
             report(o, QStringLiteral("  Plasma's icon helper isn't here; the XP icons are installed but not switched on"));

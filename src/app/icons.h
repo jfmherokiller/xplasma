@@ -32,4 +32,13 @@ QStringList iconSourceFiles();
 QString writeIconTheme(const QString &directory, const QString &inherit, const QColor &trayGlyphs = QColor(),
                        QString *error = nullptr, const QHash<QString, QMap<int, QImage>> &drawn = {});
 
+// Everything the theme writeIconTheme makes depends on, as one key: this
+// XPlasma's icon generator, the inherited theme (and when it was last
+// updated), the tray's colour, the icons drawn for the look, XP's media.
+// The theme says it (xplasma-icons.json): apply makes it again only when
+// the key differs.
+QString iconThemeKey(const QString &inherit, const QColor &trayGlyphs = QColor(), const QHash<QString, QMap<int, QImage>> &drawn = {});
+// The key the theme at `themeDir` was written with; empty if none.
+QString writtenIconThemeKey(const QString &themeDir);
+
 } // namespace xpl

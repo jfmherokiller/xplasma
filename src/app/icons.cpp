@@ -4,9 +4,14 @@
 #include "app/media.h"
 #include "app/package.h"
 #include "app/paths.h"
+#include "app/project.h"
+#include "app/state.h"
 #include "core/icons.h"
 
+#include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
+#include <QJsonDocument>
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
@@ -250,6 +255,50 @@ QByteArray recolouredSvg(const QByteArray &svg, const QColor &text)
     out += s.mid(at);
     out.replace(QLatin1String("currentColor"), text.name());
     return out.toUtf8();
+}
+
+// writeIconTheme's output: one more whenever what it writes changes (a
+// release's number alone wouldn't tell builds between releases apart).
+constexpr int kIconThemeFormat = 1;
+
+QString iconThemeKey(const QString &inherit, const QColor &trayGlyphs, const QHash<QString, QMap<int, QImage>> &drawn)
+{
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    auto add = [&](const QString &text) { hash.addData((text + QLatin1Char('\n')).toUtf8()); };
+    auto addFile = [&](const QString &path) {
+        const QFileInfo f(path);
+        add(f.exists() ? QStringLiteral("%1 %2 %3").arg(path).arg(f.size()).arg(f.lastModified().toMSecsSinceEpoch()) : path);
+    };
+    add(QStringLiteral("format %1 release %2").arg(kIconThemeFormat).arg(project::kVersion));
+    add(inherit);
+    add(trayGlyphs.isValid() ? trayGlyphs.name(QColor::HexArgb) : QStringLiteral("no tray glyphs"));
+    // (The inherited themes' own files are copied in: when they were last
+    // updated, by their index.)
+    for (const QString &theme : {inherit, QStringLiteral("breeze")})
+        for (const QString &base : QStringList{paths::localShare()} + paths::systemData())
+            if (QFileInfo::exists(base + QLatin1String("/icons/") + theme + QLatin1String("/index.theme")))
+                addFile(base + QLatin1String("/icons/") + theme + QLatin1String("/index.theme"));
+    QStringList names = drawn.keys();
+    names.sort();
+    for (const QString &name : std::as_const(names))
+        for (const auto &[size, image] : drawn.value(name).asKeyValueRange()) {
+            add(QStringLiteral("%1 %2").arg(name).arg(size));
+            const QImage argb = image.convertToFormat(QImage::Format_ARGB32);
+            hash.addData(QByteArrayView(reinterpret_cast<const char *>(argb.constBits()), argb.sizeInBytes()));
+        }
+    // XP's media: the files taken from it, or the media itself.
+    addFile(State::load().media);
+    for (const QString &file : iconSourceFiles())
+        addFile(paths::extracted() + QLatin1Char('/') + file.toLower());
+    return QString::fromLatin1(hash.result().toHex());
+}
+
+QString writtenIconThemeKey(const QString &themeDir)
+{
+    QFile f(themeDir + QLatin1String("/xplasma-icons.json"));
+    if (!f.open(QIODevice::ReadOnly))
+        return QString();
+    return QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("key")).toString();
 }
 
 QStringList iconSourceFiles()
@@ -542,7 +591,8 @@ QString writeIconTheme(const QString &directory, const QString &inheritFrom, con
     pkg.write(QStringLiteral("index.theme"), index.toUtf8());
     pkg.writeJson(QStringLiteral("xplasma-icons.json"),
                   QJsonObject{{QLatin1String(kGeneratedKey), true}, {QStringLiteral("icons"), provenance},
-                              {QStringLiteral("pinned"), fallbacks}});
+                              {QStringLiteral("pinned"), fallbacks},
+                              {QStringLiteral("key"), iconThemeKey(inheritFrom, trayGlyphs, drawn)}});
     if (!pkg.ok()) {
         if (error)
             *error = pkg.error();
