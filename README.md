@@ -131,9 +131,9 @@ there, and an X11-only problem doesn't hold anything up.
 `./build.sh linux` builds the app and both styles into `build/linux-qt{6,5}/`
 and runs `check-abi.sh` on them, then cross-builds every series' widget forks
 (`cmake/forks.cmake`) into `build/linux-forks/SERIES/out/`: each series'
-Plasma source, patched by `xplasma fork-sources` (the CLI built for the host
-against the SDK's Qt, `-DXPLASMA_HOST_TOOL=ON`: it opens no archives, so it
-needs no compression libraries), configured with the series' `tools.cmake`,
+Plasma source, patched by `xplasma-forktool fork-sources` (built for the host
+against the SDK's Qt, `-DXPLASMA_HOST_TOOL=ON`: the fork catalogue and the
+patching on Qt Core alone, so other app changes don't rebuild it), configured with the series' `tools.cmake`,
 XPlasma's targets only. A series' plugins are put out only if every one uses
 public Qt API alone, nothing past the series' oldest Qt, and glibc 2.34 at
 most. Then it stages the release into `build/linux/` -- the app, both styles

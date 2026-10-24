@@ -514,38 +514,6 @@ int checkForks()
     return 0;
 }
 
-// sources and targets, one per line ("qtfloor 6.10",
-// "source PROJECT VERSION SHA256", "target PROJECT ID").
-int forkInfo(const QString &name)
-{
-    QString error;
-    const auto s = forks::series(name, &error);
-    if (!s) {
-        err() << "xplasma: " << error << Qt::endl;
-        return 1;
-    }
-    out() << "qtfloor " << s->qtFloor << Qt::endl;
-    for (const forks::Source &src : s->sources)
-        out() << "source " << src.project << ' ' << src.version << ' ' << src.sha256 << Qt::endl;
-    for (const forks::Widget &w : s->widgets)
-        out() << "target " << w.project << ' ' << w.id << Qt::endl;
-    return 0;
-}
-
-// ...and the series' patched source, synced from the pristine trees.
-int forkSources(const QString &name, const QString &pristine, const QString &work)
-{
-    QString error;
-    const auto s = forks::series(name, &error);
-    const auto written = s ? forks::syncSources(*s, pristine, work, &error) : std::nullopt;
-    if (!written) {
-        err() << "xplasma: " << error << Qt::endl;
-        return 1;
-    }
-    out() << *written << " file(s) changed" << Qt::endl;
-    return 0;
-}
-
 } // namespace
 
 int main(int argc, char **argv)
@@ -611,10 +579,6 @@ int main(int argc, char **argv)
         setup::migrate(from, say);
         return 0;
     }
-    if (command == QLatin1String("fork-info") && args.size() == 2)
-        return forkInfo(args.at(1));
-    if (command == QLatin1String("fork-sources") && args.size() == 4)
-        return forkSources(args.at(1), args.at(2), args.at(3));
     if (command.isEmpty())
         parser.showHelp(2);
     err() << "xplasma: unknown command: " << command << Qt::endl;

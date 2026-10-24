@@ -48,7 +48,7 @@ if [ "$mode" = native ]; then
     cmake --install "$root/build/native-qt$m" --prefix "$stage"
   done
   if [ "$#" -gt 0 ]; then
-    XPLASMA="$stage/bin/xplasma" "$root/build-forks.sh" "$@"
+    XPLASMA_FORKTOOL="$root/build/native-qt6/src/app/xplasma-forktool" "$root/build-forks.sh" "$@"
     for series in "$@"; do
       out="$root/build/plasma/$series/out/plasma"
       [ -d "$out/applets" ] || { echo "missing Plasma $series build: $out" >&2; exit 1; }

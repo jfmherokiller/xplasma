@@ -34,6 +34,8 @@ add_library(xplasma-app STATIC
   library.cpp
   look.cpp
   package.cpp
+  forksources.cpp
+  patches.cpp
   colors.cpp
   panel.cpp
   controls.cpp
@@ -84,6 +86,14 @@ file(GLOB override_files RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS 
 qt_add_resources(xplasma-app "overrides" PREFIX /overrides BASE overrides FILES ${override_files})
 file(GLOB script_files RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS scripts/*.js)
 qt_add_resources(xplasma-app "scripts" PREFIX /scripts BASE scripts FILES ${script_files})
+
+# The forks' build tool (cmake/forks.cmake builds it for this machine): the
+# fork catalogue and the patched sources, on Qt Core alone -- so a change
+# elsewhere in the app doesn't rebuild it.
+add_executable(xplasma-forktool forktool/main.cpp forksources.cpp patches.cpp)
+target_include_directories(xplasma-forktool PRIVATE ${PROJECT_SOURCE_DIR}/src ${CMAKE_CURRENT_BINARY_DIR}/generated)
+target_link_libraries(xplasma-forktool PRIVATE ${XPLASMA_STDCXX_LINK} Qt6::Core)
+qt_add_resources(xplasma-forktool "forktool-overrides" PREFIX /overrides BASE overrides FILES ${override_files})
 
 # The CLI. (The target name `xplasma` is the style plugin's.)
 add_executable(xplasma-cli cli/main.cpp)

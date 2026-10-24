@@ -6,8 +6,9 @@
 #         -DHOST_CXX=/abs/clang++ -DOBJDUMP=/abs/llvm-objdump [-DJOBS=N] -P cmake/forks.cmake
 #
 # Into build/linux-forks/SERIES/:
-#   work/   the series' Plasma sources, patched by `xplasma fork-sources` (the
-#           CLI built for this host against the SDK's Qt: XPLASMA_HOST_TOOL)
+#   work/   the series' Plasma sources, patched by `xplasma-forktool
+#           fork-sources` (built for this host against the SDK's Qt:
+#           XPLASMA_HOST_TOOL)
 #   build/  a build tree per project: XPlasma's targets only; and one for the
 #           power chooser's layer-surface plugin (src/app/layershell/)
 #   out/plasma/applets/  the plugins (and out/plasma/xplasma-layershell.so),
@@ -35,17 +36,18 @@ set(dir "${ROOT}/build/linux-forks/${SERIES}")
 # a log in a missing directory fails the configure before it starts.)
 file(MAKE_DIRECTORY "${dir}" "${dir}/build")
 
-# The CLI, for this host: fork-info and fork-sources.
-sdk_host_build(xplasma-host-tool "${ROOT}" TARGETS xplasma-cli
+# The forks' build tool, for this host: fork-info and fork-sources. (Only it:
+# the rest of the app, changed, doesn't rebuild it.)
+sdk_host_build(xplasma-host-tool "${ROOT}" TARGETS xplasma-forktool
   ARGS -DQT_MAJOR=6 -DXPLASMA_HOST_TOOL=ON -DCMAKE_PREFIX_PATH=${SDK}/host/qt-${HOST_QT}
        -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DCMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH=OFF)
-set(xplasma "${SDK}/host/build/xplasma-host-tool/src/app/xplasma")
+set(xplasma "${SDK}/host/build/xplasma-host-tool/src/app/xplasma-forktool")
 if(SDK_HOST_BUILT)
   sdk_check_host_links("${SDK}/host/build/xplasma-host-tool/src/app" "${SDK}/host/qt-${HOST_QT}/lib")
 endif()
 execute_process(COMMAND "${xplasma}" fork-info "${SERIES}" OUTPUT_VARIABLE info RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
-  message(FATAL_ERROR "forks: xplasma fork-info ${SERIES} failed")
+  message(FATAL_ERROR "forks: xplasma-forktool fork-info ${SERIES} failed")
 endif()
 string(REGEX MATCH "qtfloor ([0-9.]+)" _ "${info}")
 set(qt_floor "${CMAKE_MATCH_1}")
@@ -75,7 +77,7 @@ endforeach()
 execute_process(COMMAND "${xplasma}" fork-sources "${SERIES}" "${SDK}/src" "${dir}/work"
                 RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
-  message(FATAL_ERROR "forks: xplasma fork-sources ${SERIES} failed")
+  message(FATAL_ERROR "forks: xplasma-forktool fork-sources ${SERIES} failed")
 endif()
 
 # Each project: XPlasma's targets only, against the series' SDK. (From

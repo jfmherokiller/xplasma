@@ -13,23 +13,23 @@
 #   src/       the pinned upstream tarballs, downloaded once, checked against
 #              their SHA-256 (src/app/overrides/forks.json) every run
 #   pristine/  unpacked once
-#   work/      the patched source: xplasma fork-sources writes only the
+#   work/      the patched source: xplasma-forktool fork-sources writes only the
 #              files whose content changed, so the build is incremental
 #   build/     incremental build trees (configured once per pinned source)
 #   out/plasma/applets/  only the current targets, replaced after success
 #
-# XPLASMA names a built CLI to use; without it, a native Qt 6 CLI is built in
-# its own tree (without changing build/native). FORKS_PREPARE_ONLY=1 stops at
-# the patched source.
+# XPLASMA_FORKTOOL names a built xplasma-forktool to use; without it, a native
+# one is built in build/native-qt6. FORKS_PREPARE_ONLY=1 stops at the patched
+# source.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 # (Every hardware thread, a gigabyte of memory each: cmake/jobs.sh.)
 . "$here/cmake/jobs.sh"
-xplasma="${XPLASMA:-$here/build/native-qt6/src/app/xplasma}"
+xplasma="${XPLASMA_FORKTOOL:-$here/build/native-qt6/src/app/xplasma-forktool}"
 [ $# -gt 0 ] || { echo "usage: $0 SERIES..." >&2; exit 2; }
-if [ -z "${XPLASMA:-}" ]; then
+if [ -z "${XPLASMA_FORKTOOL:-}" ]; then
     cmake -S "$here" -B "$here/build/native-qt6" -G Ninja -DQT_MAJOR=6 -DCMAKE_BUILD_TYPE=RelWithDebInfo
-    cmake --build "$here/build/native-qt6" --target xplasma-cli
+    cmake --build "$here/build/native-qt6" --target xplasma-forktool
 fi
 
 for series in "$@"; do

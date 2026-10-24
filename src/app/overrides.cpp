@@ -29,8 +29,7 @@ constexpr const char *kLegacyShadowMarker = "// xp2plasma: caption text shadow o
 
 QString resource(const QString &name)
 {
-    QFile f(QStringLiteral(":/overrides/") + name);
-    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+    return resourceText(name);
 }
 
 QString readText(const QString &path)
@@ -85,46 +84,8 @@ bool writeText(const QString &path, const QString &text)
 
 } // namespace
 
-QString resourceText(const QString &name)
-{
-    return resource(name);
-}
-
-std::optional<QString> patched(const QString &file, const QString &source, QString *error, const QJsonArray *rules)
-{
-    static const QJsonObject base = QJsonDocument::fromJson(resource(QStringLiteral("patches.json")).toUtf8()).object();
-    if (!rules && !base.contains(file)) {
-        fail(error, QStringLiteral("no patches for %1").arg(file));
-        return std::nullopt;
-    }
-    const QJsonArray list = rules ? *rules : base.value(file).toArray();
-    QString text = source;
-    for (const QJsonValue &v : list) {
-        const QJsonObject rule = v.toObject();
-        const QString unless = rule.value(QStringLiteral("unlessContains")).toString();
-        if (!unless.isEmpty() && text.contains(unless))
-            continue;
-        const QString find = rule.value(QStringLiteral("find")).toString();
-        // (optional: for what only some Plasmas have -- skipped where it's not)
-        if (rule.value(QStringLiteral("optional")).toBool() && !text.contains(find))
-            continue;
-        if (text.count(find) != 1) {
-            fail(error, QStringLiteral("this Plasma's %1 isn't laid out as XPlasma expects (\"%2\"); not patching it")
-                            .arg(file, find.left(60).trimmed()));
-            return std::nullopt;
-        }
-        QString replace = rule.value(QStringLiteral("replace")).toString();
-        // {{name}}: a snippet from overrides/name.qml.
-        for (int at = int(replace.indexOf(QLatin1String("{{"))); at >= 0; at = int(replace.indexOf(QLatin1String("{{")))) {
-            const int end = int(replace.indexOf(QLatin1String("}}"), at));
-            if (end < 0)
-                break;
-            replace.replace(at, end + 2 - at, resource(replace.mid(at + 2, end - at - 2) + QLatin1String(".qml")));
-        }
-        text.replace(find, replace);
-    }
-    return text;
-}
+// (resourceText and patched: patches.cpp, which the forks' build tool
+// builds too.)
 
 namespace {
 
