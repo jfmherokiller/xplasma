@@ -43,6 +43,10 @@ struct ApplyOptions
 };
 
 bool applyLook(Session &session, const Look &look, const ApplyOptions &options, QString *error = nullptr);
+// At login, before KWin starts (check-forks): the window decoration an apply
+// couldn't give the KWin then running -- it hadn't XPlasma's plugin folder
+// on its path -- set for this one. Whether it was.
+bool decorationAtLogin(Session &session, State &state);
 
 // State's settings: the release number (project.ini's Version) of the
 // XPlasma that last applied the look. One older than this XPlasma's means

@@ -119,6 +119,14 @@ void notice(const ApplyOptions &o, const QString &text)
 
 const QStringList kDecorationGroup{QStringLiteral("org.kde.kdecoration2")};
 constexpr const char *kDecorationPlugin = "fyi.hotsocket.xplasma.decoration";
+// State's settings: the decoration is the next login's (applyDecoration).
+constexpr const char *kDecorationAtLoginKey = "decorationAtLogin";
+
+void useDecoration(Session &session)
+{
+    session.writeConfig(QStringLiteral("kwinrc"), kDecorationGroup, QStringLiteral("library"), QLatin1String(kDecorationPlugin));
+    session.deleteConfig(QStringLiteral("kwinrc"), kDecorationGroup, QStringLiteral("theme"));
+}
 
 // The decoration plugin KWin draws with now, as it says (its support
 // information's "Plugin:" under Decoration); empty if there's no KWin to ask.
@@ -139,8 +147,10 @@ QString kwinDecoration(Session &session)
 // anew in it. A KWin started before XPlasma's plugin folder was on its path
 // (the first apply after an install) can't find it until the next login:
 // the borders it had are put back meanwhile. One that loaded an older build
-// keeps it until then. Either way the user is told.
-void applyDecoration(Session &session, const ApplyOptions &o)
+// keeps it until then. Either way the user is told. (The borders put back are
+// for this session only: kwinrc is the decoration's again at the next login,
+// before KWin starts -- decorationAtLogin.)
+void applyDecoration(Session &session, State &state, const ApplyOptions &o)
 {
     QString why;
     if (!qtstyle::installDecoration(&why)) {
@@ -150,8 +160,7 @@ void applyDecoration(Session &session, const ApplyOptions &o)
     const QString kwinrc = QStringLiteral("kwinrc");
     const QString wasLibrary = session.readConfig(kwinrc, kDecorationGroup, QStringLiteral("library"));
     const QString wasTheme = session.readConfig(kwinrc, kDecorationGroup, QStringLiteral("theme"));
-    session.writeConfig(kwinrc, kDecorationGroup, QStringLiteral("library"), QLatin1String(kDecorationPlugin));
-    session.deleteConfig(kwinrc, kDecorationGroup, QStringLiteral("theme"));
+    useDecoration(session);
     session.reconfigureKWin();
     // (Until KWin says which it took: what comes next mustn't catch it
     // half-way.)
@@ -173,9 +182,11 @@ void applyDecoration(Session &session, const ApplyOptions &o)
                 session.writeConfig(kwinrc, kDecorationGroup, key, value);
         }
         session.reconfigureKWin();
+        state.settings.insert(QLatin1String(kDecorationAtLoginKey), true);
         notice(o, logOut);
         return;
     }
+    state.settings.remove(QLatin1String(kDecorationAtLoginKey));
     // XPlasma's Aurorae themes, and Aurorae's title-shadow override, are done
     // with (an older XPlasma's window borders).
     for (const QString &p : generatedPackages())
@@ -527,6 +538,17 @@ QStringList cannotTake(Session &session, bool taskbar, std::optional<forks::Choi
     return cannot;
 }
 
+bool decorationAtLogin(Session &session, State &state)
+{
+    if (!state.settings.value(QLatin1String(kDecorationAtLoginKey)).toBool())
+        return false;
+    state.settings.remove(QLatin1String(kDecorationAtLoginKey));
+    if (!QFileInfo::exists(qtstyle::installedDecoration()))
+        return false;   // (reset since)
+    useDecoration(session);
+    return true;
+}
+
 bool lookOutdated(const State &state)
 {
     return !state.appliedKind.isEmpty() && state.settings.value(QLatin1String(kAppliedWithKey)).toInt() < project::kVersion;
@@ -643,7 +665,7 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
     if (!qtstyle::publishLook(session, look, &why))
         report(o, QStringLiteral("  window borders stay as they were: %1").arg(why));
     else
-        applyDecoration(session, o);
+        applyDecoration(session, state, o);
     if (o.widgets) {
         QStringList log;
         if (!qtstyle::apply(session, look, state, &log, &why))
@@ -771,6 +793,7 @@ bool resetDesktop(Session &session, const std::function<void(const QString &)> &
     QStringList log;
     say(QStringLiteral("Taking XPlasma's widget style off ..."));
     revertDecoration(session);
+    state.settings.remove(QLatin1String(kDecorationAtLoginKey));
     qtstyle::revert(session, state, &log);
     gtk::revert(session, state, &log);
     for (const QString &line : std::as_const(log))

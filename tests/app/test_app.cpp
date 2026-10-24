@@ -1910,6 +1910,12 @@ private Q_SLOTS:
         QCOMPARE(session.config.value(QStringLiteral("kwinrc|org.kde.kdecoration2|library")), QStringLiteral("org.kde.kwin.aurorae"));
         QCOMPARE(session.config.value(QStringLiteral("kwinrc|org.kde.kdecoration2|theme")), QStringLiteral("__aurorae__svg__old-look"));
         QVERIFY(QFileInfo::exists(share + QLatin1String("/aurorae/themes/old-look")));
+        // At the next login, before KWin starts: the decoration's.
+        State next = State::load();
+        QVERIFY(decorationAtLogin(session, next));
+        QCOMPARE(session.config.value(QStringLiteral("kwinrc|org.kde.kdecoration2|library")), QStringLiteral("fyi.hotsocket.xplasma.decoration"));
+        QVERIFY(!session.config.contains(QStringLiteral("kwinrc|org.kde.kdecoration2|theme")));
+        QVERIFY(!decorationAtLogin(session, next));   // (once)
         RecordingSession resetSession;
         resetSession.config = session.config;
         QVERIFY2(resetDesktop(resetSession, {}, &error), qPrintable(error));

@@ -500,6 +500,8 @@ int checkForks()
     // (And KWin's window decoration as this XPlasma ships it, before KWin
     // starts and loads it.)
     qtstyle::refreshDecoration();
+    if (decorationAtLogin(session, state))
+        what += (what.isEmpty() ? QString() : QStringLiteral("\n")) + QStringLiteral("window borders: XPlasma's decoration, as applied last session");
     // (And the Flatpak style, for a runtime installed since.)
     QString flatpakWhat;
     qtstyle::refreshFlatpak(session, &flatpakWhat);
