@@ -65,7 +65,9 @@ void Decoration::updateLayout()
     const bool maximized = window()->isMaximized();
     const qreal frame = maximized ? 0 : l.frame;
     setBorders(QMarginsF(frame, frame + l.caption, frame, frame));
-    setTitleBar(QRectF(0, 0, window()->width() + 2 * frame, frame + l.caption));
+    // (Inside the frame, which resizes all the way round -- top edge and
+    // corners too: KDecoration takes the title bar first.)
+    setTitleBar(QRectF(frame, frame, window()->width(), l.caption));
     updateButtons();
     update();
 }
