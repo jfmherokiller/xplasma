@@ -6,6 +6,7 @@
 #include <QImage>
 #include <QJsonObject>
 #include <QList>
+#include <QMutex>
 #include <QSize>
 #include <QString>
 
@@ -25,6 +26,8 @@ class SvgSheet
 {
 public:
     void image(const QString &id, const QImage &image);
+    // The same, from the image already encoded (encodePng) at `size`.
+    void image(const QString &id, QSize size, const QByteArray &png);
     // An invisible element of `size`: FrameSvg's hint-* elements.
     void hint(const QString &id, QSize size = QSize(1, 1));
     bool isEmpty() const { return m_elements.isEmpty(); }
@@ -42,6 +45,7 @@ public:
     explicit Package(const QString &directory);   // emptied first
 
     QString directory() const { return m_directory; }
+    // (Files may be written from several threads at once.)
     bool write(const QString &relative, const QByteArray &bytes);
     bool write(const QString &relative, const QImage &png);
     bool writeJson(const QString &relative, const QJsonObject &json);
@@ -52,7 +56,11 @@ public:
 private:
     QString m_directory;
     QString m_error;
+    QMutex m_errorLock;
 };
+
+// An image as PNG, ARGB32: what Package writes, and SvgSheet embeds.
+QByteArray encodePng(const QImage &image);
 
 // KPlugin metadata.json for a package XPlasma made.
 QJsonObject pluginMetadata(const QString &id, const QString &name, const QString &description);

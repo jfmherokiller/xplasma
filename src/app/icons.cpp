@@ -16,6 +16,7 @@
 #include <QPainter>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QThreadPool>
 
 #include <memory>
 #include <optional>
@@ -209,11 +210,12 @@ QMap<int, QImage> batteryFrame(const QString &file, int frame, bool charging, co
 // smoothly to the size asked for, but draws an SVG at it; and it takes any
 // PNG over an SVG (a theme's file types are tried in turn, each at every
 // size), so the theme's KDE-Extensions are SVG alone: KDE's copy of every
-// bitmap. (GTK and plain Qt keep the PNGs.)
-QByteArray bitmapSvg(const QString &name, const QImage &image)
+// bitmap. (GTK and plain Qt keep the PNGs.) From the bitmap encoded once,
+// for its PNG too.
+QByteArray bitmapSvg(const QString &name, QSize size, const QByteArray &png)
 {
     SvgSheet svg;
-    svg.image(name, image);
+    svg.image(name, size, png);
     return svg.document();
 }
 
@@ -273,6 +275,10 @@ QString writeIconTheme(const QString &directory, const QString &inheritFrom, con
     QMap<QString, Directory> directories;   // "16x16/places" -> (16, "Places", 1)
     struct Largest { int size; QString context; QImage image; };
     QHash<QString, Largest> largest;   // each icon's
+    // The bitmaps to write, as <folder>/<name>.png and .svg (or the SVG
+    // alone): encoded and written together at the end, on every core.
+    struct Bitmap { QString folder, name; QImage image; bool png = true; };
+    QList<Bitmap> bitmaps;
     // An icon's bitmaps, at each size XP drew; and for a 200% screen, where
     // XP drew none twice the size, the size's pixels doubled. (KDE asks a
     // theme for "16 at scale 2" first, then for a 32 -- XP's own, where it
@@ -285,9 +291,7 @@ QString writeIconTheme(const QString &directory, const QString &inheritFrom, con
                     continue;
                 const QString folder = QStringLiteral("%1x%1%2/%3").arg(size).arg(scale > 1 ? QStringLiteral("@%1").arg(scale) : QString(), context.toLower());
                 directories.insert(folder, {size, context, scale});
-                const QImage bitmap = scale > 1 ? image.scaled(image.size() * scale, Qt::IgnoreAspectRatio, Qt::FastTransformation) : image;
-                pkg.write(folder + QLatin1Char('/') + name + QLatin1String(".png"), bitmap);
-                pkg.write(folder + QLatin1Char('/') + name + QLatin1String(".svg"), bitmapSvg(name, bitmap));
+                bitmaps.append({folder, name, scale > 1 ? image.scaled(image.size() * scale, Qt::IgnoreAspectRatio, Qt::FastTransformation) : image});
             }
         }
         if (!images.isEmpty())
@@ -510,7 +514,22 @@ QString writeIconTheme(const QString &directory, const QString &inheritFrom, con
     for (const auto &[name, l] : largest.asKeyValueRange()) {
         const QString folder = QStringLiteral("%1x%1-up/%2").arg(l.size).arg(l.context.toLower());
         directories.insert(folder, {l.size + 1, l.context, 1, 1024});
-        pkg.write(folder + QLatin1Char('/') + name + QLatin1String(".svg"), bitmapSvg(name, l.image));
+        bitmaps.append({folder, name, l.image, false});
+    }
+
+    // Every bitmap encoded -- once, for its PNG and its SVG -- and written,
+    // on every core: PNG's compression is most of what a look takes to make.
+    {
+        QThreadPool pool;
+        for (const Bitmap &b : std::as_const(bitmaps))
+            pool.start([&pkg, b] {
+                const QByteArray png = encodePng(b.image);
+                const QString base = b.folder + QLatin1Char('/') + b.name;
+                if (b.png)
+                    pkg.write(base + QLatin1String(".png"), png);
+                pkg.write(base + QLatin1String(".svg"), bitmapSvg(b.name, b.image.size(), png));
+            });
+        pool.waitForDone();
     }
 
     QString index =QStringLiteral("[Icon Theme]\nName=Windows XP\nComment=Windows XP's own icons, taken from your XP media by XPlasma\n"

@@ -6,12 +6,11 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QSaveFile>
+#include <QMutexLocker>
 
 namespace xpl {
 
-namespace {
-QByteArray png(const QImage &image)
+QByteArray encodePng(const QImage &image)
 {
     QByteArray bytes;
     QBuffer buffer(&bytes);
@@ -20,6 +19,7 @@ QByteArray png(const QImage &image)
     return bytes;
 }
 
+namespace {
 QByteArray escaped(const QString &text)
 {
     return text.toHtmlEscaped().toUtf8();
@@ -30,13 +30,20 @@ void SvgSheet::image(const QString &id, const QImage &image)
 {
     if (image.isNull() || image.width() <= 0 || image.height() <= 0)
         return;
+    this->image(id, image.size(), encodePng(image));
+}
+
+void SvgSheet::image(const QString &id, QSize size, const QByteArray &png)
+{
+    if (size.width() <= 0 || size.height() <= 0)
+        return;
     m_elements << QByteArray("<image id=\"") + escaped(id) + "\" x=\"" + QByteArray::number(m_width)
-                      + "\" y=\"0\" width=\"" + QByteArray::number(image.width()) + "\" height=\""
-                      + QByteArray::number(image.height())
+                      + "\" y=\"0\" width=\"" + QByteArray::number(size.width()) + "\" height=\""
+                      + QByteArray::number(size.height())
                       + "\" preserveAspectRatio=\"none\" image-rendering=\"optimizeSpeed\" xlink:href=\"data:image/png;base64,"
-                      + png(image).toBase64() + "\"/>";
-    m_width += image.width();
-    m_height = qMax(m_height, image.height());
+                      + png.toBase64() + "\"/>";
+    m_width += size.width();
+    m_height = qMax(m_height, size.height());
 }
 
 void SvgSheet::hint(const QString &id, QSize size)
@@ -66,12 +73,17 @@ Package::Package(const QString &directory)
         m_error = QStringLiteral("can't create %1").arg(m_directory);
 }
 
+// (Plainly: a package is written whole into a folder emptied for it, and
+// installed from there as a whole (apply's install). QSaveFile would sync
+// every file to disk -- thousands, for the icon theme: most of the time a
+// look took to generate.) Safe from several threads at once.
 bool Package::write(const QString &relative, const QByteArray &bytes)
 {
     const QString path = m_directory + QLatin1Char('/') + relative;
     QDir().mkpath(QFileInfo(path).absolutePath());
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) < 0 || !file.commit()) {
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(bytes) != bytes.size() || !file.flush()) {
+        const QMutexLocker lock(&m_errorLock);
         if (m_error.isEmpty())
             m_error = QStringLiteral("%1: %2").arg(path, file.errorString());
         return false;
@@ -81,7 +93,7 @@ bool Package::write(const QString &relative, const QByteArray &bytes)
 
 bool Package::write(const QString &relative, const QImage &image)
 {
-    return write(relative, png(image));
+    return write(relative, encodePng(image));
 }
 
 bool Package::writeJson(const QString &relative, const QJsonObject &json)
