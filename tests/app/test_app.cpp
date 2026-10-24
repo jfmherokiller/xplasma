@@ -10,7 +10,6 @@
 #include "app/overrides.h"
 #include "app/session.h"
 #include "app/setup.h"
-#include "app/decoration.h"
 #include "app/look.h"
 #include "app/icons.h"
 #include "app/media.h"
@@ -33,8 +32,10 @@
 #include "app/host.h"
 #include "app/library.h"
 #include "app/paths.h"
+#include "app/qttarget.h"
 #include "app/state.h"
 #include "app/xptext.h"
+#include "core/config.h"
 #include "core/themefile.h"
 
 #include <QDir>
@@ -216,6 +217,19 @@ public:
     {
         detached << argv;
         return true;
+    }
+    // KWin's support information: the decoration kwinrc names -- or, a
+    // KWin started before XPlasma's plugin folder was on its path, Breeze
+    // for XPlasma's.
+    bool kwinSeesXPlasma = true;
+    std::optional<QVariant> query(const QString &, const QString &, const QString &, const QString &method, const QVariantList &) override
+    {
+        if (method != QLatin1String("supportInformation"))
+            return std::nullopt;
+        QString plugin = config.value(QStringLiteral("kwinrc|org.kde.kdecoration2|library"), QStringLiteral("org.kde.breeze"));
+        if (!kwinSeesXPlasma && plugin == QLatin1String("fyi.hotsocket.xplasma.decoration"))
+            plugin = QStringLiteral("org.kde.breeze");
+        return QStringLiteral("KWin Support Information\n\nDecoration\n==========\nPlugin: %1\nTheme: \n").arg(plugin);
     }
     bool ran(const QString &program) const
     {
@@ -626,85 +640,6 @@ private Q_SLOTS:
     }
 
     // --- generators -------------------------------------------------------------
-
-    void decoration_data()
-    {
-        QTest::addColumn<QString>("style");
-        QTest::addColumn<QString>("variant");
-        for (const char *v : {"NORMALBLUE_INI", "NORMALMETALLIC_INI", "NORMALHOMESTEAD_INI"})
-            QTest::newRow(v) << QStringLiteral("Luna/luna.msstyles") << QString::fromLatin1(v);
-        // (Royale as the packs give it: the zip's Royale Noir, unpacked as
-        // Royale/, holds Royale too; Media Center's style is left out.)
-        QTest::newRow("royale") << QStringLiteral("Royale/Royale.msstyles") << QStringLiteral("NORMALROYALE_INI");
-        QTest::newRow("royale-noir") << QStringLiteral("Royale/Royale.msstyles") << QStringLiteral("NORMALDARKROYALE_INI");
-        QTest::newRow("zune") << QStringLiteral("Zune/Zune.msstyles") << QString();
-        QTest::newRow("embedded") << QStringLiteral("Embedded/Embedded.msstyles") << QString();
-    }
-
-    void decoration()
-    {
-        // Aurorae's frame, as KSvg lays it out, is XP's own caption and
-        // frames drawn at that window size -- every pixel of the border.
-        if (m_realThemes.isEmpty())
-            QSKIP("no asset library on this machine");
-        QFETCH(QString, style);
-        QFETCH(QString, variant);
-        if (!QFileInfo::exists(m_realThemes + QLatin1Char('/') + style))
-            QSKIP("its theme pack isn't fetched on this machine");
-        QString error;
-        const auto look = Look::fromStyle(m_realThemes + QLatin1Char('/') + style, variant, &error);
-        QVERIFY2(look, qPrintable(error));
-        const DecorationArt art = decorationArt(*look);
-        const DecorationLayout l = decorationLayout(*look);
-        const Renderer &r = *look->renderer;
-        const int F = l.frame, H = l.frame + l.caption;
-        // (Stretched edges come from an 800 x 600 window: exact there; at
-        // other sizes only what XP keeps fixed is, and what it stretches
-        // unevenly -- Luna's bottom and sides -- is within a few levels.)
-        const QMargins capM = r.margins({QStringLiteral("window"), 1, 1, {}}, u"sizingmargins");
-        const QMargins botM = r.margins({QStringLiteral("window"), 9, 1, {}}, u"sizingmargins");
-        for (const QSize size : {QSize(800, 600), QSize(160, 120), QSize(437, 311), QSize(1024, 700)})
-            for (const bool active : {true, false}) {
-                const int state = active ? 1 : 2;
-                QImage xp(size, QImage::Format_ARGB32_Premultiplied);
-                xp.fill(Qt::transparent);
-                {
-                    QPainter p(&xp);
-                    p.drawImage(0, 0, r.background({QStringLiteral("window"), 1, state, {}}, QSize(size.width(), H)));
-                    p.drawImage(0, H, r.background({QStringLiteral("window"), 7, state, {}}, QSize(F, size.height() - H - F)));
-                    p.drawImage(size.width() - F, H, r.background({QStringLiteral("window"), 8, state, {}}, QSize(F, size.height() - H - F)));
-                    p.drawImage(0, size.height() - F, r.background({QStringLiteral("window"), 9, state, {}}, QSize(size.width(), F)));
-                }
-                const QImage ours = composeFrame(art.frame, active ? QStringLiteral("decoration-") : QStringLiteral("decoration-inactive-"), size);
-                const bool reference = size == QSize(800, 600);
-                int fixedDiffer = 0, worst = 0;
-                for (int y = 0; y < size.height(); ++y)
-                    for (int x = 0; x < size.width(); ++x) {
-                        const bool top = y < H, bottom = y >= size.height() - F;
-                        if (!top && !bottom && x >= F && x < size.width() - F)
-                            continue;   // the client's
-                        const QMargins &m = top ? capM : botM;
-                        const bool fixed = reference || ((top || bottom) && (x < m.left() || x >= size.width() - m.right()));
-                        const QRgb a = xp.pixel(x, y), b = ours.pixel(x, y);
-                        if (a == b)
-                            continue;
-                        if (fixed)
-                            ++fixedDiffer;
-                        worst = std::max({worst, qAbs(qRed(a) - qRed(b)), qAbs(qGreen(a) - qGreen(b)), qAbs(qBlue(a) - qBlue(b)),
-                                      qAbs(qAlpha(a) - qAlpha(b))});
-                    }
-                const QString where = QStringLiteral("%1x%2 %3").arg(size.width()).arg(size.height()).arg(active ? "active" : "inactive");
-                QVERIFY2(fixedDiffer == 0, qPrintable(QStringLiteral("%1 fixed px differ at %2").arg(fixedDiffer).arg(where)));
-                QVERIFY2(worst <= 16, qPrintable(QStringLiteral("stretched edge off by %1 at %2").arg(worst).arg(where)));
-            }
-        // Buttons at XP's size, every state.
-        QCOMPARE(art.buttons.size(), r.hasPart({QStringLiteral("window"), 23, 1, {}}) ? 5 : 4);
-        for (const auto &[file, states] : art.buttons) {
-            QCOMPARE(states.size(), 8);
-            for (const auto &[state, image] : states)
-                QCOMPARE(image.size(), l.button);
-        }
-    }
 
     void panel_data()
     {
@@ -1551,12 +1486,11 @@ private Q_SLOTS:
         qputenv("XDG_DATA_DIRS", saved);
         QVERIFY(!applied);
         QVERIFY2(error.contains(QLatin1String("nothing was changed")), qPrintable(error));
-        // The isolated data path hides the desktop package and Aurorae.
-        // A build of the built-in widgets may or may not be available here.
-        QVERIFY2((error.contains(QLatin1String("which Plasma")) || error.contains(QLatin1String("no build"))
-                  || error.contains(QLatin1String("builds of Plasma's widgets"))
-                  || error.contains(QLatin1String("org.kde.desktopcontainment")))
-                     && error.contains(QLatin1String("Aurorae")),
+        // The isolated data path hides the desktop package. A build of the
+        // built-in widgets may or may not be available here.
+        QVERIFY2(error.contains(QLatin1String("which Plasma")) || error.contains(QLatin1String("no build"))
+                     || error.contains(QLatin1String("builds of Plasma's widgets"))
+                     || error.contains(QLatin1String("org.kde.desktopcontainment")),
                  qPrintable(error));
         // (Only asking which Plasma it is.)
         for (const QStringList &run : std::as_const(session.runs))
@@ -1801,35 +1735,18 @@ private Q_SLOTS:
         QVERIFY(!QFileInfo::exists(paths::data() + QLatin1String("/state.json")));
     }
 
-    void titleShadowsFromRc()
+    void oldTitleShadowsRemoved()
     {
-        if (!QFileInfo::exists(QStringLiteral("/usr/share/kwin/aurorae/aurorae.qml")))
-            QSKIP("no KWin Aurorae here");
-        const QString themes = m_home.filePath(QStringLiteral("aurorae/themes"));
+        // An older XPlasma's Aurorae override (its title shadows) goes;
+        // someone else's stays.
         const QString target = m_home.filePath(QStringLiteral("kwin/aurorae/aurorae.qml"));
-        auto read = [&] {
-            QFile f(target);
-            return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
-        };
-        QString error;
-        // None wanted: still an object (bare braces in QML are an empty block, i.e. undefined).
-        QVERIFY2(overrides::installTitleShadows(themes, target, &error), qPrintable(error));
-        QVERIFY(read().contains(QLatin1String("property var xpTitleShadows: ({})")));
-        // As decoration.cpp writes it: the shadow keys are in [General].
-        writeFile(themes + QLatin1String("/xp-blue/xp-bluerc"),
-                  "[General]\nUseTextShadow=true\nActiveTextShadowColor=10,24,131,255\nInactiveTextShadowColor=10,24,131,255\n"
-                  "TextShadowOffsetX=1\nTextShadowOffsetY=1\n\n[X-XPlasma-Generated]\nLook=Windows XP style (Default (blue))\n");
-        writeFile(themes + QLatin1String("/plain/plainrc"),
-                  "[General]\nUseTextShadow=false\n\n[X-XPlasma-Generated]\nLook=Windows Standard\n");
-        QVERIFY2(overrides::installTitleShadows(themes, target, &error), qPrintable(error));
-        QVERIFY2(read().contains(QLatin1String(
-                     R"(property var xpTitleShadows: ({"xp-blue":{"active":"#ff0a1883","inactive":"#ff0a1883","x":1,"y":1}}))")),
-                 qPrintable(read().section(QLatin1String("xpTitleShadows"), 1, 1).left(200)));
-        // XP's title buttons, for XPlasma's themes (shadowed or not).
-        QVERIFY(read().contains(QLatin1String(R"(property var xpThemes: ["plain","xp-blue"])")));
-        QVERIFY(read().contains(QLatin1String("buttons: root.xpButtons(options.titleButtonsLeft)"))
-                && read().contains(QLatin1String("buttons: root.xpButtons(options.titleButtonsRight)"))
-                && read().contains(QLatin1String("function xpButtons(list)")));
+        writeFile(target, "// xplasma: caption text shadow override\nimport QtQuick\n");
+        overrides::removeTitleShadows(target);
+        QVERIFY(!QFileInfo::exists(target));
+        writeFile(target, "// someone's own\nimport QtQuick\n");
+        overrides::removeTitleShadows(target);
+        QVERIFY(QFileInfo::exists(target));
+        QFile::remove(target);
     }
 
     void applyAndReset()
@@ -1857,8 +1774,8 @@ private Q_SLOTS:
         QVERIFY2(applyLook(session, *look, o, &error), qPrintable(error + said.join(QLatin1Char('\n'))));
         QVERIFY(!xpl::lookOutdated(State::load()));   // (applied by this XPlasma)
 
-        // Installed where Plasma looks.
-        QVERIFY(QFileInfo::exists(share + QLatin1String("/aurorae/themes/windows-xp-style-silver/decoration.svg")));
+        // Installed where Plasma looks (the window decoration where KWin does).
+        QVERIFY(QFileInfo::exists(qtstyle::installedDecoration()));
         QVERIFY(QFileInfo::exists(share + QLatin1String("/color-schemes/windows-xp-style-silver.colors")));
         QVERIFY(QFileInfo::exists(share + QLatin1String("/plasma/desktoptheme/windows-xp-style-silver-taskbar/widgets/tasks.svg")));
         {
@@ -1881,10 +1798,14 @@ private Q_SLOTS:
         }
         QVERIFY(QFileInfo::exists(share + QLatin1String("/plasma/plasmoids/fyi.hotsocket.xplasma.start/contents/ui/main.qml")));
         QVERIFY(QFileInfo::exists(share + QLatin1String("/icons/xplasma-icons/index.theme")));
+        // An older XPlasma's Aurorae theme gone once KWin has the decoration;
+        // the user's own kept.
         QVERIFY(!QFileInfo::exists(share + QLatin1String("/aurorae/themes/old-look")));
         QVERIFY(QFileInfo::exists(share + QLatin1String("/aurorae/themes/Mine")));
-        // Switched to.
-        QCOMPARE(session.config.value(QStringLiteral("kwinrc|org.kde.kdecoration2|theme")), QStringLiteral("__aurorae__svg__windows-xp-style-silver"));
+        // Switched to: XPlasma's decoration, drawing what xplasmarc names.
+        QCOMPARE(session.config.value(QStringLiteral("kwinrc|org.kde.kdecoration2|library")), QStringLiteral("fyi.hotsocket.xplasma.decoration"));
+        QVERIFY(!session.config.contains(QStringLiteral("kwinrc|org.kde.kdecoration2|theme")));
+        QVERIFY(QSettings(xpl::xplasmarcPath(), QSettings::IniFormat).value(QStringLiteral("Theme/Path")).toString().endsWith(QLatin1String(".msstyles")));
         // The copy dialog's, the editor's and the service's rules, beside the
         // user's own.
         QCOMPARE(session.config.value(QStringLiteral("kwinrulesrc|General|rules")),
@@ -1943,7 +1864,9 @@ private Q_SLOTS:
         RecordingSession resetSession;
         resetSession.config = session.config;
         QVERIFY2(resetDesktop(resetSession, {}, &error), qPrintable(error));
-        QVERIFY(!QFileInfo::exists(share + QLatin1String("/aurorae/themes/windows-xp-style-silver")));
+        // (KWin off XPlasma's decoration, and it gone.)
+        QCOMPARE(resetSession.config.value(QStringLiteral("kwinrc|org.kde.kdecoration2|library")), QStringLiteral("org.kde.breeze"));
+        QVERIFY(!QFileInfo::exists(qtstyle::installedDecoration()));
         QVERIFY(!QFileInfo::exists(share + QLatin1String("/color-schemes/windows-xp-style-silver.colors")));
         QVERIFY(!QFileInfo::exists(share + QLatin1String("/plasma/plasmoids/fyi.hotsocket.xplasma.start")));
         QVERIFY(!QFileInfo::exists(share + QLatin1String("/icons/xplasma-icons")));
@@ -1957,6 +1880,39 @@ private Q_SLOTS:
             return a.value(0) == QLatin1String("plasma-apply-lookandfeel") && a.contains(QStringLiteral("--resetLayout"));
         }));
         QCOMPARE(State::load().appliedKind, QString());
+    }
+
+    void decorationNextLogin()
+    {
+        // A KWin started before XPlasma's plugin folder was on its path (the
+        // first apply after an install) can't take the decoration: the
+        // borders it had are back -- an older XPlasma's Aurorae theme kept for
+        // them -- and the user is told to log out.
+        if (m_realThemes.isEmpty() || m_realIso.isEmpty())
+            QSKIP("needs the asset library and the XP ISO");
+        State state;
+        state.media = m_realIso;
+        QVERIFY(state.save());
+        const QString share = paths::localShare();
+        writeFile(share + QLatin1String("/aurorae/themes/old-look/metadata.json"), "{\"X-XPlasma-Generated\": true}");
+        const auto look = Look::fromStyle(m_realThemes + QLatin1String("/Luna/luna.msstyles"), QStringLiteral("NORMALBLUE_INI"));
+        QVERIFY(look);
+        RecordingSession session;
+        session.kwinSeesXPlasma = false;
+        session.config.insert(QStringLiteral("kwinrc|org.kde.kdecoration2|library"), QStringLiteral("org.kde.kwin.aurorae"));
+        session.config.insert(QStringLiteral("kwinrc|org.kde.kdecoration2|theme"), QStringLiteral("__aurorae__svg__old-look"));
+        ApplyOptions o;
+        QStringList notices;
+        o.notice = [&](const QString &text) { notices << text; };
+        QString error;
+        QVERIFY2(applyLook(session, *look, o, &error), qPrintable(error));
+        QCOMPARE(notices, QStringList{QStringLiteral("Please log out and back in to apply the new window decorations.")});
+        QCOMPARE(session.config.value(QStringLiteral("kwinrc|org.kde.kdecoration2|library")), QStringLiteral("org.kde.kwin.aurorae"));
+        QCOMPARE(session.config.value(QStringLiteral("kwinrc|org.kde.kdecoration2|theme")), QStringLiteral("__aurorae__svg__old-look"));
+        QVERIFY(QFileInfo::exists(share + QLatin1String("/aurorae/themes/old-look")));
+        RecordingSession resetSession;
+        resetSession.config = session.config;
+        QVERIFY2(resetDesktop(resetSession, {}, &error), qPrintable(error));
     }
 
     void resetUnloadsForksFirst()

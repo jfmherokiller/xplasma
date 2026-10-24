@@ -136,6 +136,11 @@ QString shippedStylePlugin(int qtMajor)
     return shipped(QStringLiteral("qt%1/styles/libxplasma.so").arg(qtMajor));
 }
 
+QString shippedDecoration()
+{
+    return shipped(QStringLiteral("qt6/org.kde.kdecoration3/fyi.hotsocket.xplasma.decoration.so"));
+}
+
 QString shippedForks()
 {
     return shipped(QStringLiteral("forks"));

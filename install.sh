@@ -42,6 +42,12 @@ for m in 6 5; do
   mkdir -p "$d"
   cp "$from/lib/xplasma/qt$m/styles/libxplasma.so" "$d/.libxplasma.so.new" && mv -f "$d/.libxplasma.so.new" "$d/libxplasma.so"
 done
+# KWin's window decoration (apply puts it where KWin looks).
+deco=qt6/org.kde.kdecoration3/fyi.hotsocket.xplasma.decoration.so
+if [ -f "$from/lib/xplasma/$deco" ]; then
+  mkdir -p "$prefix/lib/xplasma/${deco%/*}"
+  cp "$from/lib/xplasma/$deco" "$prefix/lib/xplasma/$deco.new" && mv -f "$prefix/lib/xplasma/$deco.new" "$prefix/lib/xplasma/$deco"
+fi
 # The power chooser's Wayland layer-surface plugin, built for this machine
 # (when it has LayerShellQt).
 if [ -f "$from/lib/xplasma/xplasma-layershell.so" ]; then

@@ -3,7 +3,6 @@
 
 #include "app/colors.h"
 #include "app/controls.h"
-#include "app/decoration.h"
 #include "app/forks.h"
 #include "app/gtk.h"
 #include "app/icons.h"
@@ -110,45 +109,91 @@ void report(const ApplyOptions &o, const QString &line)
         o.progress(line);
 }
 
-// KWin: Aurorae, with the look's theme. (Aurorae keeps one QML renderer for
-// every SVG theme, with its shadow palette cached: switching straight from
-// one of ours to another kept the old one's, so it goes by Breeze first.)
-void applyDecoration(Session &session, const QString &id)
+void notice(const ApplyOptions &o, const QString &text)
 {
-    const QStringList group{QStringLiteral("org.kde.kdecoration2")};
-    if (session.readConfig(QStringLiteral("kwinrc"), group, QStringLiteral("theme")).startsWith(QLatin1String("__aurorae__svg__"))) {
-        session.writeConfig(QStringLiteral("kwinrc"), group, QStringLiteral("library"), QStringLiteral("org.kde.breeze"));
-        session.writeConfig(QStringLiteral("kwinrc"), group, QStringLiteral("theme"), QStringLiteral("Breeze"));
-        // Long enough for KWin to drop every Aurorae border: only then does
-        // it let go of its QML engine, and so of the aurorae.qml it compiled
-        // (a new title-shadow override isn't read otherwise). 500 ms wasn't.
-        session.reconfigureKWin();
-        QThread::msleep(2000);
+    if (o.notice)
+        o.notice(text);
+    else
+        report(o, text);
+}
+
+const QStringList kDecorationGroup{QStringLiteral("org.kde.kdecoration2")};
+constexpr const char *kDecorationPlugin = "fyi.hotsocket.xplasma.decoration";
+
+// The decoration plugin KWin draws with now, as it says (its support
+// information's "Plugin:" under Decoration); empty if there's no KWin to ask.
+QString kwinDecoration(Session &session)
+{
+    const auto info = session.query(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"), QStringLiteral("org.kde.KWin"),
+                                    QStringLiteral("supportInformation"));
+    if (!info)
+        return QString();
+    const QString text = info->toString();
+    static const QRegularExpression plugin(QStringLiteral("^Plugin: (\\S+)$"), QRegularExpression::MultilineOption);
+    const auto m = plugin.match(text, qMax<qsizetype>(0, text.indexOf(QLatin1String("\nDecoration\n"))));
+    return m.hasMatch() ? m.captured(1) : QStringLiteral("?");
+}
+
+// KWin: XPlasma's own window decoration (src/decoration), drawing the look
+// xplasmarc names -- KWin reconfigured, and every window's borders drawn
+// anew in it. A KWin started before XPlasma's plugin folder was on its path
+// (the first apply after an install) can't find it until the next login:
+// the borders it had are put back meanwhile. One that loaded an older build
+// keeps it until then. Either way the user is told.
+void applyDecoration(Session &session, const ApplyOptions &o)
+{
+    QString why;
+    if (!qtstyle::installDecoration(&why)) {
+        report(o, QStringLiteral("  window borders stay as they were: %1").arg(why));
+        return;
     }
-    session.writeConfig(QStringLiteral("kwinrc"), group, QStringLiteral("library"), QStringLiteral("org.kde.kwin.aurorae"));
-    session.writeConfig(QStringLiteral("kwinrc"), group, QStringLiteral("theme"), QStringLiteral("__aurorae__svg__") + id);
+    const QString kwinrc = QStringLiteral("kwinrc");
+    const QString wasLibrary = session.readConfig(kwinrc, kDecorationGroup, QStringLiteral("library"));
+    const QString wasTheme = session.readConfig(kwinrc, kDecorationGroup, QStringLiteral("theme"));
+    session.writeConfig(kwinrc, kDecorationGroup, QStringLiteral("library"), QLatin1String(kDecorationPlugin));
+    session.deleteConfig(kwinrc, kDecorationGroup, QStringLiteral("theme"));
     session.reconfigureKWin();
-    // Until KWin says it has it: what comes next (the shell's restart, a
-    // look's colours applied again) mustn't catch it half-way -- once, on a
-    // fresh install's first apply, windows came out with their titles but
-    // without borders or buttons (KWin: an Aurorae theme with no SVG), and
-    // applying again mended them.
-    const QString theme = QStringLiteral("Theme: __aurorae__svg__") + id;
+    // (Until KWin says which it took: what comes next mustn't catch it
+    // half-way.)
+    QString taken;
     QElapsedTimer clock;
     clock.start();
-    while (clock.elapsed() < 10000) {
-        const auto info = session.query(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"), QStringLiteral("org.kde.KWin"),
-                                        QStringLiteral("supportInformation"));
-        if (!info)
-            return;   // (no KWin to ask)
-        const QString text = info->toString();
-        const qsizetype at = text.indexOf(theme);
-        if (at >= 0 && (at + theme.size() == text.size() || text.at(at + theme.size()) == QLatin1Char('\n'))) {
-            QThread::msleep(500);   // (and its windows' borders made anew)
-            return;
-        }
+    do {
+        taken = kwinDecoration(session);
+        if (taken.isEmpty() || taken == QLatin1String(kDecorationPlugin))
+            break;
         QThread::msleep(200);
+    } while (clock.elapsed() < 3000);
+    const QString logOut = QStringLiteral("Please log out and back in to apply the new window decorations.");
+    if (!taken.isEmpty() && taken != QLatin1String(kDecorationPlugin)) {
+        for (const auto &[key, value] : {std::pair(QStringLiteral("library"), wasLibrary), std::pair(QStringLiteral("theme"), wasTheme)}) {
+            if (value.isEmpty())
+                session.deleteConfig(kwinrc, kDecorationGroup, key);
+            else
+                session.writeConfig(kwinrc, kDecorationGroup, key, value);
+        }
+        session.reconfigureKWin();
+        notice(o, logOut);
+        return;
     }
+    // XPlasma's Aurorae themes, and Aurorae's title-shadow override, are done
+    // with (an older XPlasma's window borders).
+    for (const QString &p : generatedPackages())
+        if (p.startsWith(share(QStringLiteral("aurorae/themes/"))))
+            QDir(p).removeRecursively();
+    overrides::removeTitleShadows(share(QStringLiteral("kwin/aurorae/aurorae.qml")));
+    if (qtstyle::decorationChangedSinceLogin())
+        notice(o, logOut);
+}
+
+// KWin off XPlasma's decoration (reset), before the look it reads goes.
+void revertDecoration(Session &session)
+{
+    if (session.readConfig(QStringLiteral("kwinrc"), kDecorationGroup, QStringLiteral("library")) != QLatin1String(kDecorationPlugin))
+        return;
+    session.writeConfig(QStringLiteral("kwinrc"), kDecorationGroup, QStringLiteral("library"), QStringLiteral("org.kde.breeze"));
+    session.writeConfig(QStringLiteral("kwinrc"), kDecorationGroup, QStringLiteral("theme"), QStringLiteral("Breeze"));
+    session.reconfigureKWin();
 }
 
 // KWin rules for XPlasma's own windows that XP gave no minimize or maximize
@@ -479,8 +524,6 @@ QStringList cannotTake(Session &session, bool taskbar, std::optional<forks::Choi
     }
     if (!overrides::checkDesktopMenu(share(QStringLiteral("plasma/plasmoids")), &why))
         cannot << why.split(QLatin1Char('\n'));
-    if (!overrides::checkTitleShadows(share(QStringLiteral("kwin/aurorae/aurorae.qml")), &why))
-        cannot << why;
     return cannot;
 }
 
@@ -503,9 +546,6 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
 
     // --- generate ------------------------------------------------------------
     report(o, QStringLiteral("Generating %1 ...").arg(look.name));
-    const QString decoration = writeDecoration(look, build + QLatin1String("/aurorae"), error);
-    if (decoration.isEmpty())
-        return false;
     const QString panel = o.taskbar ? writePanelTheme(look, build + QLatin1String("/desktoptheme"), error) : QString();
     if (o.taskbar && panel.isEmpty())
         return false;
@@ -535,12 +575,9 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
 
     // --- install ---------------------------------------------------------------
     report(o, QStringLiteral("Installing ..."));
-    const QString auroraeDest = share(QStringLiteral("aurorae/themes/")) + look.id;
     const QString colorsDest = share(QStringLiteral("color-schemes/")) + look.id + QLatin1String(".colors");
     const QString panelDest = share(QStringLiteral("plasma/desktoptheme/")) + look.id + QLatin1String("-taskbar");
     const QString iconsDest = share(QStringLiteral("icons/")) + QLatin1String(kIconThemeId);
-    if (!install(decoration, auroraeDest, error))
-        return false;
     QDir().mkpath(QFileInfo(colorsDest).absolutePath());
     {
         QSaveFile f(colorsDest);
@@ -573,10 +610,12 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
         report(o, QStringLiteral("  no XPlasma Properties on the desktop: %1 isn't there").arg(editor));
     else if (!overrides::installDesktopMenu(share(QStringLiteral("plasma/plasmoids")), editor, &why))
         report(o, QStringLiteral("  no XPlasma Properties on the desktop: %1").arg(why));
-    if (!overrides::installTitleShadows(share(QStringLiteral("aurorae/themes")), share(QStringLiteral("kwin/aurorae/aurorae.qml")), &why))
-        report(o, QStringLiteral("  no title shadows: %1").arg(why));
-    // Other looks' packages go: one of each at a time.
-    for (const QString &stale : generatedPackages({auroraeDest, colorsDest, panelDest, iconsDest})) {
+    // Other looks' packages go: one of each at a time. (An older XPlasma's
+    // window borders, Aurorae themes, only once KWin has the decoration:
+    // applyDecoration.)
+    for (const QString &stale : generatedPackages({colorsDest, panelDest, iconsDest})) {
+        if (stale.startsWith(share(QStringLiteral("aurorae/themes/"))))
+            continue;
         if (QFileInfo(stale).isDir())
             QDir(stale).removeRecursively();
         else
@@ -599,8 +638,12 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
         report(o, QStringLiteral("  plasma-apply-colorscheme failed"));
     applyFonts(session, fontSettings(look.system));
     // The window borders after the colours and fonts, which have KWin make
-    // every window's anew: its last change, waited for.
-    applyDecoration(session, look.id);
+    // every window's anew: its last change, waited for. (The look they draw,
+    // as the widget style's, xplasmarc names.)
+    if (!qtstyle::publishLook(session, look, &why))
+        report(o, QStringLiteral("  window borders stay as they were: %1").arg(why));
+    else
+        applyDecoration(session, o);
     if (o.widgets) {
         QStringList log;
         if (!qtstyle::apply(session, look, state, &log, &why))
@@ -727,6 +770,7 @@ bool resetDesktop(Session &session, const std::function<void(const QString &)> &
     State state = State::load();
     QStringList log;
     say(QStringLiteral("Taking XPlasma's widget style off ..."));
+    revertDecoration(session);
     qtstyle::revert(session, state, &log);
     gtk::revert(session, state, &log);
     for (const QString &line : std::as_const(log))

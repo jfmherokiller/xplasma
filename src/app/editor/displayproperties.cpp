@@ -903,12 +903,17 @@ bool DisplayProperties::apply()
         if (desktopChanged)
             o.wallpaper = desktop;
         o.themeFile = m_themeFile;
+        QStringList notices;
         ok = runJob(this, QStringLiteral("Applying %1").arg(l.name), [&](const JobContext &c, QString *e) {
             ApplyOptions options = o;
             options.progress = c.say;
+            options.notice = [&notices](const QString &text) { notices << text; };
             LiveSession session;
             return applyLook(session, l, options, e);
         }, &error);
+        // (once it's done: "log out and back in...")
+        for (const QString &text : std::as_const(notices))
+            QMessageBox::information(this, QStringLiteral("XPlasma"), text);
     } else if (desktopChanged || m_themeFile != m_appliedThemeFile) {
         if (desktopChanged) {
             LiveSession session;

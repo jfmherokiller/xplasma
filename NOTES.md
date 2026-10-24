@@ -122,8 +122,9 @@ Plasma set up, nothing of XPlasma's, for trying Setup from scratch.
   the shared copy first when sandboxed, and XPlasma's Flatpak setup removes
   empty stand-ins. (ghostwriter from Flathub traps offscreen whatever the
   style -- its web engine -- so it's only checked on a real session.)
-- **Invisible window decorations once, after a fresh install (the Deck,
-  2026-09-25).** The user removed XPlasma (with its XP files) and installed
+- ~~**Invisible window decorations once, after a fresh install (the Deck,
+  2026-09-25).**~~ (moot 2026-10-23: the window borders are XPlasma's own
+  decoration plugin, with no Aurorae theme files to go missing.) The user removed XPlasma (with its XP files) and installed
   it again with XPlasma-Setup; the first apply after left windows with their
   title text but no borders or buttons, and a second apply fixed it. KWin's
   log at the first apply: "QFSFileEngine::open: No file name specified" and

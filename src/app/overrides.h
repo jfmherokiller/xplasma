@@ -23,10 +23,8 @@
 //     XP's Properties, as "XPlasma Properties"; and where
 //     what's dragged from the Start menu lands as a shortcut (a link),
 //     without KIO's Move/Copy/Link menu.
-//   * KWin's Aurorae renderer (kwin/aurorae/aurorae.qml), for the caption
-//     text shadows XP styles give and its QML renderer leaves out, and XP's
-//     title bar for dialogs: Close alone, no icon, when a window can neither
-//     minimize nor maximize.
+// (KWin's window borders are XPlasma's own decoration plugin, src/decoration:
+// an older XPlasma's Aurorae override is only removed.)
 //
 // Patches are data (overrides/patches.json: text found once, replaced), so a
 // Plasma whose QML has moved on is refused with a message, never
@@ -56,14 +54,13 @@ bool installDesktopMenu(const QString &plasmoids, const QString &editor, QString
 bool checkDesktopMenu(const QString &plasmoids, QString *error = nullptr);
 void removeDesktopMenu(const QString &plasmoids);
 
-// `themes` is where the Aurorae themes are (their rc files say which want a
-// shadow); `target` the override's path (~/.local/share/kwin/aurorae/aurorae.qml).
 // A shell command starting `program` as its own transient systemd unit (so
 // the shell restarting doesn't take it along), or in the background without systemd.
 QString launchCommand(const QString &program, const QStringList &arguments = {});
 
-bool installTitleShadows(const QString &themes, const QString &target, QString *error = nullptr);
-bool checkTitleShadows(const QString &target, QString *error = nullptr);
+// An older XPlasma's Aurorae override (its title shadows and buttons) at
+// `target` (~/.local/share/kwin/aurorae/aurorae.qml), gone: XPlasma's own
+// window decoration draws them now.
 void removeTitleShadows(const QString &target);
 
 // Patch `source` by `file`'s rules in patches.json ("systemtray/main.qml").

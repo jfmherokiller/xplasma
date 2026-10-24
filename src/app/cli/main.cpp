@@ -27,7 +27,6 @@
 #include "app/apply.h"
 #include "app/colors.h"
 #include "app/controls.h"
-#include "app/decoration.h"
 #include "app/desktop.h"
 #include "app/pointers.h"
 #include "app/icons.h"
@@ -458,12 +457,6 @@ int build(const QString &name, QString dir)
         return 1;
     }
     out() << "  colours     " << colors << '\n';
-    const QString decoration = writeDecoration(*look, dir + QLatin1String("/aurorae"), &error);
-    if (decoration.isEmpty()) {
-        err() << "xplasma: " << error << Qt::endl;
-        return 1;
-    }
-    out() << "  decoration  " << decoration << '\n';
     const QString panel = writePanelTheme(*look, dir + QLatin1String("/desktoptheme"), &error);
     if (panel.isEmpty()) {
         err() << "xplasma: " << error << Qt::endl;
@@ -504,6 +497,9 @@ int checkForks()
     LiveSession session;
     QString what;
     forks::check(session, state, &what);
+    // (And KWin's window decoration as this XPlasma ships it, before KWin
+    // starts and loads it.)
+    qtstyle::refreshDecoration();
     // (And the Flatpak style, for a runtime installed since.)
     QString flatpakWhat;
     qtstyle::refreshFlatpak(session, &flatpakWhat);

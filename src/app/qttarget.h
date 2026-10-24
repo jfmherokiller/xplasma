@@ -21,6 +21,23 @@ namespace xpl::qtstyle {
 constexpr const char *kStyleKey = "XPlasma";
 
 bool apply(Session &session, const Look &look, State &state, QStringList *log, QString *error = nullptr);
+// The look frozen and named by xplasmarc, and the plugin path set: what both
+// plugins -- the style, and KWin's window decoration -- read. (apply does
+// this too.)
+bool publishLook(Session &session, const Look &look, QString *error = nullptr);
+
+// KWin's window decoration (src/decoration), in XPlasma's Qt 6 plugin root
+// beside the style: where KWin, through the same QT_PLUGIN_PATH, finds it.
+QString installedDecoration();
+bool installDecoration(QString *error = nullptr);
+// At login, before KWin starts: the installed copy caught up with the one
+// this XPlasma ships, and what KWin will load this session remembered
+// (decorationChangedSinceLogin).
+void refreshDecoration();
+// Whether the installed decoration isn't the one KWin loaded at login: a
+// running KWin keeps the code it loaded until the next one.
+bool decorationChangedSinceLogin();
+
 // The session's QT_PLUGIN_PATH, now and at every login, naming XPlasma's
 // plugin roots ahead of the system's: the style's, and where Plasma's
 // widgets as XPlasma builds them go (forks.h).

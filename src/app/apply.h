@@ -37,6 +37,9 @@ struct ApplyOptions
     std::optional<Wallpaper> wallpaper;
     QString themeFile;         // the .theme the look came from, if any (recorded)
     std::function<void(const QString &)> progress;
+    // What the user must be told when it's done (XPlasma Properties shows
+    // it in a box); without it, said as progress.
+    std::function<void(const QString &)> notice;
 };
 
 bool applyLook(Session &session, const Look &look, const ApplyOptions &options, QString *error = nullptr);

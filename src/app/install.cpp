@@ -149,6 +149,10 @@ bool installFiles(const QString &package, const QString &prefix, const Progress 
         if (QFileInfo::exists(package + rel) && !copyFile(package + rel, prefix + rel, error))
             return false;
     }
+    // (and KWin's window decoration; apply puts it where KWin looks)
+    if (const QString rel = QStringLiteral("/lib/xplasma/qt6/org.kde.kdecoration3/fyi.hotsocket.xplasma.decoration.so");
+        QFileInfo::exists(package + rel) && !copyFile(package + rel, prefix + rel, error))
+        return false;
     say(QStringLiteral("Copying XPlasma's builds of Plasma's widgets"));
     if (QFileInfo::exists(package + QLatin1String("/lib/xplasma/forks"))
         && !copyTree(package + QLatin1String("/lib/xplasma/forks"), prefix + QLatin1String("/lib/xplasma/forks"), error))

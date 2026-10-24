@@ -11,6 +11,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
+#include <QStandardPaths>
 
 #include <cstdio>
 
@@ -188,6 +189,24 @@ bool apply(Session &session, const Look &look, State &state, QStringList *log, Q
             *error = QStringLiteral("no XPlasma style plugin to install (a checkout builds them with ./build.sh)");
         return false;
     }
+    if (!publishLook(session, look, error))
+        return false;
+
+    // The widget style, remembering what it was.
+    const QString current = session.readConfig(QStringLiteral("kdeglobals"), {QStringLiteral("KDE")}, QStringLiteral("widgetStyle"));
+    if (!state.settings.contains(QStringLiteral("previousWidgetStyle")) && current.compare(QLatin1String(kStyleKey), Qt::CaseInsensitive) != 0)
+        state.settings.insert(QStringLiteral("previousWidgetStyle"), current.isEmpty() ? QStringLiteral("Breeze") : current);
+    setWidgetStyle(session, QLatin1String(kStyleKey));
+    *log << QStringLiteral("widget style: XPlasma (%1)").arg(look.name);
+    // Flatpak's Qt apps too (a failure there isn't the look's).
+    QString why;
+    if (const QString plugin = paths::shippedStylePlugin(6); !plugin.isEmpty() && !flatpak::install(session, plugin, log, &why))
+        *log << QStringLiteral("Flatpak apps: not styled (%1)").arg(why);
+    return true;
+}
+
+bool publishLook(Session &session, const Look &look, QString *error)
+{
     if (!ensurePluginPath(session, error))
         return false;
 
@@ -210,18 +229,60 @@ bool apply(Session &session, const Look &look, State &state, QStringList *log, Q
     for (const QFileInfo &f : QDir(activeDir()).entryInfoList(QDir::Files))
         if (f.absoluteFilePath() != frozen && f.fileName() != QLatin1String("xplasmarc"))
             QFile::remove(f.absoluteFilePath());
-
-    // The widget style, remembering what it was.
-    const QString current = session.readConfig(QStringLiteral("kdeglobals"), {QStringLiteral("KDE")}, QStringLiteral("widgetStyle"));
-    if (!state.settings.contains(QStringLiteral("previousWidgetStyle")) && current.compare(QLatin1String(kStyleKey), Qt::CaseInsensitive) != 0)
-        state.settings.insert(QStringLiteral("previousWidgetStyle"), current.isEmpty() ? QStringLiteral("Breeze") : current);
-    setWidgetStyle(session, QLatin1String(kStyleKey));
-    *log << QStringLiteral("widget style: XPlasma (%1)").arg(look.name);
-    // Flatpak's Qt apps too (a failure there isn't the look's).
-    QString why;
-    if (const QString plugin = paths::shippedStylePlugin(6); !plugin.isEmpty() && !flatpak::install(session, plugin, log, &why))
-        *log << QStringLiteral("Flatpak apps: not styled (%1)").arg(why);
     return true;
+}
+
+QString installedDecoration()
+{
+    return paths::stylePluginRoot(6) + QLatin1String("/org.kde.kdecoration3/fyi.hotsocket.xplasma.decoration.so");
+}
+
+bool installDecoration(QString *error)
+{
+    const QString shipped = paths::shippedDecoration();
+    if (shipped.isEmpty()) {
+        if (error)
+            *error = QStringLiteral("no XPlasma window decoration to install (a checkout builds it with ./build.sh)");
+        return false;
+    }
+    return installPlugin(shipped, installedDecoration(), error);
+}
+
+namespace {
+// What KWin loaded at login, by its contents' hash: in the session's
+// runtime folder, gone with the session.
+QString loadedDecorationRecord()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + QLatin1String("/xplasma-decoration-loaded");
+}
+
+QByteArray fileHash(const QString &path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        return QByteArray();
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    hash.addData(&f);
+    return hash.result().toHex();
+}
+} // namespace
+
+void refreshDecoration()
+{
+    const QString installed = installedDecoration();
+    if (!QFileInfo::exists(installed))
+        return;   // (not applied)
+    if (const QString shipped = paths::shippedDecoration(); !shipped.isEmpty())
+        installPlugin(shipped, installed, nullptr);
+    writeAtomically(loadedDecorationRecord(), fileHash(installed), nullptr);
+}
+
+bool decorationChangedSinceLogin()
+{
+    QFile record(loadedDecorationRecord());
+    if (!record.open(QIODevice::ReadOnly))
+        return false;   // (not known: not said)
+    return record.readAll() != fileHash(installedDecoration());
 }
 
 // The runtime branches the extension is there for, of every arch.
@@ -271,6 +332,11 @@ void revert(Session &session, State &state, QStringList *log)
         QFile::remove(installedPlugin(major));
         paths::removeEmptyDirs(QFileInfo(installedPlugin(major)).absolutePath(), local);
     }
+    // (and the window decoration, KWin off it by now: a KWin still holding
+    // it keeps what it loaded)
+    QFile::remove(installedDecoration());
+    QFile::remove(loadedDecorationRecord());
+    paths::removeEmptyDirs(QFileInfo(installedDecoration()).absolutePath(), local);
     flatpak::remove(log);
     QDir(activeDir()).removeRecursively();
     // Only our roots come out of the path: the rest is someone else's.

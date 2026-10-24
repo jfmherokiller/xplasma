@@ -35,7 +35,6 @@ add_library(xplasma-app STATIC
   look.cpp
   package.cpp
   colors.cpp
-  decoration.cpp
   panel.cpp
   controls.cpp
   media.cpp

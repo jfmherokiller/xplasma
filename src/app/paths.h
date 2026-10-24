@@ -45,6 +45,8 @@ QString findSystemData(const QString &relative);
 // ships it: <prefix>/lib/xplasma, beside bin/ (in a checkout, build.sh's
 // build/<mode>); empty if there isn't one.
 QString shippedStylePlugin(int qtMajor);
+// The window decoration, likewise (qt6/org.kde.kdecoration3/).
+QString shippedDecoration();
 // Plasma's widgets as XPlasma builds them for the Plasmas that build them in
 // (build-forks.sh): <prefix>/lib/xplasma/forks/<series>/plasma/applets/
 // <id>.so; empty if this copy has none.

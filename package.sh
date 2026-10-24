@@ -17,7 +17,8 @@ case "$mode" in
   *) echo "$usage" >&2; exit 2 ;;
 esac
 for f in bin/xplasma bin/xplasma-edit bin/xplasma-power bin/xplasma-service bin/xplasma-setup \
-         lib/xplasma/qt6/styles/libxplasma.so lib/xplasma/qt5/styles/libxplasma.so; do
+         lib/xplasma/qt6/styles/libxplasma.so lib/xplasma/qt5/styles/libxplasma.so \
+         lib/xplasma/qt6/org.kde.kdecoration3/fyi.hotsocket.xplasma.decoration.so; do
   [ -f "$from/$f" ] || { echo "no $f in $from: run ./build.sh $mode first" >&2; exit 1; }
 done
 # (forks.json's series are its top-level keys, one per line: ` "6.6": {`.)
