@@ -142,7 +142,12 @@ draws windows the same way.
 | Classic | Gradient captions and 3D edges from the scheme's colours and metrics; the buttons' glyphs (Help's "?" too) in Marlett, from the user's XP fonts |
 | 2× | Bitmaps doubled unsmoothed; text and Marlett drawn at the device size |
 
-Not yet: tool windows' small captions (in WISHLIST.md).
+Not drawn: tool windows' small captions. KDecoration3 doesn't tell a
+decoration a window's type (WISHLIST.md, Not wanted).
+
+Checked against XP itself (the VirtualBox VM, Windows Classic, 2026-10-24):
+the Help and Close buttons, the small close button's size rule, the menu
+check, bullet and arrow, and the slider thumb, pixel for pixel.
 
 ### How it ships
 

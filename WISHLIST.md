@@ -13,8 +13,6 @@ XP go in NOTES.md instead; the plan for the big phases is PLAN.md.
 - **Flatpak's Qt 5 apps** (KDE runtime 5.15): the Qt 5 plugin as the same
   kind of extension, if its runtime's extension point takes it.
 - **GTK 2 apps** (a pixmap-engine gtkrc), if any still matter.
-- **Tool windows' small captions** in the window decoration (Window class
-  `SMALLCAPTION` and the small frame and close button).
 - **Real rendering in the editor's previews** (`xplasma-render`).
 - **Plasma 6.5 builds**, if a distribution still ships 6.5.
 - **A Plasma 6.7 build for Qt 6.10**, if a distribution turns up with that pair.
@@ -27,6 +25,13 @@ XP go in NOTES.md instead; the plan for the big phases is PLAN.md.
   fights libadwaita's own design and comes out uglier.
 - **Dark mode** (the user, 2026-09-24): XPlasma doesn't try to follow
   Plasma's dark mode or its switch; XP had none.
+- **Tool windows' small captions** (2026-10-24): can't be done properly.
+  KDecoration3 tells a decoration nothing of a window's type -- no tool or
+  utility flag -- so telling a palette from a dialog would be guessing.
+  For the record, measured on XP (Paint's floating Tool Box, Windows
+  Classic): a 15px caption (`smCaptionHeight`) and its face row; bold title
+  text; a 10 x 11 close button (the small caption's width less 2, height
+  less 4) whose glyph is Marlett by the caption buttons' own rule.
 
 ## Done
 
