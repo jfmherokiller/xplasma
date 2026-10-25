@@ -36,6 +36,11 @@ Result run(const QStringList &argv, const Options &options = {});
 // The program's absolute path on PATH, or empty.
 QString which(const QString &program);
 
+// The pgrep for this user's processes named exactly `name`, this program's
+// ancestors among them; and what it finds.
+QStringList pgrepArgv(const QString &name);
+QStringList processIds(const QString &name);
+
 // What to install for a missing program, or empty.
 QString installHint(const QString &program);
 

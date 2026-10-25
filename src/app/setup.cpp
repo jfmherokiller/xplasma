@@ -370,7 +370,7 @@ bool plasmaSession(QString *detail)
         return false;
     }
     if (desktop.isEmpty()
-        && !host::run({QStringLiteral("pgrep"), QStringLiteral("-u"), QString::number(getuid()), QStringLiteral("-x"), QStringLiteral("plasmashell")}).ok()) {
+        && host::processIds(QStringLiteral("plasmashell")).isEmpty()) {
         say(QStringLiteral("no desktop session found"));
         return false;
     }

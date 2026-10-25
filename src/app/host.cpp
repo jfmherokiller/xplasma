@@ -7,6 +7,8 @@
 #include <QProcess>
 #include <QStandardPaths>
 
+#include <unistd.h>
+
 namespace xpl::host {
 
 QString which(const QString &program)
@@ -14,6 +16,24 @@ QString which(const QString &program)
     if (program.contains(QLatin1Char('/')))
         return QFileInfo::exists(program) ? program : QString();
     return QStandardPaths::findExecutable(program);
+}
+
+QStringList pgrepArgv(const QString &name)
+{
+    QStringList argv{QStringLiteral("pgrep"), QStringLiteral("-u"), QString::number(getuid()), QStringLiteral("-x"), name};
+#ifdef Q_OS_FREEBSD
+    // (FreeBSD's pgrep leaves out its own ancestors unless asked, and
+    // Properties started from the desktop is the shell's descendant: it found
+    // no shell, and a second one was started beside it. Linux's -a is
+    // something else: the command lines.)
+    argv.insert(1, QStringLiteral("-a"));
+#endif
+    return argv;
+}
+
+QStringList processIds(const QString &name)
+{
+    return QString::fromUtf8(run(pgrepArgv(name)).out).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
 }
 
 QString installHint(const QString &program)
