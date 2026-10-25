@@ -4,6 +4,7 @@
 #include "core/classic.h"
 #include "core/ini.h"
 #include "core/pe.h"
+#include "core/render.h"
 #include "core/schema.h"
 #include "core/theme.h"
 #include "core/themefile.h"
@@ -389,28 +390,38 @@ int main(int, char **argv)
                               QString::fromLatin1(sub)).value_or(QString());
         };
         CHECK(prop(*tinted, "start", "button", "", "fillcolorhint") == prop(*base, "start", "button", "", "fillcolorhint"));
-        const QString close = prop(*base, "", "window", "closebutton", "imagefile");
-        const QString caption = prop(*base, "", "window", "caption", "imagefile");
-        CHECK(!close.isEmpty() && tinted->bitmap(close).image == base->bitmap(close).image);
-        CHECK(!caption.isEmpty() && tinted->bitmap(caption).image != base->bitmap(caption).image);
-        // Every magenta (colour key) pixel of a keyed bitmap stays magenta.
+        // The art, as the renderer cuts it frame by frame.
+        const PartRef caption{QStringLiteral("window"), schema::partId(u"window", u"caption"), 1, {}};
+        const PartRef inactive{QStringLiteral("window"), caption.part, 2, {}};
+        const PartRef close{QStringLiteral("window"), schema::partId(u"window", u"closebutton"), 1, {}};
+        const PartRef push{QStringLiteral("button"), 1, 1, {}};
+        auto frameOf = [](const std::shared_ptr<const Theme> &t, const PartRef &ref) { return Renderer(t).stateImage(ref); };
+        CHECK(!frameOf(base, close).isNull() && frameOf(tinted, close) == frameOf(base, close));
+        CHECK(!frameOf(base, caption).isNull() && frameOf(tinted, caption) != frameOf(base, caption));
+        CHECK(base->bitmap(prop(*base, "", "window", "caption", "imagefile")).image
+              == tinted->bitmap(prop(*base, "", "window", "caption", "imagefile")).image);   // (untinted until cut)
+        // Keyed-out (transparent) pixels stay transparent.
         int keys = 0, kept = 0;
-        for (const QString &name : {prop(*base, "", "button", "pushbutton", "imagefile"), caption}) {
-            const QImage before = base->bitmap(name).image, after = tinted->bitmap(name).image;
+        for (const PartRef &ref : {push, caption}) {
+            const QImage before = frameOf(base, ref), after = frameOf(tinted, ref);
             for (int y = 0; y < before.height(); ++y)
                 for (int x = 0; x < before.width(); ++x)
-                    if ((before.pixel(x, y) & 0x00ffffffu) == 0x00ff00ffu) {
+                    if (qAlpha(before.pixel(x, y)) == 0) {
                         ++keys;
-                        kept += (after.pixel(x, y) & 0x00ffffffu) == 0x00ff00ffu;
+                        kept += qAlpha(after.pixel(x, y)) == 0;
                     }
         }
         CHECK(keys == kept);
         // One part alone: the caption turns, push buttons don't.
         const auto captionOnly = Theme::tinted(base, *TintSpec::parse(QStringLiteral("window.caption: h=120")));
-        const QString push = prop(*base, "", "button", "pushbutton", "imagefile");
-        CHECK(captionOnly->bitmap(caption).image != base->bitmap(caption).image);
-        CHECK(captionOnly->bitmap(push).image == base->bitmap(push).image);
+        CHECK(frameOf(captionOnly, caption) != frameOf(base, caption));
+        CHECK(frameOf(captionOnly, push) == frameOf(base, push));
         CHECK(sys(*captionOnly, "activecaption") == sys(*base, "activecaption"));
+        // One state alone: the inactive frame of the same strip turns, the
+        // active one doesn't.
+        const auto inactiveOnly = Theme::tinted(base, *TintSpec::parse(QStringLiteral("window.caption(inactive): h=120")));
+        CHECK(frameOf(inactiveOnly, caption) == frameOf(base, caption));
+        CHECK(frameOf(inactiveOnly, inactive) != frameOf(base, inactive));
         const auto sysOnly = Theme::tinted(base, *TintSpec::parse(QStringLiteral("sysmetrics.activecaption: h=120")));
         CHECK(sys(*sysOnly, "activecaption") != sys(*base, "activecaption"));
         CHECK(sys(*sysOnly, "hilight") == sys(*base, "hilight"));

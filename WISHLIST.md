@@ -13,6 +13,9 @@ XP go in NOTES.md instead; the plan for the big phases is PLAN.md.
 - **Flatpak's Qt 5 apps** (KDE runtime 5.15): the Qt 5 plugin as the same
   kind of extension, if its runtime's extension point takes it.
 - **GTK 2 apps** (a pixmap-engine gtkrc), if any still matter.
+- **Cursor bundles** (the user's idea): plain archives of cursor files
+  (.cur/.ani) with specific names, one per pointer role, installed and
+  picked like a pointer scheme.
 - **Real rendering in the editor's previews** (`xplasma-render`).
 - **Plasma 6.5 builds**, if a distribution still ships 6.5.
 - **A Plasma 6.7 build for Qt 6.10**, if a distribution turns up with that pair.

@@ -239,6 +239,16 @@ Renderer::Frame Renderer::frame(const PartRef &ref, const QString &imageProperty
     const bool keyed = parseBool(property(ref, glyph ? u"glyphtransparent" : u"transparent").value_or(QString()));
     QRgb key = qRgb(255, 0, 255);
     parseColour(property(ref, glyph ? u"glyphtransparentcolor" : u"transparentcolor").value_or(QString()), &key);
+
+    // A tint, by this part and state's rule, on this frame alone (a strip's
+    // active and inactive frames can take different ones); the colour key
+    // left exactly itself.
+    if (!m_theme->tint().rules.isEmpty()) {
+        const QString part = schema::partName(ref.cls, ref.part);
+        if (const auto tinter = m_theme->tinterFor(ref.sub.toLower(), ref.cls.toLower(), part,
+                                                   schema::stateName(ref.cls, part, ref.state)))
+            tinter->apply(crop, keyed ? QSet<QRgb>{key & 0x00ffffffu} : QSet<QRgb>());
+    }
     QImage frame(crop.size(), QImage::Format_ARGB32_Premultiplied);
     for (int y = 0; y < crop.height(); ++y) {
         const auto *src = reinterpret_cast<const QRgb *>(crop.constScanLine(y));

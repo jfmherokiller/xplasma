@@ -40,17 +40,20 @@ public:
     static std::shared_ptr<const Theme> fromData(const QByteArray &file, const QString &variant = QString(),
                                                  QString *error = nullptr);
     // The same style with its colours moved by `spec` (tint.h): each section's
-    // colour properties by the tint its rule gives it, each bitmap -- as it's
-    // decoded -- by the most specific section drawing with it. Never the colour
-    // keys (TransparentColor), which must stay exact. Shares `base`'s data;
-    // cheap to make, so a tint can follow a slider. An identity spec gives
-    // `base` back.
+    // colour properties by the tint its rule gives it; its bitmaps by the
+    // renderer, each frame by the part and state it's cut for (tinterFor),
+    // so a strip's active and inactive frames can differ. Shares `base`'s
+    // data; cheap to make, so a tint can follow a slider. An identity spec
+    // gives `base` back.
     static std::shared_ptr<const Theme> tinted(const std::shared_ptr<const Theme> &base, const TintSpec &spec);
     static std::shared_ptr<const Theme> tinted(const std::shared_ptr<const Theme> &base, const Tint &tint)
     {
         return tinted(base, TintSpec::uniform(tint));
     }
     const TintSpec &tint() const { return m_spec; }
+    // The tint for a part in a state (names as the INI's, lower-case), null
+    // for none. Shared per distinct tint, so its colour memo is too.
+    std::shared_ptr<const Tinter> tinterFor(QStringView sub, QStringView cls, QStringView part, QStringView state) const;
 
     const VariantTable &variants() const { return m_variants; }
     QString variant() const { return m_variant; }
@@ -63,7 +66,7 @@ public:
     }
 
     // The bitmap an ImageFile-style property names ("Luna\Button.bmp"),
-    // decoded but without colour keying (that is the renderer's business).
+    // decoded but without colour keying or tint (the renderer's business).
     // Resource names are the path upper-cased with every non-alphanumeric
     // character turned into '_' ("LUNA_BUTTON_BMP").
     Dib bitmap(const QString &imageFile) const;
@@ -78,9 +81,8 @@ private:
     Ini m_ini;
     QHash<QString, QByteArray> m_bitmapData;    // resource name -> raw DIB
     TintSpec m_spec;                            // (a tinted copy's)
-    QHash<QString, std::shared_ptr<const Tinter>> m_bitmapTints;   // resource name -> its tint (null: none)
-    std::shared_ptr<const Tinter> m_otherBitmaps;   // ones no section names: the "*" rule's
-    QSet<QRgb> m_colourKeys;                    // 0x00RRGGBB
+    std::shared_ptr<const Theme> m_untinted;    // (a tinted copy's: whose bitmaps it draws)
+    mutable QHash<QString, std::shared_ptr<const Tinter>> m_tinters;   // tint text -> its mapping
     mutable QMutex m_cacheLock;
     mutable QHash<QString, Dib> m_bitmaps;
 };

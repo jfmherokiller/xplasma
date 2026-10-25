@@ -108,11 +108,6 @@ bool isColourKey(const QString &property)
     return property == QLatin1String("transparentcolor") || property == QLatin1String("glyphtransparentcolor");
 }
 
-bool isImageProperty(const QString &property)
-{
-    return property.startsWith(QLatin1String("imagefile")) || property == QLatin1String("glyphimagefile");
-}
-
 // An "R G B" value: three numbers and nothing else (not a font's "Tahoma, 8").
 std::optional<QRgb> colourValue(const QString &value)
 {
@@ -144,49 +139,42 @@ std::shared_ptr<const Theme> Theme::tinted(const std::shared_ptr<const Theme> &b
     theme->m_variants = base->m_variants;
     theme->m_variant = base->m_variant;
     theme->m_bitmapData = base->m_bitmapData;   // (implicitly shared)
+    theme->m_untinted = base->m_untinted ? base->m_untinted : base;   // (its decoded bitmaps, shared)
     theme->m_spec = spec;
-    // One mapping per distinct tint (each memoises its colours).
-    QHash<QString, std::shared_ptr<const Tinter>> tinters;
-    auto tinterFor = [&](const Tint &t) -> std::shared_ptr<const Tinter> {
-        if (t.isIdentity())
-            return nullptr;
-        auto &slot = tinters[t.toString()];
-        if (!slot)
-            slot = std::make_shared<Tinter>(t);
-        return slot;
-    };
-    theme->m_otherBitmaps = tinterFor(spec.forSection(u"", u"", u"", u"").first);
-    QHash<QString, int> bitmapScore;   // resource -> how specifically its tint was chosen
+    // The colour properties, by their section's rule. (Bitmaps: the
+    // renderer, frame by frame -- tinterFor.)
     QHash<SectionKey, Properties> sections = base->m_ini.sections();
     for (auto it = sections.begin(); it != sections.end(); ++it) {
         const SectionKey &key = it.key();
         const bool sysMetrics = key.cls == QLatin1String("sysmetrics");
-        const auto [sectionTint, sectionScore] = spec.forSection(key.sub, key.cls, key.part, key.state);
         for (auto p = it.value().begin(); p != it.value().end(); ++p) {
-            if (isColourKey(p.key())) {
-                if (const auto c = colourValue(p.value()))
-                    theme->m_colourKeys.insert(*c & 0x00ffffffu);
-            } else if (isImageProperty(p.key())) {
-                // (A bitmap two sections draw with: the more specific one's tint.)
-                const QString name = resourceName(p.value());
-                if (sectionScore > bitmapScore.value(name, -2)) {
-                    bitmapScore.insert(name, sectionScore);
-                    theme->m_bitmapTints.insert(name, tinterFor(sectionTint));
-                }
-            } else if (sysMetrics || p.key().endsWith(QLatin1String("color"))) {
-                // ([SysMetrics] colours one by one: "sysmetrics.activecaption".)
-                const Tint t = sysMetrics ? spec.forSection(u"", key.cls, p.key(), u"").first : sectionTint;
-                if (const auto c = colourValue(p.value()); c && !t.isIdentity()) {
-                    const QRgb out = tinterFor(t)->apply(*c);
-                    p.value() = QStringLiteral("%1 %2 %3").arg(qRed(out)).arg(qGreen(out)).arg(qBlue(out));
-                }
+            if (isColourKey(p.key()) || !(sysMetrics || p.key().endsWith(QLatin1String("color"))))
+                continue;
+            // ([SysMetrics] colours one by one: "sysmetrics.activecaption".)
+            const auto tinter = sysMetrics ? theme->tinterFor(u"", key.cls, p.key(), u"")
+                                           : theme->tinterFor(key.sub, key.cls, key.part, key.state);
+            if (const auto c = colourValue(p.value()); c && tinter) {
+                const QRgb out = tinter->apply(*c);
+                p.value() = QStringLiteral("%1 %2 %3").arg(qRed(out)).arg(qGreen(out)).arg(qBlue(out));
             }
         }
     }
-    // (Magenta keys a part even where no TransparentColor says so: the default.)
-    theme->m_colourKeys.insert(0x00ff00ffu);
     theme->m_ini = Ini::fromSections(std::move(sections));
     return theme;
+}
+
+std::shared_ptr<const Tinter> Theme::tinterFor(QStringView sub, QStringView cls, QStringView part, QStringView state) const
+{
+    if (m_spec.rules.isEmpty())
+        return nullptr;
+    const Tint t = m_spec.forSection(sub, cls, part, state).first;
+    if (t.isIdentity())
+        return nullptr;
+    QMutexLocker lock(&m_cacheLock);
+    auto &slot = m_tinters[t.toString()];
+    if (!slot)
+        slot = std::make_shared<Tinter>(t);
+    return slot;
 }
 
 QString Theme::resourceName(const QString &imageFile)
@@ -209,17 +197,14 @@ QStringList Theme::bitmapNames() const
 
 Dib Theme::bitmap(const QString &imageFile) const
 {
+    if (m_untinted)
+        return m_untinted->bitmap(imageFile);
     const QString key = resourceName(imageFile);
     QMutexLocker lock(&m_cacheLock);
     auto cached = m_bitmaps.constFind(key);
     if (cached != m_bitmaps.cend())
         return cached.value();
-    Dib dib = decodeDib(m_bitmapData.value(key));
-    if (!m_spec.rules.isEmpty()) {
-        const auto named = m_bitmapTints.constFind(key);
-        if (const auto &tinter = named != m_bitmapTints.cend() ? named.value() : m_otherBitmaps)
-            tinter->apply(dib.image, m_colourKeys);
-    }
+    const Dib dib = decodeDib(m_bitmapData.value(key));
     m_bitmaps.insert(key, dib);
     return dib;
 }
