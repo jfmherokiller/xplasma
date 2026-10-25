@@ -114,6 +114,173 @@ QString Tint::toString() const
     return QStringLiteral("%1,%2,%3").arg(hue).arg(chroma).arg(lightness);
 }
 
+// --- specs ----------------------------------------------------------------------------
+
+namespace {
+
+QString formatNumber(double v)
+{
+    return QString::number(v, 'g', 6);
+}
+
+QString selectorText(const TintRule &r)
+{
+    QString s;
+    if (!r.sub.isEmpty())
+        s += r.sub + QLatin1String("::");
+    s += r.cls.isEmpty() ? QStringLiteral("*") : r.cls;
+    if (!r.part.isEmpty())
+        s += QLatin1Char('.') + r.part;
+    if (!r.state.isEmpty())
+        s += QLatin1Char('(') + r.state + QLatin1Char(')');
+    return s;
+}
+
+bool isAny(const QString &cls)
+{
+    return cls.isEmpty() || cls == QLatin1String("*");
+}
+
+} // namespace
+
+TintSpec TintSpec::uniform(const Tint &tint)
+{
+    TintSpec spec;
+    TintRule all;
+    all.cls = QStringLiteral("*");
+    all.tint = tint;
+    spec.rules.append(all);
+    TintRule start;
+    start.sub = QStringLiteral("start");
+    start.cls = QStringLiteral("button");
+    spec.rules.append(start);
+    for (const char *part : {"closebutton", "smallclosebutton", "mdiclosebutton"}) {
+        TintRule close;
+        close.cls = QStringLiteral("window");
+        close.part = QLatin1String(part);
+        spec.rules.append(close);
+    }
+    return spec;
+}
+
+std::optional<TintSpec> TintSpec::parse(const QString &text)
+{
+    if (!text.contains(QLatin1Char(':'))) {
+        if (text.trimmed().isEmpty())
+            return TintSpec();
+        if (const auto t = Tint::parse(text))
+            return uniform(*t);
+        return std::nullopt;
+    }
+    TintSpec spec;
+    for (const QString &chunk : text.split(QLatin1Char(';'))) {
+        if (chunk.trimmed().isEmpty())
+            continue;
+        // (The selector's own "::" isn't the separator: the last ':' is.)
+        const int colon = int(chunk.lastIndexOf(QLatin1Char(':')));
+        if (colon < 0 || (colon > 0 && chunk.at(colon - 1) == QLatin1Char(':')))
+            return std::nullopt;
+        TintRule rule;
+        const QString selector = chunk.left(colon).trimmed().toLower();
+        QString rest = selector;
+        if (const int sub = int(rest.indexOf(QLatin1String("::"))); sub >= 0) {
+            rule.sub = rest.left(sub);
+            rest = rest.mid(sub + 2);
+        }
+        if (const int open = int(rest.indexOf(QLatin1Char('('))); open >= 0) {
+            if (!rest.endsWith(QLatin1Char(')')))
+                return std::nullopt;
+            rule.state = rest.mid(open + 1, rest.size() - open - 2);
+            rest = rest.left(open);
+        }
+        if (const int dot = int(rest.indexOf(QLatin1Char('.'))); dot >= 0) {
+            rule.part = rest.mid(dot + 1);
+            rest = rest.left(dot);
+        }
+        rule.cls = rest.isEmpty() ? QStringLiteral("*") : rest;
+        for (const QString &word : chunk.mid(colon + 1).split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+            const int eq = int(word.indexOf(QLatin1Char('=')));
+            if (eq < 0)
+                continue;   // ("keep", and words a later build may add)
+            bool ok = false;
+            const double v = word.mid(eq + 1).toDouble(&ok);
+            if (!ok || !std::isfinite(v))
+                continue;
+            const QString key = word.left(eq).toLower();
+            if (key == QLatin1String("h"))
+                rule.tint.hue = std::clamp(v, -180.0, 180.0);
+            else if (key == QLatin1String("c"))
+                rule.tint.chroma = std::clamp(v, 0.0, 2.0);
+            else if (key == QLatin1String("l"))
+                rule.tint.lightness = std::clamp(v, -50.0, 50.0);
+        }
+        spec.rules.append(rule);
+    }
+    return spec;
+}
+
+QString TintSpec::toString() const
+{
+    QStringList out;
+    for (const TintRule &r : rules) {
+        const QString tint = r.tint.isIdentity() ? QStringLiteral("keep")
+                                                 : QStringLiteral("h=%1 c=%2 l=%3")
+                                                       .arg(formatNumber(r.tint.hue), formatNumber(r.tint.chroma),
+                                                            formatNumber(r.tint.lightness));
+        out << selectorText(r) + QLatin1String(": ") + tint;
+    }
+    return out.join(QLatin1String("; "));
+}
+
+bool TintSpec::isIdentity() const
+{
+    for (const TintRule &r : rules)
+        if (!r.tint.isIdentity())
+            return false;
+    return true;
+}
+
+std::pair<Tint, int> TintSpec::forSection(QStringView sub, QStringView cls, QStringView part, QStringView state) const
+{
+    std::pair<Tint, int> best{Tint(), -1};
+    for (const TintRule &r : rules) {
+        if ((!r.sub.isEmpty() && r.sub != sub) || (!isAny(r.cls) && r.cls != cls) || (!r.part.isEmpty() && r.part != part)
+            || (!r.state.isEmpty() && r.state != state))
+            continue;
+        const int score = (r.sub.isEmpty() ? 0 : 8) + (isAny(r.cls) ? 0 : 4) + (r.part.isEmpty() ? 0 : 2) + (r.state.isEmpty() ? 0 : 1);
+        if (score >= best.second)
+            best = {r.tint, score};
+    }
+    return best;
+}
+
+Tint TintSpec::base() const
+{
+    for (const TintRule &r : rules)
+        if (r.sub.isEmpty() && isAny(r.cls) && r.part.isEmpty() && r.state.isEmpty())
+            return r.tint;
+    return Tint();
+}
+
+TintSpec TintSpec::withBase(const Tint &tint) const
+{
+    if (rules.isEmpty())
+        return uniform(tint);
+    TintSpec spec = *this;
+    for (TintRule &r : spec.rules)
+        if (r.sub.isEmpty() && isAny(r.cls) && r.part.isEmpty() && r.state.isEmpty()) {
+            r.tint = tint;
+            return spec;
+        }
+    TintRule all;
+    all.cls = QStringLiteral("*");
+    all.tint = tint;
+    spec.rules.prepend(all);
+    return spec;
+}
+
+// --- the mapping ------------------------------------------------------------------------
+
 Tinter::Tinter(const Tint &tint)
     : m_tint(tint)
 {

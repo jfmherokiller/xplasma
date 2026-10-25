@@ -20,8 +20,8 @@ class QTimer;
 
 namespace xpl::editor {
 
-// Tell every running XPlasma plugin to draw in `tint` now (nothing saved).
-void sendTintPreview(const Tint &tint);
+// Tell every running XPlasma plugin to draw in `spec` now (nothing saved).
+void sendTintPreview(const TintSpec &spec);
 
 // A slider over a strip of colour: the style's own pointed thumb, pointing
 // into the strip, which sits in the style's progress-bar housing.
@@ -50,9 +50,10 @@ class TintDialog : public QDialog
 {
     Q_OBJECT
 public:
-    // `look` untinted; `tint` the one to start from (and to go back to on Cancel).
-    TintDialog(const Look &look, const Tint &tint, preview::Previewer *previewer, QWidget *parent = nullptr);
-    Tint tint() const;
+    // `look` untinted; `spec` the one to start from (and to go back to on
+    // Cancel). The sliders edit its "*" rule; its other rules are kept.
+    TintDialog(const Look &look, const TintSpec &spec, preview::Previewer *previewer, QWidget *parent = nullptr);
+    TintSpec tint() const;
 
     void done(int result) override;
 
@@ -62,7 +63,7 @@ private:
     void setTint(const Tint &tint);
 
     Look m_look;
-    Tint m_start;
+    TintSpec m_start;
     preview::Previewer *m_previewer;
     QColor m_reference;   // the style's title-bar colour, which the strips show tinted
     QLabel *m_sample;

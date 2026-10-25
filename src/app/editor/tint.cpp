@@ -18,11 +18,11 @@
 
 namespace xpl::editor {
 
-void sendTintPreview(const Tint &tint)
+void sendTintPreview(const TintSpec &spec)
 {
     QDBusMessage signal = QDBusMessage::createSignal(QStringLiteral("/fyi/hotsocket/xplasma/Look"),
                                                      QStringLiteral("fyi.hotsocket.xplasma.Look"), QStringLiteral("TintPreview"));
-    signal << tint.hue << tint.chroma << tint.lightness;
+    signal << spec.toString();
     QDBusConnection::sessionBus().send(signal);
 }
 
@@ -123,10 +123,10 @@ Tint fromSliders(int hue, int chroma, int lightness)
 
 } // namespace
 
-TintDialog::TintDialog(const Look &look, const Tint &tint, preview::Previewer *previewer, QWidget *parent)
+TintDialog::TintDialog(const Look &look, const TintSpec &spec, preview::Previewer *previewer, QWidget *parent)
     : QDialog(parent)
-    , m_look(look.tinted(Tint()))
-    , m_start(tint)
+    , m_look(look.tinted(TintSpec()))
+    , m_start(spec)
     , m_previewer(previewer)
 {
     setWindowTitle(QStringLiteral("Tint"));
@@ -189,14 +189,14 @@ TintDialog::TintDialog(const Look &look, const Tint &tint, preview::Previewer *p
     m_timer->setInterval(30);
     connect(m_timer, &QTimer::timeout, this, &TintDialog::flush);
 
-    setTint(tint);
+    setTint(spec.base());
     m_timer->stop();
     flush();   // (the sample from the start; not yet shown, so nothing sent)
 }
 
-Tint TintDialog::tint() const
+TintSpec TintDialog::tint() const
 {
-    return fromSliders(m_hue->value(), m_chroma->value(), m_lightness->value());
+    return m_start.withBase(fromSliders(m_hue->value(), m_chroma->value(), m_lightness->value()));
 }
 
 void TintDialog::setTint(const Tint &tint)
@@ -213,7 +213,7 @@ void TintDialog::setTint(const Tint &tint)
 
 void TintDialog::changed()
 {
-    const Tint t = tint();
+    const Tint t = fromSliders(m_hue->value(), m_chroma->value(), m_lightness->value());
     m_hueValue->setText(QStringLiteral("%1%2°").arg(t.hue > 0 ? QStringLiteral("+") : QString()).arg(t.hue));
     m_chromaValue->setText(QStringLiteral("%1%").arg(m_chroma->value()));
     m_lightnessValue->setText(QStringLiteral("%1%2").arg(t.lightness > 0 ? QStringLiteral("+") : QString()).arg(t.lightness));
@@ -229,7 +229,7 @@ void TintDialog::changed()
 
 void TintDialog::flush()
 {
-    const Tint t = tint();
+    const TintSpec t = tint();
     m_sample->setPixmap(QPixmap::fromImage(m_previewer->appearance(m_look.tinted(t), preview::kAppearanceSize,
                                                                    m_look.system.colour(u"Background"))));
     // (Not from a screenshot run: that one's never on screen.)

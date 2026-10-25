@@ -120,7 +120,7 @@ XPlasmaStyle::XPlasmaStyle()
         // tint chosen lands in xplasmarc, for apps started later).
         QDBusConnection::sessionBus().connect(QString(), QStringLiteral("/fyi/hotsocket/xplasma/Look"),
                                               QStringLiteral("fyi.hotsocket.xplasma.Look"), QStringLiteral("TintPreview"),
-                                              this, SLOT(previewTint(double, double, double)));
+                                              this, SLOT(previewTint(QString)));
     }
 }
 
@@ -146,21 +146,18 @@ void XPlasmaStyle::reloadIfChanged()
     refreshWidgets();
 }
 
-void XPlasmaStyle::previewTint(double hue, double chroma, double lightness)
+void XPlasmaStyle::previewTint(const QString &spec)
 {
-    xpl::Tint tint;
-    tint.hue = std::clamp(hue, -180.0, 180.0);
-    tint.chroma = std::clamp(chroma, 0.0, 2.0);
-    tint.lightness = std::clamp(lightness, -50.0, 50.0);
-    applyTint(tint);
+    if (const auto parsed = xpl::TintSpec::parse(spec))
+        applyTint(*parsed);
 }
 
-void XPlasmaStyle::applyTint(const xpl::Tint &tint)
+void XPlasmaStyle::applyTint(const xpl::TintSpec &spec)
 {
-    if (!m_base || tint == m_tint)
+    if (!m_base || spec == m_tint)
         return;
-    m_tint = tint;
-    m_renderer = std::make_unique<xpl::Renderer>(xpl::Theme::tinted(m_base, tint));
+    m_tint = spec;
+    m_renderer = std::make_unique<xpl::Renderer>(xpl::Theme::tinted(m_base, spec));
     m_cache.clear();
     refreshWidgets();
 }

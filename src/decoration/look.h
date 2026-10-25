@@ -31,7 +31,8 @@ std::shared_ptr<const Look> currentLook();
 
 // Says when the look changes under the decorations without a reconfigure:
 // a tint preview (fyi.hotsocket.xplasma.Look.TintPreview on the session bus,
-// sent while Properties' tint sliders move). One for the whole plugin.
+// a TintSpec's text, sent while Properties' tint is edited). One for the
+// whole plugin.
 class LookEvents : public QObject
 {
     Q_OBJECT
@@ -42,7 +43,7 @@ public:
 Q_SIGNALS:
     void changed();
 private Q_SLOTS:
-    void previewTint(double hue, double chroma, double lightness);
+    void previewTint(const QString &spec);
 private:
     LookEvents();
 };

@@ -172,7 +172,7 @@ DisplayProperties::DisplayProperties(QWidget *parent)
     // Open on what's applied now.
     const State state = State::load();
     m_loading = true;
-    m_tint = Tint::parse(state.settings.value(QLatin1String(kTintKey)).toString()).value_or(Tint());
+    m_tint = TintSpec::parse(state.settings.value(QLatin1String(kTintKey)).toString()).value_or(TintSpec());
     if (state.appliedKind == QLatin1String("classic")) {
         if (const auto s = schemes::load(state.scheme))
             m_scheme = *s;
@@ -1090,7 +1090,7 @@ bool DisplayProperties::saveScreenshots(const QString &dir)
         // (Turned a little, so the sliders and sample show what tinting does.)
         Tint sample;
         sample.hue = 50;
-        TintDialog tint(look(), sample, &m_previewer, this);
+        TintDialog tint(look(), TintSpec::uniform(sample), &m_previewer, this);
         tint.setAttribute(Qt::WA_DontShowOnScreen);
         tint.show();
         QApplication::processEvents();

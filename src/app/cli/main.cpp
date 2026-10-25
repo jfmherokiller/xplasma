@@ -3,7 +3,7 @@
 //
 //   xplasma --version
 //   xplasma list [--json]      the library: visual styles, themes, Classic schemes
-//   xplasma apply LOOK [--no-widgets] [--no-taskbar] [--no-icons] [--no-sounds] [--no-wallpaper] [--tint H,C,L]
+//   xplasma apply LOOK [--no-widgets] [--no-taskbar] [--no-icons] [--no-sounds] [--no-wallpaper] [--tint TINT]
 //                              put a look on the running desktop
 //   xplasma widgets LOOK       only Qt apps' widgets
 //   xplasma reset              Plasma's default look back, XPlasma's gone
@@ -217,9 +217,11 @@ int apply(const QString &name, const QCommandLineParser &parser)
         return 1;
     }
     if (parser.isSet(QStringLiteral("tint"))) {
-        const auto tint = Tint::parse(parser.value(QStringLiteral("tint")));
+        const auto tint = TintSpec::parse(parser.value(QStringLiteral("tint")));
         if (!tint) {
-            err() << "xplasma: --tint takes HUE,COLOR,LIGHTNESS (e.g. 50,1,0)" << Qt::endl;
+            err() << "xplasma: --tint takes HUE,COLOR,LIGHTNESS (e.g. 50,1,0), or rules "
+                     "(e.g. \"*: h=50; start::button: keep; window.caption: h=-30 c=1.4\")"
+                  << Qt::endl;
             return 1;
         }
         look = look->tinted(*tint);
@@ -547,8 +549,9 @@ int main(int argc, char **argv)
     const QCommandLineOption outOption(QStringLiteral("out"), QStringLiteral("Where build writes."), QStringLiteral("DIR"));
     parser.addOption(outOption);
     parser.addOption(QCommandLineOption(QStringLiteral("tint"),
-                                        QStringLiteral("apply: a visual style's colours turned: hue degrees, color factor, lightness (e.g. 50,1,0)."),
-                                        QStringLiteral("H,C,L")));
+                                        QStringLiteral("apply: a visual style's colours turned: hue degrees, color factor, lightness "
+                                                       "(e.g. 50,1,0); or per part, as rules (core/tint.h)."),
+                                        QStringLiteral("TINT")));
     parser.process(app);
 
     const QStringList args = parser.positionalArguments();

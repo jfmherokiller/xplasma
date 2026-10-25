@@ -36,6 +36,54 @@ struct Tint
     bool operator!=(const Tint &o) const { return !(*this == o); }
 };
 
+// Which tint each part of a style takes: rules, each a selector in the
+// style INI's own section syntax and a tint, the most specific matching rule
+// winning (a later one among equals). In text -- xplasmarc's Tint=, and the
+// live preview signal -- rules are separated by ';':
+//
+//   *: h=50 c=1 l=0; start::button: keep; window.closebutton: keep
+//
+// A selector is [sub::]class[.part][(state)], a piece left out matching any;
+// "*" is every class. [SysMetrics] colours are parts of "sysmetrics"
+// ("sysmetrics.activecaption"). A tint is key=value words -- h (hue), c
+// (chroma), l (lightness) -- or "keep" (none); keys this build doesn't know
+// are passed over, so a later one can add to the form.
+struct TintRule
+{
+    QString sub, cls, part, state;   // lower-case; empty matches any; cls "*" too
+    Tint tint;
+
+    bool operator==(const TintRule &o) const
+    {
+        return sub == o.sub && cls == o.cls && part == o.part && state == o.state && tint == o.tint;
+    }
+};
+
+class TintSpec
+{
+public:
+    // Everything in `tint`, but XP's green Start button and red Close
+    // buttons, which keep their colours.
+    static TintSpec uniform(const Tint &tint);
+    // The text form above; or, as first written, "hue,chroma,lightness"
+    // (taken as uniform()).
+    static std::optional<TintSpec> parse(const QString &text);
+    QString toString() const;
+
+    bool isIdentity() const;
+    // The tint for a section of the INI (its pieces lower-case), and how
+    // specifically it was chosen (higher: more; -1: no rule, no tint).
+    std::pair<Tint, int> forSection(QStringView sub, QStringView cls, QStringView part, QStringView state) const;
+    // The "*" rule's tint: what a single set of sliders edits.
+    Tint base() const;
+    // The same spec with the "*" rule's tint replaced (or added).
+    TintSpec withBase(const Tint &tint) const;
+
+    QList<TintRule> rules;
+    bool operator==(const TintSpec &o) const { return rules == o.rules; }
+    bool operator!=(const TintSpec &o) const { return !(*this == o); }
+};
+
 // A tint's mapping, memoised per colour (a style draws with far fewer colours
 // than it has pixels). Thread-safe.
 class Tinter

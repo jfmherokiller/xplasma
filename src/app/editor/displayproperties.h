@@ -115,7 +115,7 @@ private:
     StartButtonExtras m_startExtras, m_appliedStartExtras;
     // A visual style's tint, as edited (Tint...); and whether any running
     // window was shown one live.
-    Tint m_tint;
+    TintSpec m_tint;
     bool m_tintPreviewed = false;
     QHash<QString, QList<CursorFrame>> m_cursorCache;   // file ("" + role: the default) -> frames
     int m_previewFrame = 0;

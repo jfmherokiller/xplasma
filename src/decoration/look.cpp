@@ -21,8 +21,8 @@ struct Loaded
     std::pair<QString, QString> theme;          // (path, variant)
     std::optional<ClassicScheme> scheme;        // Windows Classic's
     std::shared_ptr<const Theme> base;          // a visual style's
-    Tint tint;
-    std::optional<Tint> preview;                // while Properties' sliders move
+    TintSpec tint;
+    std::optional<TintSpec> preview;            // while Properties' tint is edited
     std::shared_ptr<const Look> look;
 };
 
@@ -69,7 +69,7 @@ std::shared_ptr<const Look> currentLook()
     // path and variant are what's compared.)
     Loaded &l = loaded();
     const auto now = configuredTheme();
-    const Tint tint = l.preview.value_or(configuredTint());
+    const TintSpec tint = l.preview.value_or(configuredTint());
     if (!l.look || now != l.theme) {
         l.theme = now;
         l.tint = tint;
@@ -86,7 +86,7 @@ LookEvents::LookEvents()
 {
     QDBusConnection::sessionBus().connect(QString(), QStringLiteral("/fyi/hotsocket/xplasma/Look"),
                                           QStringLiteral("fyi.hotsocket.xplasma.Look"), QStringLiteral("TintPreview"),
-                                          this, SLOT(previewTint(double, double, double)));
+                                          this, SLOT(previewTint(QString)));
 }
 
 LookEvents *LookEvents::instance()
@@ -100,13 +100,12 @@ void LookEvents::endPreview()
     loaded().preview.reset();
 }
 
-void LookEvents::previewTint(double hue, double chroma, double lightness)
+void LookEvents::previewTint(const QString &spec)
 {
-    Tint t;
-    t.hue = std::clamp(hue, -180.0, 180.0);
-    t.chroma = std::clamp(chroma, 0.0, 2.0);
-    t.lightness = std::clamp(lightness, -50.0, 50.0);
-    loaded().preview = t;
+    const auto parsed = TintSpec::parse(spec);
+    if (!parsed)
+        return;
+    loaded().preview = *parsed;
     Q_EMIT changed();
 }
 

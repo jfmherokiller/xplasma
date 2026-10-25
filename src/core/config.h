@@ -24,9 +24,9 @@ QString xplasmarcPath();
 // overrides it per process, for tests and previews.
 std::pair<QString, QString> configuredTheme();
 
-// The tint it says to draw the style in ([Theme] Tint=hue,chroma,lightness;
-// tint.h), the identity when none. XPLASMA_TINT overrides it per process.
-Tint configuredTint();
+// The tint it says to draw the style in ([Theme] Tint=, a TintSpec's text;
+// tint.h), none when it has none. XPLASMA_TINT overrides it per process.
+TintSpec configuredTint();
 
 // Windows Classic: the colour scheme a .theme holds. [XPlasma] ScrollWidth
 // overrides NonclientMetrics' scroll bar size (what the Python app writes).

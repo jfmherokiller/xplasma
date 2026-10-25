@@ -103,17 +103,6 @@ std::shared_ptr<const Theme> Theme::fromData(const QByteArray &file, const QStri
 
 namespace {
 
-// The parts that keep their own colours under a tint: XP's green Start
-// button and red Close buttons.
-bool keepsColours(const SectionKey &key)
-{
-    if (key.sub == QLatin1String("start") && key.cls == QLatin1String("button"))
-        return true;
-    return key.cls == QLatin1String("window")
-           && (key.part == QLatin1String("closebutton") || key.part == QLatin1String("smallclosebutton")
-               || key.part == QLatin1String("mdiclosebutton"));
-}
-
 bool isColourKey(const QString &property)
 {
     return property == QLatin1String("transparentcolor") || property == QLatin1String("glyphtransparentcolor");
@@ -147,30 +136,49 @@ std::optional<QRgb> colourValue(const QString &value)
 
 } // namespace
 
-std::shared_ptr<const Theme> Theme::tinted(const std::shared_ptr<const Theme> &base, const Tint &tint)
+std::shared_ptr<const Theme> Theme::tinted(const std::shared_ptr<const Theme> &base, const TintSpec &spec)
 {
-    if (!base || tint.isIdentity())
+    if (!base || spec.isIdentity())
         return base;
     std::shared_ptr<Theme> theme(new Theme);
     theme->m_variants = base->m_variants;
     theme->m_variant = base->m_variant;
     theme->m_bitmapData = base->m_bitmapData;   // (implicitly shared)
-    theme->m_tinter = std::make_shared<Tinter>(tint);
+    theme->m_spec = spec;
+    // One mapping per distinct tint (each memoises its colours).
+    QHash<QString, std::shared_ptr<const Tinter>> tinters;
+    auto tinterFor = [&](const Tint &t) -> std::shared_ptr<const Tinter> {
+        if (t.isIdentity())
+            return nullptr;
+        auto &slot = tinters[t.toString()];
+        if (!slot)
+            slot = std::make_shared<Tinter>(t);
+        return slot;
+    };
+    theme->m_otherBitmaps = tinterFor(spec.forSection(u"", u"", u"", u"").first);
+    QHash<QString, int> bitmapScore;   // resource -> how specifically its tint was chosen
     QHash<SectionKey, Properties> sections = base->m_ini.sections();
     for (auto it = sections.begin(); it != sections.end(); ++it) {
-        const bool keep = keepsColours(it.key());
-        const bool sysMetrics = it.key().cls == QLatin1String("sysmetrics");
+        const SectionKey &key = it.key();
+        const bool sysMetrics = key.cls == QLatin1String("sysmetrics");
+        const auto [sectionTint, sectionScore] = spec.forSection(key.sub, key.cls, key.part, key.state);
         for (auto p = it.value().begin(); p != it.value().end(); ++p) {
             if (isColourKey(p.key())) {
                 if (const auto c = colourValue(p.value()))
                     theme->m_colourKeys.insert(*c & 0x00ffffffu);
             } else if (isImageProperty(p.key())) {
-                if (keep)
-                    theme->m_untinted.insert(resourceName(p.value()));
-            } else if (!keep && (sysMetrics || p.key().endsWith(QLatin1String("color")))) {
-                if (const auto c = colourValue(p.value())) {
-                    const QRgb t = theme->m_tinter->apply(*c);
-                    p.value() = QStringLiteral("%1 %2 %3").arg(qRed(t)).arg(qGreen(t)).arg(qBlue(t));
+                // (A bitmap two sections draw with: the more specific one's tint.)
+                const QString name = resourceName(p.value());
+                if (sectionScore > bitmapScore.value(name, -2)) {
+                    bitmapScore.insert(name, sectionScore);
+                    theme->m_bitmapTints.insert(name, tinterFor(sectionTint));
+                }
+            } else if (sysMetrics || p.key().endsWith(QLatin1String("color"))) {
+                // ([SysMetrics] colours one by one: "sysmetrics.activecaption".)
+                const Tint t = sysMetrics ? spec.forSection(u"", key.cls, p.key(), u"").first : sectionTint;
+                if (const auto c = colourValue(p.value()); c && !t.isIdentity()) {
+                    const QRgb out = tinterFor(t)->apply(*c);
+                    p.value() = QStringLiteral("%1 %2 %3").arg(qRed(out)).arg(qGreen(out)).arg(qBlue(out));
                 }
             }
         }
@@ -207,8 +215,11 @@ Dib Theme::bitmap(const QString &imageFile) const
     if (cached != m_bitmaps.cend())
         return cached.value();
     Dib dib = decodeDib(m_bitmapData.value(key));
-    if (m_tinter && !m_untinted.contains(key))
-        m_tinter->apply(dib.image, m_colourKeys);
+    if (!m_spec.rules.isEmpty()) {
+        const auto named = m_bitmapTints.constFind(key);
+        if (const auto &tinter = named != m_bitmapTints.cend() ? named.value() : m_otherBitmaps)
+            tinter->apply(dib.image, m_colourKeys);
+    }
     m_bitmaps.insert(key, dib);
     return dib;
 }

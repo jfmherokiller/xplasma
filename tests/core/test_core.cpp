@@ -348,6 +348,28 @@ int main(int, char **argv)
         CHECK(img.pixel(1, 0) != lunaBlue);
     }
 
+    // Tint specs: rules by section, the most specific winning.
+    {
+        const auto legacy = TintSpec::parse(QStringLiteral("50,1,0"));
+        CHECK(legacy && legacy->base().hue == 50);
+        CHECK(legacy && legacy->forSection(u"start", u"button", u"", u"").first.isIdentity());
+        CHECK(legacy && legacy->forSection(u"", u"window", u"closebutton", u"hot").first.isIdentity());
+        CHECK(legacy && legacy->forSection(u"", u"window", u"caption", u"").first.hue == 50);
+        const auto spec = TintSpec::parse(
+            QStringLiteral("*: h=50 c=1 l=0; window: h=10; window.caption(active): h=-30 c=1.5 future=7 wobble; start::button: keep"));
+        CHECK(spec && spec->rules.size() == 4);
+        CHECK(spec && spec->forSection(u"", u"button", u"pushbutton", u"").first.hue == 50);
+        CHECK(spec && spec->forSection(u"", u"window", u"frameleft", u"").first.hue == 10);
+        CHECK(spec && spec->forSection(u"", u"window", u"caption", u"active").first.hue == -30);
+        CHECK(spec && spec->forSection(u"", u"window", u"caption", u"active").first.chroma == 1.5);
+        CHECK(spec && spec->forSection(u"start", u"button", u"", u"").first.isIdentity());
+        CHECK(spec && TintSpec::parse(spec->toString()) == spec);
+        CHECK(spec && spec->withBase(Tint()).forSection(u"", u"button", u"", u"").first.isIdentity());
+        CHECK(spec && spec->withBase(Tint()).forSection(u"", u"window", u"frameleft", u"").first.hue == 10);
+        CHECK(TintSpec::parse(QString()) && TintSpec::parse(QString())->isIdentity());
+        CHECK(!TintSpec::parse(QStringLiteral("nonsense")));
+    }
+
     // A tinted style (Luna, where Setup imported it): colours moved, fonts
     // not, the Start and Close buttons' art kept, colour keys exact.
     const QString luna = QDir::homePath() + QLatin1String("/.local/share/xplasma/assets/themes/Luna/luna.msstyles");
@@ -356,7 +378,7 @@ int main(int, char **argv)
         turn.hue = 120;
         CHECK(Theme::tinted(base, Tint()) == base);
         const auto tinted = Theme::tinted(base, turn);
-        CHECK(tinted->tint() == turn);
+        CHECK(tinted->tint() == TintSpec::uniform(turn));
         auto sys = [](const Theme &t, const char *name) {
             return t.property(u"sysmetrics", u"", u"", QString::fromLatin1(name)).value_or(QString());
         };
@@ -383,6 +405,15 @@ int main(int, char **argv)
                     }
         }
         CHECK(keys == kept);
+        // One part alone: the caption turns, push buttons don't.
+        const auto captionOnly = Theme::tinted(base, *TintSpec::parse(QStringLiteral("window.caption: h=120")));
+        const QString push = prop(*base, "", "button", "pushbutton", "imagefile");
+        CHECK(captionOnly->bitmap(caption).image != base->bitmap(caption).image);
+        CHECK(captionOnly->bitmap(push).image == base->bitmap(push).image);
+        CHECK(sys(*captionOnly, "activecaption") == sys(*base, "activecaption"));
+        const auto sysOnly = Theme::tinted(base, *TintSpec::parse(QStringLiteral("sysmetrics.activecaption: h=120")));
+        CHECK(sys(*sysOnly, "activecaption") != sys(*base, "activecaption"));
+        CHECK(sys(*sysOnly, "hilight") == sys(*base, "hilight"));
     } else {
         QTextStream(stdout) << "skip: no Luna at " << luna << " (the tinted-style checks)\n";
     }

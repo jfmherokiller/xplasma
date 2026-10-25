@@ -94,6 +94,12 @@ Wayland first; X11 is second-class.
   move, `fyi.hotsocket.xplasma.Look.TintPreview` on the session bus has the
   style (every app) and the decoration (KWin) re-wrap it at once. What only
   Apply changes: the taskbar art, GTK, and KDE's colour scheme (the palette).
+- **What's hard to replace takes its settings as data, per part.** The
+  decoration only updates at a login, so nothing a later UI might want is
+  hard-coded in it. A tint is a spec of rules by INI section
+  (`*: h=50; window.caption: h=-30 c=1.4; start::button: keep`, core/tint.h),
+  the most specific winning, unknown words passed over; even XP's green
+  Start and red Close are default rules the app writes, not plugin code.
 - **Classic is ours.** Windows Classic schemes are drawn by our own code,
   with all of a scheme's colours and NONCLIENTMETRICS sizes, rather than
   borrowed from Qt's Windows style.
