@@ -130,7 +130,10 @@ QImage Previewer::windows(const Look &look, QSize size, const QImage &behind)
     layout->addWidget(ok, 0, Qt::AlignHCenter);
     QMdiSubWindow *message = window(QStringLiteral("Message Box"), box, QRect(w / 2 - 70, h / 2 - 20, 150, 90));
     message->setWindowFlags(Qt::SubWindow | Qt::WindowTitleHint | Qt::WindowSystemMenuHint);
-    message->setGeometry(QRect(w / 2 - 70, h / 2 - 10, 150, 86));
+    // (Tall enough for its text and a whole button: a fixed height squashed
+    // the button whenever the caption or the font was a little larger.)
+    const int messageHeight = qMax(86, message->sizeHint().height());
+    message->setGeometry(QRect(w / 2 - 70, qMin(h / 2 - 10, h - messageHeight - 4), 150, messageHeight));
     message->show();
     area.setAttribute(Qt::WA_DontShowOnScreen);
     area.show();
