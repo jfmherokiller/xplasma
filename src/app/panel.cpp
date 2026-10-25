@@ -139,7 +139,11 @@ void styleArt(const Look &look, PanelArt &art)
         const QImage img = r.background(tray, QSize(200, H));
         const QMargins m = r.margins(tray, u"sizingmargins");
         art.trayColour = average(img);
-        frame(art.tray, QStringLiteral("tray-"), img, m, tilePeriod(r, tray), QMargins(r.contentMargins(tray).left(), 0, 0, 0));
+        // (Open on the right, its middle the one column the clock starts on:
+        // Luna's tray darkens to the right, and its right end beside the
+        // clock's start was a step.)
+        frame(art.tray, QStringLiteral("tray-"), img.copy(0, 0, m.left() + 1, H), QMargins(m.left(), m.top(), 0, m.bottom()), 0,
+              QMargins(r.contentMargins(tray).left(), 0, 0, 0));
         frame(art.tray, QStringLiteral("clock-"), img.copy(m.left(), 0, img.width() - m.left(), H), QMargins(0, m.top(), m.right(), m.bottom()),
               tilePeriod(r, tray));
         for (const auto &[prefix, sub] : {std::pair("expand-", "traynotifyhoriz"), std::pair("collapse-", "traynotifyhorizopen")}) {
