@@ -1340,6 +1340,9 @@ private Q_SLOTS:
         const auto m = width.match(js);
         QVERIFY2(m.hasMatch(), qPrintable(js.left(300)));
         QVERIFY(m.captured(1).toInt() > 99);   // wider than XP's "start"
+        // Every image named for its content: a running Start menu caches by URL.
+        QVERIFY(js.contains(QLatin1String("/button-logoff-")) && !js.contains(QLatin1String("/button-logoff.png")));
+        QVERIFY(!js.contains(QLatin1String("/logoff.png")));
 
         // Previewed, live: only for the look applied; the button's images new
         // (beside the applied theme), the applied one handed back after.

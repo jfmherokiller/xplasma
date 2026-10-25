@@ -11,7 +11,10 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
+#include <QFileInfo>
+#include <QHash>
 #include <QImage>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <QUrl>
@@ -37,6 +40,46 @@ bool installPackage(const QString &resource, const QString &plasmoids, const cha
     if (!pkg.ok() && error)
         *error = pkg.error();
     return pkg.ok();
+}
+
+// Every image the theme names in `directory` renamed for its content
+// ("logoff.png" -> "logoff-1a2b3c4d.png") and the theme's URLs to match. A
+// running Start menu caches images by URL, so a file rewritten under its old
+// name went on showing as it was (a re-applied Log Off button, until the
+// shell restarted).
+QJsonValue stampFiles(const QJsonValue &value, const QDir &directory, QHash<QString, QString> &renamed)
+{
+    if (value.isObject()) {
+        QJsonObject o = value.toObject();
+        for (auto it = o.begin(); it != o.end(); ++it)
+            it.value() = stampFiles(it.value(), directory, renamed);
+        return o;
+    }
+    if (value.isArray()) {
+        QJsonArray a = value.toArray();
+        for (auto it = a.begin(); it != a.end(); ++it)
+            *it = stampFiles(*it, directory, renamed);
+        return a;
+    }
+    const QUrl url(value.toString());
+    if (!value.isString() || !url.isLocalFile() || !url.path().endsWith(QLatin1String(".png")))
+        return value;
+    const QFileInfo file(url.toLocalFile());
+    if (file.absolutePath() != directory.absolutePath())
+        return value;
+    QString &to = renamed[file.absoluteFilePath()];
+    if (to.isEmpty()) {
+        QFile f(file.absoluteFilePath());
+        if (!f.open(QIODevice::ReadOnly))
+            return value;
+        to = directory.filePath(QStringLiteral("%1-%2.png").arg(file.completeBaseName(), QString::number(qHash(f.readAll()), 16)));
+        f.close();
+        if (to != file.absoluteFilePath() && !QFile::rename(file.absoluteFilePath(), to)) {
+            to = file.absoluteFilePath();
+            return value;
+        }
+    }
+    return QUrl::fromLocalFile(to).toString();
 }
 
 // XP gave every new account one of its pictures (All Users\Application
@@ -125,6 +168,8 @@ QJsonObject writeStartTheme(const Look &look, const QString &directory, QString 
     theme.insert(QStringLiteral("look"), look.name);
     if (const QString picture = writeUserPicture(directory); !picture.isEmpty())
         theme.insert(QStringLiteral("userPicture"), picture);
+    QHash<QString, QString> renamed;
+    theme = stampFiles(theme, QDir(directory), renamed).toObject();
     QSaveFile out(QDir(directory).filePath(QStringLiteral("theme.json")));
     if (!out.open(QIODevice::WriteOnly) || out.write(QJsonDocument(theme).toJson()) < 0 || !out.commit()) {
         if (error)
