@@ -113,6 +113,7 @@ private:
     ColourSlider *m_hue, *m_chroma, *m_lightness;
     QLabel *m_hueValue, *m_chromaValue, *m_lightnessValue;
     QLineEdit *m_hex;
+    bool m_fromHex = false;   // (a change typed into m_hex, which it doesn't overwrite)
     CustomColours *m_custom;
 };
 

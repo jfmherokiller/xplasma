@@ -401,7 +401,9 @@ void ColourPicker::hexEdited()
     if (!c.isValid())
         return;
     const int cursor = m_hex->cursorPosition();
+    m_fromHex = true;
     setLch(toLch(c.rgb()));
+    m_fromHex = false;
     m_hex->setCursorPosition(cursor);
 }
 
@@ -414,8 +416,9 @@ void ColourPicker::showColour()
     m_hueValue->setText(QStringLiteral("%1°").arg(m_hue->value()));
     m_chromaValue->setText(QString::number(m_chroma->value()));
     m_lightnessValue->setText(QString::number(m_lightness->value()));
-    // (Not while it's being typed in: the typing is what moved the sliders.)
-    if (!m_hex->hasFocus())
+    // (Not from its own typing, which is what moved the sliders. It has the
+    // focus from the start, so focus alone left it showing the first colour.)
+    if (!m_fromHex)
         m_hex->setText(m_colour.name());
     // Each strip: the colours along it, the other two held.
     const Lch at = m_lch;
