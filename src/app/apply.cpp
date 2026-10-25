@@ -437,6 +437,7 @@ static void primeSizeHints(const QString &widgets, const QString &cacheFile)
     }
     if (out.isEmpty())
         return;
+    QDir().mkpath(QFileInfo(cacheFile).absolutePath());
     QSaveFile f(cacheFile);
     if (f.open(QIODevice::WriteOnly) && f.write(out.toUtf8()) >= 0)
         f.commit();   // (a cache: failing to prime it isn't failing)
