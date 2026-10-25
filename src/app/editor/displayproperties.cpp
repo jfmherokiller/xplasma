@@ -33,6 +33,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QStyledItemDelegate>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTimer>
@@ -118,6 +119,49 @@ QLabel *sampleBox(QSize size)
     return label;
 }
 
+// XP's Customize list (measured, Mouse Properties > Pointers): a role's name
+// on the left, its pointer at its own size in a column at the right, rows
+// 34px tall. (The pointer: the item's Qt::DecorationRole, a QImage.)
+class PointerRowDelegate : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    static constexpr int kRowHeight = 34, kCursorBox = 32, kTextIndent = 5, kRightGap = 4;
+
+    void paint(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        QStyleOptionViewItem o = option;
+        initStyleOption(&o, index);
+        const QImage cursor = index.data(Qt::DecorationRole).value<QImage>();
+        o.icon = QIcon();
+        o.features &= ~QStyleOptionViewItem::HasDecoration;
+        o.text.clear();
+        const QWidget *w = option.widget;
+        QStyle *style = w ? w->style() : QApplication::style();
+        style->drawControl(QStyle::CE_ItemViewItem, &o, p, w);   // (the row and its selection)
+        const QRect box(option.rect.right() - kRightGap - kCursorBox + 1, option.rect.top() + (option.rect.height() - kCursorBox) / 2,
+                        kCursorBox, kCursorBox);
+        const QRect text = option.rect.adjusted(kTextIndent, 0, -(kCursorBox + kRightGap + kTextIndent), 0);
+        const bool selected = option.state & QStyle::State_Selected;
+        p->save();
+        p->setPen(option.palette.color(option.state & QStyle::State_Enabled ? QPalette::Normal : QPalette::Disabled,
+                                       selected ? QPalette::HighlightedText : QPalette::Text));
+        p->drawText(text, Qt::AlignLeft | Qt::AlignVCenter, index.data(Qt::DisplayRole).toString());
+        if (!cursor.isNull()) {
+            // At its own size, centred in the column (a bigger one, scaled down).
+            QImage shown = cursor;
+            if (shown.width() > kCursorBox || shown.height() > kCursorBox)
+                shown = shown.scaled(kCursorBox, kCursorBox, Qt::KeepAspectRatio, Qt::FastTransformation);
+            p->drawImage(box.left() + (kCursorBox - shown.width()) / 2, box.top() + (kCursorBox - shown.height()) / 2, shown);
+        }
+        p->restore();
+    }
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        return QSize(QStyledItemDelegate::sizeHint(option, index).width() + kCursorBox, kRowHeight);
+    }
+};
+
 } // namespace
 
 DisplayProperties::DisplayProperties(QWidget *parent)
@@ -126,6 +170,8 @@ DisplayProperties::DisplayProperties(QWidget *parent)
     setWindowTitle(QStringLiteral("XPlasma Properties"));
     auto *root = new QVBoxLayout(this);
     m_tabs = new QTabWidget;
+    // (Every tab in view, as XP's: the dialog is at least as wide as its row.)
+    m_tabs->setUsesScrollButtons(false);
     m_tabs->addTab(themesTab(), QStringLiteral("Themes"));
     m_tabs->addTab(desktopTab(), QStringLiteral("Desktop"));
     m_tabs->addTab(appearanceTab(), QStringLiteral("Appearance"));
@@ -395,7 +441,7 @@ QWidget *DisplayProperties::pointersTab()
     top->addWidget(schemeBox, 1);
     m_pointerPreview = new QLabel;
     m_pointerPreview->setFrameStyle(QFrame::StyledPanel | QFrame::Sunken);
-    m_pointerPreview->setFixedSize(56, 56);
+    m_pointerPreview->setFixedSize(80, 80);   // (XP's)
     m_pointerPreview->setAlignment(Qt::AlignCenter);
     m_pointerPreview->setAutoFillBackground(true);
     m_pointerPreview->setBackgroundRole(QPalette::Base);
@@ -403,14 +449,13 @@ QWidget *DisplayProperties::pointersTab()
     layout->addLayout(top);
     layout->addWidget(new QLabel(QStringLiteral("Customize:")));
     m_pointerList = new QListWidget;
-    // Reserve the outline's padding even when it is off, so toggling it
-    // neither rescales the cursors nor changes the list's row heights.
-    m_pointerList->setIconSize(QSize(34, 34));
+    m_pointerList->setItemDelegate(new PointerRowDelegate(m_pointerList));
+    m_pointerList->setUniformItemSizes(true);
     layout->addWidget(m_pointerList, 1);
     auto *row = new QHBoxLayout;
-    m_pointerOutlineBox = new QCheckBox(QStringLiteral("Outline"));
+    m_pointerOutlineBox = new QCheckBox(QStringLiteral("Outline"));   // (XPlasma's own, beside XP's one box)
     m_pointerOutlineBox->setToolTip(QStringLiteral("A subtle gray outline keeps pointers visible on dark backgrounds."));
-    m_pointerShadowBox = new QCheckBox(QStringLiteral("Shadow"));
+    m_pointerShadowBox = new QCheckBox(QStringLiteral("Enable pointer shadow"));
     m_pointerDefault = new QPushButton(QStringLiteral("Use Default"));
     m_pointerBrowse = new QPushButton(QStringLiteral("Browse..."));
     row->addWidget(m_pointerShadowBox);
@@ -519,15 +564,8 @@ void DisplayProperties::showPointers()
     for (int role = 0; role < pointers::RoleCount; ++role) {
         const QList<CursorFrame> frames = pointerFrames(role);
         auto *item = new QListWidgetItem(pointers::roleName(role));
-        if (!frames.isEmpty()) {
-            const QImage &image = frames.first().image;
-            QPixmap icon(image.size().expandedTo(m_pointerList->iconSize()));
-            icon.fill(Qt::transparent);
-            QPainter painter(&icon);
-            painter.drawImage((icon.width() - image.width()) / 2, (icon.height() - image.height()) / 2, image);
-            painter.end();
-            item->setIcon(QIcon(icon));
-        }
+        if (!frames.isEmpty())
+            item->setData(Qt::DecorationRole, frames.first().image);   // (drawn by PointerRowDelegate)
         m_pointerList->addItem(item);
     }
     m_pointerList->setEnabled(m_pointers.has_value());
