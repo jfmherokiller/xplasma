@@ -171,6 +171,12 @@ public:
     QString layoutReply = QStringLiteral("{\"log\":[\"laid out\"],\"panels\":[{\"panel\":1,\"order\":[3,4,5]}]}");
     bool systemd = true;   // (the session's plasmashell a systemd user unit)
     QList<QStringList> detached;
+    // The shell as a process pgrep finds: up until it's stopped -- unless
+    // it's `hung` on its way out, when only being killed ends it.
+    bool shellUp = true;
+    bool hung = false;
+
+    RecordingSession() { stopDeadlineMs = 300; }
 
     host::Result run(const QStringList &argv) override
     {
@@ -179,6 +185,16 @@ public:
         r.exitCode = 0;
         if (argv.value(0) == QLatin1String("systemctl") && argv.contains(QStringLiteral("LoadState")))
             r.out = systemd ? "loaded\n" : "not-found\n";
+        if (argv.value(0) == QLatin1String("pgrep") && argv.contains(QStringLiteral("plasmashell"))) {
+            r.out = shellUp ? "4242\n" : "";
+            r.exitCode = shellUp ? 0 : 1;
+        }
+        if (argv.value(0) == QLatin1String("systemctl") && argv.contains(QStringLiteral("stop")) && !hung)
+            shellUp = false;
+        if (argv.value(0) == QLatin1String("systemctl") && argv.contains(QStringLiteral("start")))
+            shellUp = true;
+        if (argv == QStringList{QStringLiteral("kill"), QStringLiteral("-KILL"), QStringLiteral("4242")})
+            shellUp = false;
         if (argv.value(0) == QLatin1String("kreadconfig6") || argv.value(0) == QLatin1String("kwriteconfig6")) {
             const int file = int(argv.indexOf(QStringLiteral("--file"))), key = int(argv.indexOf(QStringLiteral("--key")));
             QStringList groups;
@@ -216,6 +232,10 @@ public:
     bool startDetached(const QStringList &argv, const QStringList & = {}) override
     {
         detached << argv;
+        if (argv == QStringList{QStringLiteral("kquitapp6"), QStringLiteral("plasmashell")} && !hung)
+            shellUp = false;
+        if (argv == QStringList{QStringLiteral("plasmashell")})
+            shellUp = true;
         return true;
     }
     // KWin's support information: the decoration kwinrc names -- or, a
@@ -1526,16 +1546,33 @@ private Q_SLOTS:
         RecordingSession session;
         session.systemd = false;
         bool stopped = false;
-        session.restartPlasmaShell([&] {
-            stopped = std::any_of(session.runs.begin(), session.runs.end(), [](const QStringList &a) {
-                return a == QStringList{QStringLiteral("kquitapp6"), QStringLiteral("plasmashell")};
-            });
-        });
+        session.restartPlasmaShell([&] { stopped = !session.shellUp; });
         QVERIFY(stopped);
-        QCOMPARE(session.detached, (QList<QStringList>{{QStringLiteral("plasmashell")}}));
+        // (Asked to quit without waiting on it here, then started again.)
+        QCOMPARE(session.detached, (QList<QStringList>{{QStringLiteral("kquitapp6"), QStringLiteral("plasmashell")}, {QStringLiteral("plasmashell")}}));
         QVERIFY(std::none_of(session.runs.begin(), session.runs.end(), [](const QStringList &a) {
             return a.value(0) == QLatin1String("systemctl") && (a.contains(QStringLiteral("stop")) || a.contains(QStringLiteral("start")));
         }));
+        QVERIFY(std::none_of(session.runs.begin(), session.runs.end(), [](const QStringList &a) { return a.value(0) == QLatin1String("kill"); }));
+    }
+
+    void hungShellIsKilled()
+    {
+        // A shell that won't leave when asked -- hung on its way out (Mesa,
+        // tearing down its GL context) -- is terminated, then killed, after
+        // the deadline, and the new one still starts.
+        for (const bool systemd : {false, true}) {
+            RecordingSession session;
+            session.systemd = systemd;
+            session.hung = true;
+            bool stopped = false;
+            session.restartPlasmaShell([&] { stopped = !session.shellUp; });
+            QVERIFY(stopped);
+            const auto ran = [&](const QStringList &argv) { return session.runs.contains(argv); };
+            QVERIFY(ran({QStringLiteral("kill"), QStringLiteral("-TERM"), QStringLiteral("4242")}));
+            QVERIFY(ran({QStringLiteral("kill"), QStringLiteral("-KILL"), QStringLiteral("4242")}));
+            QVERIFY(session.shellUp);   // (started again)
+        }
     }
 
     void optionalPatchRules()
@@ -1968,7 +2005,7 @@ private Q_SLOTS:
         QString error;
         QVERIFY2(resetDesktop(session, {}, &error), qPrintable(error));
         const auto at = [&](const QString &line) { return int(session.seen.indexOf(line)); };
-        const int stop = at(QStringLiteral("systemctl --user stop plasma-plasmashell.service [loaded]"));
+        const int stop = at(QStringLiteral("systemctl --user --no-block stop plasma-plasmashell.service [loaded]"));
         const int start = at(QStringLiteral("systemctl --user start plasma-plasmashell.service [gone]"));
         const int layout = int(session.seen.indexOf(QRegularExpression(QStringLiteral("^plasma-apply-lookandfeel .*--resetLayout \\[gone\\]$"))));
         QVERIFY2(stop >= 0 && start > stop && layout > start, qPrintable(session.seen.join(QLatin1Char('\n'))));

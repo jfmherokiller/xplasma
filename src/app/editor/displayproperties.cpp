@@ -909,6 +909,13 @@ void DisplayProperties::deleteTheme()
     QFile::remove(path);
     m_library = Library::scan();
     fillThemes();
+    // (None chosen, rather than whichever is first: what's set stays as it
+    // was, a theme of its own no longer.)
+    m_themes->setCurrentIndex(-1);
+    m_themeFile.clear();
+    m_delete->setEnabled(false);
+    renderThemes();
+    updateApply();
 }
 
 bool DisplayProperties::apply()
@@ -946,6 +953,7 @@ bool DisplayProperties::apply()
             ApplyOptions options = o;
             options.progress = c.say;
             options.notice = [&notices](const QString &text) { notices << text; };
+            options.cancel = c.cancel;
             LiveSession session;
             return applyLook(session, l, options, e);
         }, &error);

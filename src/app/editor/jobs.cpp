@@ -36,11 +36,27 @@ protected:
     }
 };
 
+// While the work runs, Cancel -- the button, Escape, the title bar's close --
+// only asks it to stop: the dialog stays (and stays responsive) till it has,
+// rather than closing on a thread it would then have to wait for, frozen.
+class JobDialog : public QDialog
+{
+public:
+    using QDialog::QDialog;
+    std::function<bool()> stopping;   // asks the work to stop; true while it's still running
+    void reject() override
+    {
+        if (stopping && stopping())
+            return;
+        QDialog::reject();
+    }
+};
+
 } // namespace
 
 bool runJob(QWidget *parent, const QString &title, const std::function<bool(const JobContext &, QString *error)> &work, QString *error)
 {
-    QDialog dialog(parent);
+    JobDialog dialog(parent);
     dialog.setWindowTitle(title);
     dialog.setMinimumWidth(420);
     auto *layout = new QVBoxLayout(&dialog);
@@ -73,16 +89,21 @@ bool runJob(QWidget *parent, const QString &title, const std::function<bool(cons
         bar->setRange(0, 1000);
         bar->setValue(int(done * 1000 / total));
     });
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, [&] {
-        worker.cancel = true;
-        status->setText(QStringLiteral("Cancelling ..."));
-        buttons->setEnabled(false);
-    });
+    dialog.stopping = [&] {
+        if (!worker.isRunning())
+            return false;
+        if (!worker.cancel) {
+            worker.cancel = true;
+            status->setText(QStringLiteral("Cancelling ... (past a point the changes can't be undone, so it finishes instead)"));
+            buttons->setEnabled(false);
+        }
+        return true;
+    };
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     QObject::connect(&worker, &QThread::finished, &dialog, &QDialog::accept);
     worker.start();
     dialog.exec();
-    worker.cancel = worker.cancel || worker.isRunning();   // (closed early: stop it)
-    worker.wait();
+    worker.wait();   // (finished by now: the dialog only closes once it has)
     if (!worker.ok && error)
         *error = worker.error;
     return worker.ok;

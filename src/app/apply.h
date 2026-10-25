@@ -16,6 +16,7 @@
 #include <QColor>
 #include <QString>
 
+#include <atomic>
 #include <functional>
 #include <optional>
 
@@ -43,6 +44,10 @@ struct ApplyOptions
     // What the user must be told when it's done (XPlasma Properties shows
     // it in a box); without it, said as progress.
     std::function<void(const QString &)> notice;
+    // Set to stop: heeded while nothing has changed yet (up to installing);
+    // after that the apply goes through, so the desktop isn't left half one
+    // look, half another.
+    const std::atomic<bool> *cancel = nullptr;
 };
 
 bool applyLook(Session &session, const Look &look, const ApplyOptions &options, QString *error = nullptr);

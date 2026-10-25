@@ -57,10 +57,11 @@ void Session::reconfigureKWin()
 bool Session::waitForPlasmaShell(int ms)
 {
     // Until its scripting interface answers (it takes a few seconds).
+    // (Each try one short call: a hung shell costs its timeout, not a minute.)
     QElapsedTimer clock;
     clock.start();
     while (clock.elapsed() < ms) {
-        if (script(QStringLiteral("print('up')")).value_or(QString()) == QLatin1String("up"))
+        if (shellAnswers(int(std::clamp<qint64>(ms - clock.elapsed(), 100, 3000))))
             return true;
         QThread::msleep(500);
     }
@@ -73,28 +74,49 @@ void Session::restartPlasmaShell(const std::function<void()> &whileStopped)
     const bool systemd = QString::fromUtf8(run({QStringLiteral("systemctl"), QStringLiteral("--user"), QStringLiteral("show"), unit,
                                                 QStringLiteral("-p"), QStringLiteral("LoadState"), QStringLiteral("--value")}).out)
                              .trimmed() == QLatin1String("loaded");
+    const auto shellPids = [this] {
+        return QString::fromUtf8(run({QStringLiteral("pgrep"), QStringLiteral("-u"), QString::number(getuid()), QStringLiteral("-x"),
+                                      QStringLiteral("plasmashell")}).out)
+            .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    };
+    const auto goneWithin = [&](int ms) {
+        QElapsedTimer clock;
+        clock.start();
+        while (!shellPids().isEmpty()) {
+            if (clock.elapsed() >= ms)
+                return false;
+            QThread::msleep(200);
+        }
+        return true;
+    };
     // A shell still starting -- restarted a moment ago by something else,
     // plasma-apply-lookandfeel for one -- can hang on its way out (Plasma
-    // 6.6's Wayland clipboard) till systemd aborts it: up first, then down.
-    const bool running = systemd
-        ? QString::fromUtf8(run({QStringLiteral("systemctl"), QStringLiteral("--user"), QStringLiteral("is-active"), unit}).out).trimmed().startsWith(QLatin1String("activ"))
-        : run({QStringLiteral("pgrep"), QStringLiteral("-u"), QString::number(getuid()), QStringLiteral("-x"), QStringLiteral("plasmashell")}).ok();
-    if (running)
-        waitForPlasmaShell();
+    // 6.6's Wayland clipboard): up first, then down. (A while, not forever:
+    // one that never answers is past asking.)
+    const QStringList pids = shellPids();
+    if (!pids.isEmpty())
+        waitForPlasmaShell(10000);
     // (Without systemd, the new shell is started from here -- in the old
     // one's environment, the session's, whatever this program was run from.)
     QStringList sessionEnv;
-    if (systemd) {
-        run({QStringLiteral("systemctl"), QStringLiteral("--user"), QStringLiteral("stop"), unit});
-    } else {
-        const QString pid = QString::fromUtf8(run({QStringLiteral("pgrep"), QStringLiteral("-u"), QString::number(getuid()),
-                                                   QStringLiteral("-x"), QStringLiteral("plasmashell")}).out).section(QLatin1Char('\n'), 0, 0).trimmed();
-        if (QFile environ(QStringLiteral("/proc/%1/environ").arg(pid)); !pid.isEmpty() && environ.open(QIODevice::ReadOnly))
-            for (const QByteArray &line : environ.readAll().split('\0'))
-                if (line.contains('='))
-                    sessionEnv << QString::fromLocal8Bit(line);
-        // (kquitapp6 asks it to quit and waits till it has)
-        run({QStringLiteral("kquitapp6"), QStringLiteral("plasmashell")});
+    if (QFile environ(QStringLiteral("/proc/%1/environ").arg(pids.value(0))); !systemd && !pids.isEmpty() && environ.open(QIODevice::ReadOnly))
+        for (const QByteArray &line : environ.readAll().split('\0'))
+            if (line.contains('='))
+                sessionEnv << QString::fromLocal8Bit(line);
+    // Asked to go -- neither way waiting on it here: a shell hung on its way
+    // out would hold this up for good.
+    if (systemd)
+        run({QStringLiteral("systemctl"), QStringLiteral("--user"), QStringLiteral("--no-block"), QStringLiteral("stop"), unit});
+    else if (!pids.isEmpty())
+        startDetached({QStringLiteral("kquitapp6"), QStringLiteral("plasmashell")});
+    // ...then made to: 20 s is a shell that isn't leaving.
+    if (!goneWithin(stopDeadlineMs)) {
+        for (const QString &signal : {QStringLiteral("-TERM"), QStringLiteral("-KILL")}) {
+            for (const QString &pid : shellPids())
+                run({QStringLiteral("kill"), signal, pid});
+            if (goneWithin(3000))
+                break;
+        }
     }
     if (whileStopped)
         whileStopped();
@@ -143,6 +165,15 @@ bool LiveSession::startDetached(const QStringList &argv, const QStringList &envi
     process.setStandardOutputFile(QProcess::nullDevice());
     process.setStandardErrorFile(QProcess::nullDevice());
     return process.startDetached();
+}
+
+bool LiveSession::shellAnswers(int ms)
+{
+    QDBusMessage message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.plasmashell"), QStringLiteral("/PlasmaShell"),
+                                                          QStringLiteral("org.kde.PlasmaShell"), QStringLiteral("evaluateScript"));
+    message << QStringLiteral("print('up')");
+    const QDBusReply<QString> reply = QDBusConnection::sessionBus().call(message, QDBus::Block, qMax(100, ms));
+    return reply.isValid() && reply.value().trimmed() == QLatin1String("up");
 }
 
 std::optional<QString> LiveSession::script(const QString &js, QString *error)

@@ -627,6 +627,10 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
     }
 
     // --- install ---------------------------------------------------------------
+    if (o.cancel && *o.cancel) {
+        QDir(build).removeRecursively();
+        return fail(error, QStringLiteral("cancelled; nothing was changed"));
+    }
     report(o, QStringLiteral("Installing ..."));
     report(o, QStringLiteral("  the colour scheme"));
     const QString colorsDest = share(QStringLiteral("color-schemes/")) + look.id + QLatin1String(".colors");
@@ -718,13 +722,16 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
     if (o.taskbar) {
         report(o, QStringLiteral("  the taskbar"));
         const QString panelId = look.id + QLatin1String("-taskbar");
-        session.run({QStringLiteral("plasma-apply-desktoptheme"), panelId});
         // A running plasmashell neither finds a theme package that appeared
         // after it started nor re-reads the current one's SVGs, and caches
         // them by the theme's name (another colour of the same style came up
         // in the old one's art): it restarts, its caches gone while it's down.
+        // The theme is switched while it's down too: switched under a running
+        // shell, KSvg's change notice has crashed it (KSvg::ImageSet::
+        // imageSetChanged, into code already unloaded).
         report(o, QStringLiteral("Restarting Plasma's shell for the taskbar ..."));
         session.restartPlasmaShell([&] {
+            session.run({QStringLiteral("plasma-apply-desktoptheme"), panelId});
             const QString cache = paths::home() + QLatin1String("/.cache/");
             QFile::remove(cache + QLatin1String("plasma_theme_") + panelId + QLatin1String(".kcache"));
             QFile::remove(cache + QLatin1String("ksvg-elements"));
