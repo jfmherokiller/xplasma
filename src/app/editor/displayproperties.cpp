@@ -1094,6 +1094,7 @@ bool DisplayProperties::saveScreenshots(const QString &dir)
     if (m_style->currentIndex() < m_styles.size()) {
         AdvancedDialog styleAdvanced(look().adjusted({}), m_adjust, &m_previewer, this);
         styleAdvanced.setAttribute(Qt::WA_DontShowOnScreen);
+        styleAdvanced.showItemNamed(QStringLiteral("Inactive Title Bar"));   // (a linked one: its box shown)
         styleAdvanced.show();
         QApplication::processEvents();
         ok &= styleAdvanced.grab().save(QDir(dir).filePath(QStringLiteral("advanced-style.png")));

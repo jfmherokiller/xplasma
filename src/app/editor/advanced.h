@@ -8,6 +8,7 @@
 #include "core/adjust.h"
 
 #include <QDialog>
+#include <QSet>
 
 class QComboBox;
 class QLabel;
@@ -29,6 +30,8 @@ public:
     AdvancedDialog(const Look &look, const Adjustments &adjustments, preview::Previewer *previewer, QWidget *parent = nullptr);
     ClassicScheme scheme() const { return m_scheme; }
     Adjustments adjustments() const { return m_adjust; }
+    // The item of that name shown (for screenshots).
+    void showItemNamed(const QString &label);
 
     void done(int result) override;
 
@@ -41,6 +44,9 @@ private:
     void showStyleItem();
     // The adjustments the controls say, `liveButton` (if any) at `liveColour`.
     Adjustments styleChanged(ColourButton *liveButton = nullptr, const QColor &liveColour = QColor()) const;
+    // `turn` on an item's art, and on every item synchronized with it, down
+    // the links (an unsynchronized one, and what's below it, left be).
+    void cascade(Adjustments &adjust, const QString &item, const Tint &turn) const;
 
     ClassicScheme m_scheme;
     bool m_styleMode = false;
@@ -48,6 +54,8 @@ private:
     Adjustments m_adjust, m_start;  // as edited; as it opened
     Adjustments m_pending;          // what's shown (m_adjust, or the picker's colour on the way)
     class QTimer *m_live = nullptr;
+    QCheckBox *m_sync = nullptr;    // "Synchronize with ..." (a linked item's)
+    QSet<QString> m_unsynced;       // linked items whose box is off
     preview::Previewer *m_previewer;
     bool m_loading = false;
     QLabel *m_sample;
