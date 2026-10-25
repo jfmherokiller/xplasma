@@ -353,6 +353,9 @@ void AdvancedDialog::build()
                                          : QStringLiteral("If you select a windows and buttons setting other than Windows Classic, it will "
                                                           "override the following settings, except in some older programs."));
     blurb->setWordWrap(true);
+    // (Room for the lines it takes at the sample's width, which the dialog is
+    // at least: sized before it wrapped, it ran up over the sample.)
+    blurb->setMinimumHeight(blurb->heightForWidth(m_sample->width()));
     layout->addWidget(blurb);
 
     auto *grid = new QGridLayout;
