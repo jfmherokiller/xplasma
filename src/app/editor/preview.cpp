@@ -182,6 +182,20 @@ QImage placeWallpaper(const QImage &image, int fill, const QColor &colour, QSize
                 p.drawImage(x, y, tile);
         break;
     }
+    case 4: { // tile down: stretched across, tiled down
+        const QImage tile = image.scaled(QSize(size.width(), qMax(1, int(image.height() * scale))), Qt::IgnoreAspectRatio,
+                                         Qt::SmoothTransformation);
+        for (int y = 0; y < size.height(); y += tile.height())
+            p.drawImage(0, y, tile);
+        break;
+    }
+    case 5: { // tile across: stretched down, tiled across
+        const QImage tile = image.scaled(QSize(qMax(1, int(image.width() * scale)), size.height()), Qt::IgnoreAspectRatio,
+                                         Qt::SmoothTransformation);
+        for (int x = 0; x < size.width(); x += tile.width())
+            p.drawImage(x, 0, tile);
+        break;
+    }
     default: { // centred
         const QSize scaled = image.size() * scale;
         p.drawImage(QRect(QPoint((size.width() - scaled.width()) / 2, (size.height() - scaled.height()) / 2), scaled), image);

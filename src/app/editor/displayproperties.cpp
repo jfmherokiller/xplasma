@@ -46,7 +46,11 @@ constexpr const char *kBrowse = "browse";
 constexpr const char *kSetup = "setup";
 
 // XP's Position drop-down, as Plasma FillModes.
-const std::pair<const char *, int> kPositions[] = {{"Center", 6}, {"Tile", 3}, {"Stretch", 0}};
+// (Plasma's FillMode values. XP had the first three; Fit and Fill are later
+// Windows' names for Plasma's "Scaled, Keep Proportions" and "Scaled and
+// Cropped"; the last two tile one way only.)
+const std::pair<const char *, int> kPositions[] = {{"Center", 6},     {"Tile", 3},        {"Stretch", 0},  {"Fit", 1},
+                                                   {"Fill", 2},       {"Tile Across", 5}, {"Tile Down", 4}};
 
 // The desktop the session shows now (Plasma's first image or colour
 // wallpaper), for the Desktop tab to open on.

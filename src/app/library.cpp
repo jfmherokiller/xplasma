@@ -783,13 +783,15 @@ bool save(const Preset &preset, QString *path, QString *error)
     file.setValue(u"Control Panel\\Colors", u"Background",
                   QStringLiteral("%1 %2 %3").arg(d.colour.red()).arg(d.colour.green()).arg(d.colour.blue()));
     // Plasma FillMode -> WallpaperStyle (XP's centre and stretch, later
-    // Windows' fit and fill) and TileWallpaper.
+    // Windows' fit and fill) and TileWallpaper. (Windows tiles both ways
+    // only: Tile Across and Tile Down are saved as Tile.)
     static const QHash<int, QString> styles = {{0, QStringLiteral("2")}, {1, QStringLiteral("6")}, {2, QStringLiteral("10")},
-                                               {3, QStringLiteral("0")}, {6, QStringLiteral("0")}};
+                                               {3, QStringLiteral("0")}, {4, QStringLiteral("0")}, {5, QStringLiteral("0")},
+                                               {6, QStringLiteral("0")}};
     const QString desktop = QStringLiteral("Control Panel\\Desktop");
     file.setValue(desktop, u"Wallpaper", d.wallpaper);
     file.setValue(desktop, u"WallpaperStyle", styles.value(d.fill, QStringLiteral("10")));
-    file.setValue(desktop, u"TileWallpaper", d.fill == 3 ? QStringLiteral("1") : QStringLiteral("0"));
+    file.setValue(desktop, u"TileWallpaper", d.fill >= 3 && d.fill <= 5 ? QStringLiteral("1") : QStringLiteral("0"));
 
     QDir().mkpath(savedDir());
     const QString target = savedDir() + QLatin1Char('/') + slug(preset.name) + QLatin1String(".theme");
