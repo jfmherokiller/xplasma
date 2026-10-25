@@ -349,6 +349,22 @@ int main(int, char **argv)
         CHECK(img.pixel(1, 0) != lunaBlue);
     }
 
+    // LCh round trips, and the tint taking one colour to another.
+    {
+        auto close = [](QRgb a, QRgb b, int d) {
+            return qAbs(qRed(a) - qRed(b)) <= d && qAbs(qGreen(a) - qGreen(b)) <= d && qAbs(qBlue(a) - qBlue(b)) <= d;
+        };
+        for (QRgb c : {qRgb(0, 84, 227), qRgb(74, 153, 73), qRgb(200, 30, 40), qRgb(128, 128, 128), qRgb(255, 255, 255)})
+            CHECK(close(fromLch(toLch(c)), c, 1));
+        const Lch beyond{60, 400, 30};   // (no sRGB is that colourful: chroma gives)
+        const Lch kept = toLch(fromLch(beyond));
+        CHECK(qAbs(kept.l - 60) < 1.5 && qAbs(kept.h - 30) < 3 && kept.c < 400);
+        for (const auto &[from, to] : {std::pair{qRgb(0, 84, 227), qRgb(200, 30, 40)}, std::pair{qRgb(0, 84, 227), qRgb(90, 160, 60)},
+                                       std::pair{qRgb(74, 153, 73), qRgb(120, 60, 170)}})
+            CHECK(close(Tinter(Tint::toward(from, to)).apply(from), to, 3));
+        CHECK(Tint::toward(qRgb(128, 128, 128), qRgb(200, 30, 40)).hue == 0);   // (a grey has no hue to turn)
+    }
+
     // Tint specs: rules by section, the most specific winning.
     {
         const auto legacy = TintSpec::parse(QStringLiteral("50,1,0"));

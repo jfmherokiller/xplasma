@@ -4,6 +4,8 @@
 // Active Title Bar, Menu, ...), and the size, colours and font XP lets that
 // item have, edited on the scheme with the sample following.
 #include "app/editor/preview.h"
+#include "app/look.h"
+#include "core/adjust.h"
 
 #include <QDialog>
 
@@ -22,14 +24,30 @@ class AdvancedDialog : public QDialog
     Q_OBJECT
 public:
     AdvancedDialog(const ClassicScheme &scheme, preview::Previewer *previewer, QWidget *parent = nullptr);
+    // A visual style (`look` as its file has it): the same items, edited as
+    // its adjustments (core/adjust.h) -- every open window following live.
+    AdvancedDialog(const Look &look, const Adjustments &adjustments, preview::Previewer *previewer, QWidget *parent = nullptr);
     ClassicScheme scheme() const { return m_scheme; }
+    Adjustments adjustments() const { return m_adjust; }
+
+    void done(int result) override;
 
 private:
+    void build();
     void showItem();
     void changed();
     void render();
+    // (A visual style's.)
+    void showStyleItem();
+    // The adjustments the controls say, `liveButton` (if any) at `liveColour`.
+    Adjustments styleChanged(ColourButton *liveButton = nullptr, const QColor &liveColour = QColor()) const;
 
     ClassicScheme m_scheme;
+    bool m_styleMode = false;
+    Look m_look;                    // (a visual style's, as its file has it)
+    Adjustments m_adjust, m_start;  // as edited; as it opened
+    Adjustments m_pending;          // what's shown (m_adjust, or the picker's colour on the way)
+    class QTimer *m_live = nullptr;
     preview::Previewer *m_previewer;
     bool m_loading = false;
     QLabel *m_sample;
@@ -51,6 +69,9 @@ public:
 
 Q_SIGNALS:
     void picked();
+    // While the picker's open: each colour on the way (and the old one again
+    // if it's cancelled).
+    void changing(const QColor &colour);
 
 private:
     QPushButton *m_button;

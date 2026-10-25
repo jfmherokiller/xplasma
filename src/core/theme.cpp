@@ -131,16 +131,18 @@ std::optional<QRgb> colourValue(const QString &value)
 
 } // namespace
 
-std::shared_ptr<const Theme> Theme::tinted(const std::shared_ptr<const Theme> &base, const TintSpec &spec)
+std::shared_ptr<const Theme> Theme::adjusted(const std::shared_ptr<const Theme> &base, const Adjustments &adjustments)
 {
-    if (!base || spec.isIdentity())
+    if (!base || adjustments.isIdentity())
         return base;
+    const TintSpec &spec = adjustments.tint;
     std::shared_ptr<Theme> theme(new Theme);
     theme->m_variants = base->m_variants;
     theme->m_variant = base->m_variant;
     theme->m_bitmapData = base->m_bitmapData;   // (implicitly shared)
     theme->m_untinted = base->m_untinted ? base->m_untinted : base;   // (its decoded bitmaps, shared)
     theme->m_spec = spec;
+    theme->m_adjustments = adjustments;
     // The colour properties, by their section's rule. (Bitmaps: the
     // renderer, frame by frame -- tinterFor.)
     QHash<SectionKey, Properties> sections = base->m_ini.sections();
@@ -158,6 +160,12 @@ std::shared_ptr<const Theme> Theme::tinted(const std::shared_ptr<const Theme> &b
                 p.value() = QStringLiteral("%1 %2 %3").arg(qRed(out)).arg(qGreen(out)).arg(qBlue(out));
             }
         }
+    }
+    // Then the overrides, as set: over the tint.
+    for (auto s = adjustments.overrides.sections.cbegin(); s != adjustments.overrides.sections.cend(); ++s) {
+        Properties &props = sections[Ini::parseHeader(s.key())];
+        for (auto p = s.value().cbegin(); p != s.value().cend(); ++p)
+            props.insert(p.key(), p.value());
     }
     theme->m_ini = Ini::fromSections(std::move(sections));
     return theme;

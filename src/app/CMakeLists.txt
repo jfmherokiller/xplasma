@@ -121,7 +121,7 @@ add_executable(xplasma-edit
   editor/preview.cpp
   editor/advanced.cpp
   editor/extras.cpp
-  editor/tint.cpp
+  editor/colourpicker.cpp
   editor/setupdialog.cpp
   editor/jobs.cpp
 )

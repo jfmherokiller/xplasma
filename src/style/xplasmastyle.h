@@ -61,14 +61,15 @@ public:
 
 private Q_SLOTS:
     void reloadIfChanged();
-    // fyi.hotsocket.xplasma.Look.TintPreview over the session bus (a
-    // TintSpec's text): XPlasma Properties' tint, followed while it's edited.
-    void previewTint(const QString &spec);
+    // fyi.hotsocket.xplasma.Look.Preview over the session bus (adjust.h's
+    // map: "tint", "overrides"): what XPlasma Properties is editing, followed
+    // while it's edited.
+    void previewLook(const QVariantMap &adjustments);
 
 private:
     void loadTheme();
-    // The loaded style in `spec`: a new renderer, nothing re-read.
-    void applyTint(const xpl::TintSpec &spec);
+    // The loaded style with `adjustments`: a new renderer, nothing re-read.
+    void applyAdjustments(const xpl::Adjustments &adjustments);
     // Every widget repolished and repainted, after the look changed.
     void refreshWidgets();
     // Draw `ref` into `rect`; false (and nothing drawn) when the theme has
@@ -136,7 +137,7 @@ private:
 
     std::unique_ptr<xpl::Renderer> m_renderer;
     std::shared_ptr<const xpl::Theme> m_base;   // the style untinted (m_renderer's is tinted)
-    xpl::TintSpec m_tint;                  // in use
+    xpl::Adjustments m_adjustments;        // in use
     bool m_safe = false;                  // XPLASMA_SAFE=1: classic only, draw nothing of our own
     std::optional<xpl::ClassicScheme> m_scheme;   // Classic: the colour scheme (a .theme's colours and metrics)
     mutable QCache<QString, QImage> m_cache; // rendered parts, keyed by part + size + dpi

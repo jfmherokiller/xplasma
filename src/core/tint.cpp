@@ -86,6 +86,47 @@ constexpr double kPi = 3.14159265358979323846;
 
 } // namespace
 
+Lch toLch(QRgb colour)
+{
+    const Lab lab = toLab(colour | 0xff000000u);
+    double h = std::atan2(lab.b, lab.a) * 180 / kPi;
+    if (h < 0)
+        h += 360;
+    return {lab.l, std::hypot(lab.a, lab.b), h};
+}
+
+QRgb fromLch(const Lch &lch)
+{
+    const double l = std::clamp(lch.l, 0.0, 100.0);
+    const double h = lch.h * kPi / 180;
+    auto at = [&](double c) { return toLinear({l, c * std::cos(h), c * std::sin(h)}); };
+    std::array<double, 3> out = at(std::max(0.0, lch.c));
+    if (!inGamut(out)) {
+        double lo = 0, hi = std::max(0.0, lch.c);
+        for (int i = 0; i < 14; ++i) {
+            const double mid = (lo + hi) / 2;
+            (inGamut(at(mid)) ? lo : hi) = mid;
+        }
+        out = at(lo);
+    }
+    return qRgb(toByte(out[0]), toByte(out[1]), toByte(out[2]));
+}
+
+Tint Tint::toward(QRgb from, QRgb to)
+{
+    const Lch a = toLch(from), b = toLch(to);
+    Tint t;
+    // (Lightness moves with colourfulness -- in full from C* 25: see apply.)
+    const double weight = std::clamp(a.c / 25.0, 0.0, 1.0);
+    t.lightness = weight > 0 ? std::clamp((b.l - a.l) / weight, -50.0, 50.0) : 0;
+    if (a.c >= 1) {
+        double turn = std::fmod(b.h - a.h + 540.0, 360.0) - 180.0;
+        t.hue = std::clamp(turn, -180.0, 180.0);
+        t.chroma = std::clamp(b.c / a.c, 0.0, 2.0);
+    }
+    return t;
+}
+
 bool Tint::isIdentity() const
 {
     return hue == 0 && chroma == 1 && lightness == 0;
@@ -277,6 +318,26 @@ TintSpec TintSpec::withBase(const Tint &tint) const
     all.tint = tint;
     spec.rules.prepend(all);
     return spec;
+}
+
+bool TintSpec::setRule(const QString &selector, const Tint &tint)
+{
+    const auto parsed = parse(selector + QLatin1String(": keep"));
+    if (!parsed || parsed->rules.size() != 1)
+        return false;
+    TintRule rule = parsed->rules.first();
+    // (Not QList::removeIf: the core builds for Qt 5 too.)
+    rules.erase(std::remove_if(rules.begin(), rules.end(),
+                               [&](const TintRule &r) {
+                                   return r.sub == rule.sub && (r.cls == rule.cls || (isAny(r.cls) && isAny(rule.cls)))
+                                          && r.part == rule.part && r.state == rule.state;
+                               }),
+                rules.end());
+    if (!tint.isIdentity()) {
+        rule.tint = tint;
+        rules.append(rule);
+    }
+    return true;
 }
 
 // --- the mapping ------------------------------------------------------------------------

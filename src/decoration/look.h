@@ -10,6 +10,7 @@
 
 #include <QColor>
 #include <QObject>
+#include <QVariantMap>
 #include <QPoint>
 
 #include <memory>
@@ -30,8 +31,8 @@ struct Look
 std::shared_ptr<const Look> currentLook();
 
 // Says when the look changes under the decorations without a reconfigure:
-// a tint preview (fyi.hotsocket.xplasma.Look.TintPreview on the session bus,
-// a TintSpec's text, sent while Properties' tint is edited). One for the
+// a preview (fyi.hotsocket.xplasma.Look.Preview on the session bus, adjust.h's
+// map of a tint and overrides, sent while Properties edits them). One for the
 // whole plugin.
 class LookEvents : public QObject
 {
@@ -43,7 +44,7 @@ public:
 Q_SIGNALS:
     void changed();
 private Q_SLOTS:
-    void previewTint(const QString &spec);
+    void previewLook(const QVariantMap &adjustments);
 private:
     LookEvents();
 };

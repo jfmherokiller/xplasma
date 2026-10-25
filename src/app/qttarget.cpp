@@ -217,10 +217,17 @@ bool publishLook(Session &session, const Look &look, QString *error)
     const QString source = look.classic() ? QStringLiteral("classic:") + look.system.name : look.stylePath;
     const QByteArray rc = "[Theme]\nPath=" + frozen.toUtf8() + "\nVariant=" + (look.classic() ? QByteArray() : look.variant.toUtf8())
                           + "\nSource=" + source.toUtf8() + "\n"
-                          // (The style's tint: the plugins draw the frozen
-                          // style in it. Quoted: unquoted, QSettings reads a list.)
-                          + (look.classic() || look.tint.isIdentity() ? QByteArray()
-                                                                      : "Tint=\"" + look.tint.toString().toUtf8() + "\"\n")
+                          // (The style's tint and overrides: the plugins draw
+                          // the frozen style with them. Quoted: unquoted,
+                          // QSettings reads a list; the JSON's quotes escaped.)
+                          + (look.classic() || look.adjust.tint.isIdentity()
+                                 ? QByteArray()
+                                 : "Tint=\"" + look.adjust.tint.toString().toUtf8() + "\"\n")
+                          + (look.classic() || look.adjust.overrides.isEmpty()
+                                 ? QByteArray()
+                                 : "Overrides=\""
+                                       + look.adjust.overrides.toJson().toUtf8().replace('\\', "\\\\").replace('"', "\\\"")
+                                       + "\"\n")
                           // (XP's text: GDI never kerned. See xptext.h.)
                           + "\n[Text]\nKerning=false\n";
     if (!writeAtomically(configPath(), rc, error))

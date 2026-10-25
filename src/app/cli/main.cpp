@@ -224,7 +224,9 @@ int apply(const QString &name, const QCommandLineParser &parser)
                   << Qt::endl;
             return 1;
         }
-        look = look->tinted(*tint);
+        Adjustments a = look->adjust;
+        a.tint = *tint;
+        look = look->adjusted(a);
     }
     ApplyOptions o;
     o.widgets = !parser.isSet(QStringLiteral("no-widgets"));

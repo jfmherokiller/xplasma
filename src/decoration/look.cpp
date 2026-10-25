@@ -21,8 +21,8 @@ struct Loaded
     std::pair<QString, QString> theme;          // (path, variant)
     std::optional<ClassicScheme> scheme;        // Windows Classic's
     std::shared_ptr<const Theme> base;          // a visual style's
-    TintSpec tint;
-    std::optional<TintSpec> preview;            // while Properties' tint is edited
+    Adjustments adjustments;
+    std::optional<Adjustments> preview;         // while Properties edits them
     std::shared_ptr<const Look> look;
 };
 
@@ -53,7 +53,7 @@ std::shared_ptr<const Look> build(const Loaded &l)
     if (l.scheme) {
         look->system = *l.scheme;
     } else if (l.base) {
-        const auto theme = Theme::tinted(l.base, l.tint);
+        const auto theme = Theme::adjusted(l.base, l.adjustments);
         look->system = ClassicScheme::fromSysMetrics(*theme);
         look->renderer = std::make_shared<const Renderer>(theme);
     }
@@ -69,14 +69,14 @@ std::shared_ptr<const Look> currentLook()
     // path and variant are what's compared.)
     Loaded &l = loaded();
     const auto now = configuredTheme();
-    const TintSpec tint = l.preview.value_or(configuredTint());
+    const Adjustments adjustments = l.preview.value_or(configuredAdjustments());
     if (!l.look || now != l.theme) {
         l.theme = now;
-        l.tint = tint;
+        l.adjustments = adjustments;
         loadTheme(l);
         l.look = build(l);
-    } else if (tint != l.tint) {
-        l.tint = tint;
+    } else if (adjustments != l.adjustments) {
+        l.adjustments = adjustments;
         l.look = build(l);
     }
     return l.look;
@@ -85,8 +85,8 @@ std::shared_ptr<const Look> currentLook()
 LookEvents::LookEvents()
 {
     QDBusConnection::sessionBus().connect(QString(), QStringLiteral("/fyi/hotsocket/xplasma/Look"),
-                                          QStringLiteral("fyi.hotsocket.xplasma.Look"), QStringLiteral("TintPreview"),
-                                          this, SLOT(previewTint(QString)));
+                                          QStringLiteral("fyi.hotsocket.xplasma.Look"), QStringLiteral("Preview"),
+                                          this, SLOT(previewLook(QVariantMap)));
 }
 
 LookEvents *LookEvents::instance()
@@ -100,12 +100,9 @@ void LookEvents::endPreview()
     loaded().preview.reset();
 }
 
-void LookEvents::previewTint(const QString &spec)
+void LookEvents::previewLook(const QVariantMap &adjustments)
 {
-    const auto parsed = TintSpec::parse(spec);
-    if (!parsed)
-        return;
-    loaded().preview = *parsed;
+    loaded().preview = Adjustments::fromMap(adjustments);
     Q_EMIT changed();
 }
 

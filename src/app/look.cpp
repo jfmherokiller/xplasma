@@ -60,13 +60,13 @@ std::optional<Look> Look::fromStyle(const QString &path, const QString &variant,
     return look;
 }
 
-Look Look::tinted(const TintSpec &spec) const
+Look Look::adjusted(const Adjustments &adjustments) const
 {
-    if (classic() || !base || spec == tint)
+    if (classic() || !base || adjustments == adjust)
         return *this;
     Look look = *this;
-    look.tint = spec;
-    const auto theme = Theme::tinted(base, spec);
+    look.adjust = adjustments;
+    const auto theme = Theme::adjusted(base, adjustments);
     look.system = ClassicScheme::fromSysMetrics(*theme);
     look.system.name = name;
     look.renderer = std::make_shared<const Renderer>(theme);

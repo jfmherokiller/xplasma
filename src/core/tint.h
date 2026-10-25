@@ -22,12 +22,25 @@
 
 namespace xpl {
 
+// A colour in CIELAB's polar form: lightness L* (0-100), chroma C* (0 grey,
+// about 130 the most colourful sRGB has), hue h in degrees (0-360).
+struct Lch
+{
+    double l = 0, c = 0, h = 0;
+};
+Lch toLch(QRgb colour);
+// The nearest sRGB colour: out of gamut, it loses chroma (L and h kept).
+QRgb fromLch(const Lch &lch);
+
 struct Tint
 {
     double hue = 0;         // degrees, -180 to 180
     double chroma = 1;      // 0 to 2
     double lightness = 0;   // L*, -50 to 50
 
+    // The tint that takes `from` to `to` (as near as the ranges allow; a grey
+    // `from` has no hue to turn, so only its lightness follows).
+    static Tint toward(QRgb from, QRgb to);
     bool isIdentity() const;
     // xplasmarc's form: "hue,chroma,lightness" ("50,1,0").
     static std::optional<Tint> parse(const QString &text);
@@ -78,6 +91,9 @@ public:
     Tint base() const;
     // The same spec with the "*" rule's tint replaced (or added).
     TintSpec withBase(const Tint &tint) const;
+    // The rule for `selector` (the text form's) replaced, or added; an
+    // identity tint removes it. False if the selector doesn't parse.
+    bool setRule(const QString &selector, const Tint &tint);
 
     QList<TintRule> rules;
     bool operator==(const TintSpec &o) const { return rules == o.rules; }

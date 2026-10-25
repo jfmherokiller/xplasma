@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/editor/advanced.h"
 
+#include "app/editor/colourpicker.h"
+#include "core/render.h"
+
 #include <QCheckBox>
-#include <QColorDialog>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFontDatabase>
@@ -12,6 +14,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace xpl::editor {
@@ -76,6 +79,86 @@ LogFont *itemFont(ClassicScheme &s, const char *name)
     return nullptr;
 }
 
+// The same items on a visual style: what each one's colours, size and font
+// are there. A colour is either a [SysMetrics] colour, set exactly, or art --
+// parts whose bitmaps turn (core/tint.h) toward the colour picked, from
+// their own colour (`ref`: a [SysMetrics] colour or a part's colour hint).
+// Caption Buttons and Scrollbar have a colour here, which XP's Classic items
+// hadn't: their art.
+const char *const kCaptionsActive[] = {"window.caption(active)", "window.smallcaption(active)", "window.maxcaption(active)",
+                                       "window.smallmaxcaption(active)", "sysmetrics.activecaption", nullptr};
+const char *const kCaptionsInactive[] = {"window.caption(inactive)", "window.smallcaption(inactive)", "window.maxcaption(inactive)",
+                                         "window.smallmaxcaption(inactive)", "sysmetrics.inactivecaption", nullptr};
+const char *const kFramesActive[] = {"window.frameleft(active)", "window.frameright(active)", "window.framebottom(active)",
+                                     "window.smallframeleft(active)", "window.smallframeright(active)",
+                                     "window.smallframebottom(active)", nullptr};
+const char *const kFramesInactive[] = {"window.frameleft(inactive)", "window.frameright(inactive)", "window.framebottom(inactive)",
+                                       "window.smallframeleft(inactive)", "window.smallframeright(inactive)",
+                                       "window.smallframebottom(inactive)", nullptr};
+const char *const kCaptionButtons[] = {"window.minbutton", "window.maxbutton", "window.restorebutton", "window.helpbutton",
+                                       "window.mdiminbutton", "window.mdirestorebutton", "window.mdihelpbutton", nullptr};
+const char *const kScrollbar[] = {"scrollbar", nullptr};
+
+struct StyleColour
+{
+    const char *sys = nullptr;                // a [SysMetrics] colour (set exactly; or, with art, the reference)
+    const char *const *art = nullptr;         // selectors whose art turns toward the colour
+    const char *refSection = nullptr;         // ...from this part's colour hint, when not `sys`'s
+    const char *refProperty = nullptr;
+};
+struct StyleItem
+{
+    const char *label;
+    StyleColour colour1, colour2, fontColour;
+    const char *size = nullptr, *size2 = nullptr;   // [SysMetrics] sizes (the second kept the same)
+    const char *font = nullptr;                     // a [SysMetrics] font
+};
+const StyleItem kStyleItems[] = {
+    {"3D Objects", {"btnface"}, {}, {"btntext"}},
+    {"Active Title Bar", {"activecaption", kCaptionsActive}, {"gradientactivecaption"}, {"captiontext"}, "captionbarheight", nullptr, "captionfont"},
+    {"Active Window Border", {"activecaption", kFramesActive}, {}, {}, "sizingborderwidth"},
+    {"Application Background", {"appworkspace"}},
+    {"Caption Buttons", {"activecaption", kCaptionButtons}, {}, {}, "captionbarwidth"},
+    {"Desktop", {"background"}},
+    {"Icon", {}, {}, {}, nullptr, nullptr, "icontitlefont"},
+    {"Icon Spacing (Horizontal)", {}},
+    {"Icon Spacing (Vertical)", {}},
+    {"Inactive Title Bar", {"inactivecaption", kCaptionsInactive}, {"gradientinactivecaption"}, {"inactivecaptiontext"}, "captionbarheight", nullptr, "captionfont"},
+    {"Inactive Window Border", {"inactivecaption", kFramesInactive}, {}, {}, "sizingborderwidth"},
+    {"Menu", {"menu"}, {}, {"menutext"}, "menubarheight", nullptr, "menufont"},
+    {"Message Box", {}, {}, {"windowtext"}, nullptr, nullptr, "msgboxfont"},
+    {"Palette Title", {}, {}, {}, "smcaptionbarheight", nullptr, "smallcaptionfont"},
+    {"Scrollbar", {nullptr, kScrollbar, "scrollbar.thumbbtnvert", "fillcolorhint"}, {}, {}, "scrollbarwidth", "scrollbarheight"},
+    {"Selected Items", {"highlight"}, {}, {"highlighttext"}, "menubarheight", nullptr, "menufont"},
+    {"ToolTip", {"infobk"}, {}, {"infotext"}, nullptr, nullptr, "statusfont"},
+    {"Window", {"window"}, {}, {"windowtext"}},
+};
+
+TintRule ruleFor(const QString &selector)
+{
+    const auto spec = TintSpec::parse(selector + QLatin1String(": keep"));
+    return spec && !spec->rules.isEmpty() ? spec->rules.first() : TintRule();
+}
+
+std::optional<QColor> themeColour(const Theme &theme, const QString &section, const QString &property)
+{
+    const TintRule s = ruleFor(section);
+    QRgb c;
+    if (const auto v = theme.property(s.cls, s.part, s.state, property, s.sub); v && parseColour(*v, &c))
+        return QColor(c);
+    return std::nullopt;
+}
+
+QString fontText(const LogFont &f)
+{
+    QString text = QStringLiteral("%1, %2").arg(f.face).arg(f.points());
+    if (f.bold())
+        text += QLatin1String(", bold");
+    if (f.italic)
+        text += QLatin1String(", italic");
+    return text;
+}
+
 } // namespace
 
 // --- the colour button -----------------------------------------------------------------
@@ -89,9 +172,10 @@ ColourButton::ColourButton(QWidget *parent)
     layout->addWidget(m_button);
     m_button->setFixedWidth(46);
     connect(m_button, &QPushButton::clicked, this, [this] {
-        const QColor c = QColorDialog::getColor(m_colour, this);
-        if (c.isValid()) {
-            setColour(c);
+        // (Each colour on the way told, for what follows the dialog live.)
+        const auto c = ColourPicker::pick(m_colour, this, [this](const QColor &on) { Q_EMIT changing(on); });
+        if (c) {
+            setColour(*c);
             Q_EMIT picked();
         }
     });
@@ -123,6 +207,33 @@ AdvancedDialog::AdvancedDialog(const ClassicScheme &scheme, preview::Previewer *
     , m_scheme(scheme)
     , m_previewer(previewer)
 {
+    build();
+}
+
+AdvancedDialog::AdvancedDialog(const Look &look, const Adjustments &adjustments, preview::Previewer *previewer, QWidget *parent)
+    : QDialog(parent)
+    , m_previewer(previewer)
+    , m_styleMode(true)
+    , m_look(look)
+    , m_adjust(adjustments)
+    , m_start(adjustments)
+    , m_pending(adjustments)
+{
+    m_scheme = m_look.adjusted(m_adjust).system;
+    // (Edits gathered up: the windows follow at most every 30 ms.)
+    m_live = new QTimer(this);
+    m_live->setSingleShot(true);
+    m_live->setInterval(30);
+    connect(m_live, &QTimer::timeout, this, [this] {
+        render();
+        if (!testAttribute(Qt::WA_DontShowOnScreen))
+            sendLookPreview(m_pending);
+    });
+    build();
+}
+
+void AdvancedDialog::build()
+{
     setWindowTitle(QStringLiteral("Advanced Appearance"));
     auto *layout = new QVBoxLayout(this);
     m_sample = new QLabel;
@@ -130,8 +241,10 @@ AdvancedDialog::AdvancedDialog(const ClassicScheme &scheme, preview::Previewer *
     m_sample->setFixedSize(preview::kAppearanceSize + QSize(4, 4));
     m_sample->setAlignment(Qt::AlignCenter);
     layout->addWidget(m_sample, 0, Qt::AlignHCenter);
-    auto *blurb = new QLabel(QStringLiteral("If you select a windows and buttons setting other than Windows Classic, it will "
-                                            "override the following settings, except in some older programs."));
+    auto *blurb = new QLabel(m_styleMode ? QStringLiteral("Your changes to the following settings are drawn over the windows and buttons "
+                                                          "style you selected.")
+                                         : QStringLiteral("If you select a windows and buttons setting other than Windows Classic, it will "
+                                                          "override the following settings, except in some older programs."));
     blurb->setWordWrap(true);
     layout->addWidget(blurb);
 
@@ -179,8 +292,16 @@ AdvancedDialog::AdvancedDialog(const ClassicScheme &scheme, preview::Previewer *
     connect(m_size, &QSpinBox::valueChanged, this, &AdvancedDialog::changed);
     connect(m_fontSize, &QSpinBox::valueChanged, this, &AdvancedDialog::changed);
     connect(m_fontFace, &QComboBox::currentTextChanged, this, &AdvancedDialog::changed);
-    for (ColourButton *b : {m_colour1, m_colour2, m_fontColour})
+    for (ColourButton *b : {m_colour1, m_colour2, m_fontColour}) {
         connect(b, &ColourButton::picked, this, &AdvancedDialog::changed);
+        // A visual style's windows follow the picker while it's open.
+        if (m_styleMode)
+            connect(b, &ColourButton::changing, this, [this, b](const QColor &c) {
+                m_pending = styleChanged(b, c);
+                if (!m_live->isActive())
+                    m_live->start();
+            });
+    }
     for (QCheckBox *b : {m_bold, m_italic})
         connect(b, &QCheckBox::toggled, this, &AdvancedDialog::changed);
     m_item->setCurrentIndex(5);   // Desktop, as XP opens on it
@@ -188,8 +309,20 @@ AdvancedDialog::AdvancedDialog(const ClassicScheme &scheme, preview::Previewer *
     render();
 }
 
+void AdvancedDialog::done(int result)
+{
+    // A visual style cancelled: the windows back to how they were.
+    if (m_styleMode && result != Accepted && !testAttribute(Qt::WA_DontShowOnScreen) && m_adjust != m_start)
+        sendLookPreview(m_start);
+    QDialog::done(result);
+}
+
 void AdvancedDialog::showItem()
 {
+    if (m_styleMode) {
+        showStyleItem();
+        return;
+    }
     const Item &item = kItems[m_item->currentIndex()];
     m_loading = true;
     int *size = itemMetric(m_scheme, item.size);
@@ -217,6 +350,14 @@ void AdvancedDialog::changed()
 {
     if (m_loading)
         return;
+    if (m_styleMode) {
+        m_adjust = styleChanged();
+        m_scheme = m_look.adjusted(m_adjust).system;
+        m_pending = m_adjust;
+        if (!m_live->isActive())
+            m_live->start();
+        return;
+    }
     const Item &item = kItems[m_item->currentIndex()];
     if (int *size = itemMetric(m_scheme, item.size))
         *size = m_size->value();
@@ -239,8 +380,133 @@ void AdvancedDialog::changed()
 
 void AdvancedDialog::render()
 {
+    if (m_styleMode) {
+        const Look look = m_look.adjusted(m_pending);
+        m_sample->setPixmap(QPixmap::fromImage(m_previewer->appearance(look, preview::kAppearanceSize, look.system.colour(u"Background"))));
+        return;
+    }
     const QImage image = m_previewer->appearance(Look::fromScheme(m_scheme), preview::kAppearanceSize, m_scheme.colour(u"Background"));
     m_sample->setPixmap(QPixmap::fromImage(image));
+}
+
+// --- a visual style's items ----------------------------------------------------------------
+
+namespace {
+
+// The colour a style colour has now: a [SysMetrics] colour as the adjusted
+// style has it; art as its own colour (from the style's file), turned by the
+// rule its first selector has.
+QColor shownColour(const Look &look, const Adjustments &adjust, const StyleColour &c, const QColor &fallback)
+{
+    if (!look.base)
+        return fallback;
+    if (c.art) {
+        const QColor ref = c.refSection ? themeColour(*look.base, QLatin1String(c.refSection), QLatin1String(c.refProperty))
+                                              .value_or(themeColour(*look.base, QStringLiteral("sysmetrics"), QLatin1String(c.sys ? c.sys : "activecaption"))
+                                                            .value_or(fallback))
+                                        : themeColour(*look.base, QStringLiteral("sysmetrics"), QLatin1String(c.sys)).value_or(fallback);
+        const TintRule r = ruleFor(QLatin1String(c.art[0]));
+        const Tint t = adjust.tint.forSection(r.sub, r.cls, r.part, r.state).first;
+        return t.isIdentity() ? ref : QColor(Tinter(t).apply(ref.rgb()));
+    }
+    const auto theme = Theme::adjusted(look.base, adjust);
+    return themeColour(*theme, QStringLiteral("sysmetrics"), QLatin1String(c.sys)).value_or(fallback);
+}
+
+// `colour` written into `adjust` for `c`: a [SysMetrics] colour as an
+// override (none if it's the style's own); art as a turn from its own colour
+// (none if that's no turn), its [SysMetrics] colour following it.
+void setColour(const Look &look, Adjustments &adjust, const StyleColour &c, const QColor &colour)
+{
+    if (!look.base || !colour.isValid())
+        return;
+    const QString sysmetrics = QStringLiteral("sysmetrics");
+    if (c.art) {
+        const QColor ref = c.refSection ? themeColour(*look.base, QLatin1String(c.refSection), QLatin1String(c.refProperty))
+                                              .value_or(themeColour(*look.base, sysmetrics, QLatin1String(c.sys ? c.sys : "activecaption"))
+                                                            .value_or(colour))
+                                        : themeColour(*look.base, sysmetrics, QLatin1String(c.sys)).value_or(colour);
+        const Tint turn = Tint::toward(ref.rgb(), colour.rgb());
+        for (const char *const *s = c.art; *s; ++s)
+            adjust.tint.setRule(QLatin1String(*s), turn);
+        if (c.sys)
+            adjust.overrides.set(sysmetrics, QLatin1String(c.sys), QString());
+        return;
+    }
+    const auto own = themeColour(*look.base, sysmetrics, QLatin1String(c.sys));
+    adjust.overrides.set(sysmetrics, QLatin1String(c.sys),
+                         own && *own == colour ? QString()
+                                               : QStringLiteral("%1 %2 %3").arg(colour.red()).arg(colour.green()).arg(colour.blue()));
+}
+
+} // namespace
+
+void AdvancedDialog::showStyleItem()
+{
+    const int index = m_item->currentIndex();
+    const Item &classicItem = kItems[index];
+    const StyleItem &item = kStyleItems[index];
+    m_loading = true;
+    const auto colourRow = [&](ColourButton *button, const StyleColour &c, const char *classicName) {
+        const bool on = c.sys || c.art;
+        button->setEnabled(on);
+        const QColor fallback = classicName ? m_scheme.colour(QString::fromLatin1(classicName)) : QColor(Qt::gray);
+        button->setColour(on ? shownColour(m_look, m_adjust, c, fallback) : QColor(Qt::gray));
+    };
+    colourRow(m_colour1, item.colour1, classicItem.colour1);
+    colourRow(m_colour2, item.colour2, classicItem.colour2);
+    colourRow(m_fontColour, item.fontColour, classicItem.fontColour);
+    // Sizes and fonts: what the adjusted style's [SysMetrics] gives (the
+    // scheme made from it).
+    int *size = item.size ? itemMetric(m_scheme, classicItem.size) : nullptr;
+    m_size->setEnabled(size);
+    m_size->setValue(size ? *size : 0);
+    LogFont *f = item.font ? itemFont(m_scheme, classicItem.font) : nullptr;
+    for (QWidget *w : std::initializer_list<QWidget *>{m_fontFace, m_fontSize, m_bold, m_italic})
+        w->setEnabled(f);
+    if (f) {
+        m_fontFace->setCurrentText(f->face);
+        m_fontSize->setValue(f->points());
+        m_bold->setChecked(f->bold());
+        m_italic->setChecked(f->italic);
+    }
+    m_loading = false;
+}
+
+Adjustments AdvancedDialog::styleChanged(ColourButton *liveButton, const QColor &liveColour) const
+{
+    const int index = m_item->currentIndex();
+    const Item &classicItem = kItems[index];
+    const StyleItem &item = kStyleItems[index];
+    Adjustments a = m_adjust;
+    auto colourOf = [&](ColourButton *b) { return b == liveButton ? liveColour : b->colour(); };
+    for (const auto &[button, c] : {std::pair{m_colour1, item.colour1}, std::pair{m_colour2, item.colour2},
+                                    std::pair{m_fontColour, item.fontColour}})
+        if (button->isEnabled() && (c.sys || c.art)) {
+            const QColor now = colourOf(button);
+            // (Only what was changed: an untouched swatch writes nothing.)
+            if (now != shownColour(m_look, m_adjust, c, now))
+                setColour(m_look, a, c, now);
+        }
+    // Sizes and fonts, against what the style's own file has.
+    const ClassicScheme own = m_look.adjusted({}).system;
+    ClassicScheme ownCopy = own;
+    const QString sysmetrics = QStringLiteral("sysmetrics");
+    if (item.size)
+        if (int *ownSize = itemMetric(ownCopy, classicItem.size)) {
+            const QString value = m_size->value() == *ownSize ? QString() : QString::number(m_size->value());
+            a.overrides.set(sysmetrics, QLatin1String(item.size), value);
+            if (item.size2)
+                a.overrides.set(sysmetrics, QLatin1String(item.size2), value);
+        }
+    if (item.font)
+        if (LogFont *ownFont = itemFont(ownCopy, classicItem.font)) {
+            LogFont f = LogFont::fromPoints(m_fontFace->currentText(), m_fontSize->value(), m_bold->isChecked());
+            f.italic = m_italic->isChecked();
+            const QString text = fontText(f);
+            a.overrides.set(sysmetrics, QLatin1String(item.font), text == fontText(*ownFont) ? QString() : text);
+        }
+    return a;
 }
 
 } // namespace xpl::editor

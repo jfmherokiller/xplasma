@@ -7,7 +7,7 @@
 #include "app/editor/jobs.h"
 #include "app/editor/setupdialog.h"
 #include "app/editor/soundstab.h"
-#include "app/editor/tint.h"
+#include "app/editor/colourpicker.h"
 #include "app/paths.h"
 #include "app/session.h"
 #include "app/state.h"
@@ -95,7 +95,8 @@ QString lookKey(const Look &look)
         return QStringLiteral("classic:") + QString::fromLatin1(QCryptographicHash::hash(file.toBytes(), QCryptographicHash::Sha1).toHex());
     }
     return QFileInfo(look.stylePath).canonicalFilePath() + QLatin1Char(':') + look.variant.toUpper()
-           + (look.tint.isIdentity() ? QString() : QLatin1Char(':') + look.tint.toString());
+           + (look.adjust.isIdentity() ? QString()
+                                       : QLatin1Char(':') + look.adjust.tint.toString() + QLatin1Char(':') + look.adjust.overrides.toJson());
 }
 
 bool sameDesktop(const Wallpaper &a, const Wallpaper &b)
@@ -172,7 +173,7 @@ DisplayProperties::DisplayProperties(QWidget *parent)
     // Open on what's applied now.
     const State state = State::load();
     m_loading = true;
-    m_tint = TintSpec::parse(state.settings.value(QLatin1String(kTintKey)).toString()).value_or(TintSpec());
+    m_adjust = appliedAdjustments(state);
     if (state.appliedKind == QLatin1String("classic")) {
         if (const auto s = schemes::load(state.scheme))
             m_scheme = *s;
@@ -218,7 +219,8 @@ DisplayProperties::DisplayProperties(QWidget *parent)
     QString applied;
     if (state.appliedKind == QLatin1String("style"))
         applied = QFileInfo(state.style).canonicalFilePath() + QLatin1Char(':') + state.variant.toUpper()
-                  + (m_tint.isIdentity() ? QString() : QLatin1Char(':') + m_tint.toString());
+                  + (m_adjust.isIdentity() ? QString()
+                                           : QLatin1Char(':') + m_adjust.tint.toString() + QLatin1Char(':') + m_adjust.overrides.toJson());
     else if (state.appliedKind == QLatin1String("classic"))
         if (const auto s = schemes::load(state.scheme))
             applied = lookKey(Look::fromScheme(*s));
@@ -352,16 +354,12 @@ QWidget *DisplayProperties::appearanceTab()
     m_advanced = new QPushButton(QStringLiteral("Advanced"));
     // (Where XP had Effects...: XPlasma's own, the Start button's label and logo.)
     m_extras = new QPushButton(QStringLiteral("Extras..."));
-    // (XPlasma's own: the style's colours turned, live. Not Classic's --
-    // Advanced edits its colours one by one.)
-    m_tintButton = new QPushButton(QStringLiteral("&Tint..."));
     grid->addWidget(new QLabel(QStringLiteral("Windows and buttons:")), 0, 0);
     grid->addWidget(m_style, 1, 0);
     grid->addWidget(new QLabel(QStringLiteral("Color scheme:")), 2, 0);
     grid->addWidget(m_colour, 3, 0);
     grid->addWidget(new QLabel(QStringLiteral("Font size:")), 4, 0);
     grid->addWidget(m_size, 5, 0);
-    grid->addWidget(m_tintButton, 1, 2);
     grid->addWidget(m_extras, 3, 2);
     grid->addWidget(m_advanced, 5, 2);
     grid->setColumnStretch(0, 5);
@@ -380,7 +378,6 @@ QWidget *DisplayProperties::appearanceTab()
     connect(m_size, &QComboBox::activated, this, &DisplayProperties::appearanceChanged);
     connect(m_advanced, &QPushButton::clicked, this, &DisplayProperties::openAdvanced);
     connect(m_extras, &QPushButton::clicked, this, &DisplayProperties::openExtras);
-    connect(m_tintButton, &QPushButton::clicked, this, &DisplayProperties::openTint);
     return page;
 }
 
@@ -672,7 +669,7 @@ Look DisplayProperties::look() const
         const StyleInfo &s = m_styles.at(i);
         const QString ini = s.ini(m_colour->currentData().toString(), m_size->currentData().toString());
         if (auto look = Look::fromStyle(s.path, ini))
-            return look->tinted(m_tint);
+            return look->adjusted(m_adjust);
     }
     return Look::fromScheme(m_scheme);
 }
@@ -787,7 +784,6 @@ void DisplayProperties::appearanceChanged()
         if (const auto s = schemes::load(name))
             m_scheme = *s;
     }
-    m_advanced->setEnabled(i >= m_styles.size());
     m_themeFile.clear();
     renderAppearance();
     renderThemes();
@@ -814,32 +810,32 @@ void DisplayProperties::openExtras()
     updateApply();
 }
 
-void DisplayProperties::openTint()
-{
-    TintDialog dialog(look(), m_tint, &m_previewer, this);
-    const int result = dialog.exec();
-    m_tintPreviewed = true;   // (whichever way it closed, windows may have moved)
-    if (result != QDialog::Accepted)
-        return;
-    m_tint = dialog.tint();
-    m_themeFile.clear();
-    renderAppearance();
-    renderThemes();
-    updateApply();
-}
-
 void DisplayProperties::done(int result)
 {
-    // Not applied (or applied, all the same): every window in the tint
-    // xplasmarc has. (A KWin reconfigure ends a preview too; apps' styles
-    // don't hear one.)
-    if (m_tintPreviewed)
-        sendTintPreview(configuredTint());
+    // Not applied (or applied, all the same): every window as xplasmarc has
+    // it. (A KWin reconfigure ends a preview too; apps' styles don't hear one.)
+    if (m_previewedLive)
+        sendLookPreview(configuredAdjustments());
     QDialog::done(result);
 }
 
 void DisplayProperties::openAdvanced()
 {
+    if (m_style->currentIndex() < m_styles.size()) {
+        // A visual style: its items' colours, sizes and fonts as adjustments,
+        // every open window following as they're edited.
+        AdvancedDialog dialog(look().adjusted({}), m_adjust, &m_previewer, this);
+        const int result = dialog.exec();
+        m_previewedLive = true;   // (whichever way it closed, windows may have moved)
+        if (result != QDialog::Accepted)
+            return;
+        m_adjust = dialog.adjustments();
+        m_themeFile.clear();
+        renderAppearance();
+        renderThemes();
+        updateApply();
+        return;
+    }
     AdvancedDialog dialog(m_scheme, &m_previewer, this);
     if (dialog.exec() != QDialog::Accepted)
         return;
@@ -1042,8 +1038,6 @@ void DisplayProperties::renderAppearance()
 {
     if (m_loading)
         return;
-    m_advanced->setEnabled(m_style->currentIndex() >= m_styles.size());
-    m_tintButton->setEnabled(m_style->currentIndex() < m_styles.size());
     const Look l = look();
     m_appearanceSample->setPixmap(QPixmap::fromImage(m_previewer.appearance(l, preview::kAppearanceSize, l.system.colour(u"Background"))));
 }
@@ -1087,15 +1081,17 @@ bool DisplayProperties::saveScreenshots(const QString &dir)
     QApplication::processEvents();
     ok &= extras.grab().save(QDir(dir).filePath(QStringLiteral("extras.png")));
     if (m_style->currentIndex() < m_styles.size()) {
-        // (Turned a little, so the sliders and sample show what tinting does.)
-        Tint sample;
-        sample.hue = 50;
-        TintDialog tint(look(), TintSpec::uniform(sample), &m_previewer, this);
-        tint.setAttribute(Qt::WA_DontShowOnScreen);
-        tint.show();
+        AdvancedDialog styleAdvanced(look().adjusted({}), m_adjust, &m_previewer, this);
+        styleAdvanced.setAttribute(Qt::WA_DontShowOnScreen);
+        styleAdvanced.show();
         QApplication::processEvents();
-        ok &= tint.grab().save(QDir(dir).filePath(QStringLiteral("tint.png")));
+        ok &= styleAdvanced.grab().save(QDir(dir).filePath(QStringLiteral("advanced-style.png")));
     }
+    ColourPicker picker(QColor(58, 110, 165), this);
+    picker.setAttribute(Qt::WA_DontShowOnScreen);
+    picker.show();
+    QApplication::processEvents();
+    ok &= picker.grab().save(QDir(dir).filePath(QStringLiteral("colour.png")));
     return ok;
 }
 

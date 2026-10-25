@@ -6,6 +6,7 @@
 #include "dib.h"
 #include "ini.h"
 #include "pe.h"
+#include "adjust.h"
 #include "tint.h"
 
 #include <QHash>
@@ -45,12 +46,20 @@ public:
     // so a strip's active and inactive frames can differ. Shares `base`'s
     // data; cheap to make, so a tint can follow a slider. An identity spec
     // gives `base` back.
-    static std::shared_ptr<const Theme> tinted(const std::shared_ptr<const Theme> &base, const TintSpec &spec);
+    static std::shared_ptr<const Theme> tinted(const std::shared_ptr<const Theme> &base, const TintSpec &spec)
+    {
+        return adjusted(base, {spec, {}});
+    }
     static std::shared_ptr<const Theme> tinted(const std::shared_ptr<const Theme> &base, const Tint &tint)
     {
         return tinted(base, TintSpec::uniform(tint));
     }
+    // ...and then its property overrides (adjust.h) laid over the INI: an
+    // exact value set wins over a tint. An override for a section the style
+    // hasn't got makes one, which uxtheme's lookup then finds first.
+    static std::shared_ptr<const Theme> adjusted(const std::shared_ptr<const Theme> &base, const Adjustments &adjustments);
     const TintSpec &tint() const { return m_spec; }
+    const Adjustments &adjustments() const { return m_adjustments; }
     // The tint for a part in a state (names as the INI's, lower-case), null
     // for none. Shared per distinct tint, so its colour memo is too.
     std::shared_ptr<const Tinter> tinterFor(QStringView sub, QStringView cls, QStringView part, QStringView state) const;
@@ -81,6 +90,7 @@ private:
     Ini m_ini;
     QHash<QString, QByteArray> m_bitmapData;    // resource name -> raw DIB
     TintSpec m_spec;                            // (a tinted copy's)
+    Adjustments m_adjustments;                  // (an adjusted copy's: m_spec and the overrides)
     std::shared_ptr<const Theme> m_untinted;    // (a tinted copy's: whose bitmaps it draws)
     mutable QHash<QString, std::shared_ptr<const Tinter>> m_tinters;   // tint text -> its mapping
     mutable QMutex m_cacheLock;

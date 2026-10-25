@@ -34,16 +34,20 @@ std::pair<QString, QString> configuredTheme()
     return {settings.value(QStringLiteral("Path")).toString(), settings.value(QStringLiteral("Variant")).toString()};
 }
 
-TintSpec configuredTint()
+Adjustments configuredAdjustments()
 {
-    if (const QString env = qEnvironmentVariable("XPLASMA_TINT"); !env.isEmpty())
-        return TintSpec::parse(env).value_or(TintSpec());
     QSettings settings(xplasmarcPath(), QSettings::IniFormat);
     // (Unquoted, QSettings reads "50,1,0" as a list.)
-    const QVariant value = settings.value(QStringLiteral("Theme/Tint"));
-    const QString text = value.userType() == QMetaType::QStringList ? value.toStringList().join(QLatin1Char(','))
-                                                                   : value.toString();
-    return TintSpec::parse(text).value_or(TintSpec());
+    auto read = [&](const char *key, const char *env) {
+        if (const QString e = qEnvironmentVariable(env); !e.isEmpty())
+            return e;
+        const QVariant value = settings.value(QLatin1String(key));
+        return value.userType() == QMetaType::QStringList ? value.toStringList().join(QLatin1Char(',')) : value.toString();
+    };
+    Adjustments a;
+    a.tint = TintSpec::parse(read("Theme/Tint", "XPLASMA_TINT")).value_or(TintSpec());
+    a.overrides = Overrides::parse(read("Theme/Overrides", "XPLASMA_OVERRIDES")).value_or(Overrides());
+    return a;
 }
 
 std::optional<ClassicScheme> loadScheme(const QString &path)

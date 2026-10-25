@@ -22,13 +22,14 @@ struct Look
     ClassicScheme system;          // colours, fonts, metrics
     std::shared_ptr<const Renderer> renderer;   // null for Windows Classic
     QString stylePath, variant;    // for a visual style
-    TintSpec tint;                 // a visual style's (core/tint.h): its colours moved
-    std::shared_ptr<const Theme> base;   // the style untinted
+    Adjustments adjust;            // a visual style's (core/adjust.h): its tint and overrides
+    std::shared_ptr<const Theme> base;   // the style as its file has it
 
     bool classic() const { return !renderer; }
-    // The same look in `spec`: its colours and renderer remade from the
-    // untinted style. (Windows Classic has none: itself.)
-    Look tinted(const TintSpec &spec) const;
+    // The same look with `adjustments`: its system appearance and renderer
+    // remade from the style as its file has it. (Windows Classic has none:
+    // itself.)
+    Look adjusted(const Adjustments &adjustments) const;
 
     static std::optional<Look> fromStyle(const QString &path, const QString &variant = QString(), QString *error = nullptr);
     static Look fromScheme(const ClassicScheme &scheme);

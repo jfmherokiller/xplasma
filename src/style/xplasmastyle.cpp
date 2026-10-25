@@ -119,8 +119,8 @@ XPlasmaStyle::XPlasmaStyle()
         // ...and XPlasma Properties' tint, live, while its sliders move (the
         // tint chosen lands in xplasmarc, for apps started later).
         QDBusConnection::sessionBus().connect(QString(), QStringLiteral("/fyi/hotsocket/xplasma/Look"),
-                                              QStringLiteral("fyi.hotsocket.xplasma.Look"), QStringLiteral("TintPreview"),
-                                              this, SLOT(previewTint(QString)));
+                                              QStringLiteral("fyi.hotsocket.xplasma.Look"), QStringLiteral("Preview"),
+                                              this, SLOT(previewLook(QVariantMap)));
     }
 }
 
@@ -134,7 +134,7 @@ void XPlasmaStyle::reloadIfChanged()
     const auto now = xpl::configuredTheme();
     if (now == m_loaded) {
         // (The same style in another tint: no reload.)
-        applyTint(xpl::configuredTint());
+        applyAdjustments(xpl::configuredAdjustments());
         return;
     }
     m_loaded = now;
@@ -146,18 +146,17 @@ void XPlasmaStyle::reloadIfChanged()
     refreshWidgets();
 }
 
-void XPlasmaStyle::previewTint(const QString &spec)
+void XPlasmaStyle::previewLook(const QVariantMap &adjustments)
 {
-    if (const auto parsed = xpl::TintSpec::parse(spec))
-        applyTint(*parsed);
+    applyAdjustments(xpl::Adjustments::fromMap(adjustments));
 }
 
-void XPlasmaStyle::applyTint(const xpl::TintSpec &spec)
+void XPlasmaStyle::applyAdjustments(const xpl::Adjustments &adjustments)
 {
-    if (!m_base || spec == m_tint)
+    if (!m_base || adjustments == m_adjustments)
         return;
-    m_tint = spec;
-    m_renderer = std::make_unique<xpl::Renderer>(xpl::Theme::tinted(m_base, spec));
+    m_adjustments = adjustments;
+    m_renderer = std::make_unique<xpl::Renderer>(xpl::Theme::adjusted(m_base, adjustments));
     m_cache.clear();
     refreshWidgets();
 }
@@ -205,8 +204,8 @@ void XPlasmaStyle::loadTheme()
     QString error;
     if (auto theme = xpl::Theme::load(path, variant, &error)) {
         m_base = theme;
-        m_tint = xpl::configuredTint();
-        m_renderer = std::make_unique<xpl::Renderer>(xpl::Theme::tinted(theme, m_tint));
+        m_adjustments = xpl::configuredAdjustments();
+        m_renderer = std::make_unique<xpl::Renderer>(xpl::Theme::adjusted(theme, m_adjustments));
     } else
         qWarning("XPlasma: can't load %s (%s); drawing classic", qPrintable(path), qPrintable(error));
 }

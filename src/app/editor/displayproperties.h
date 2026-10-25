@@ -53,7 +53,7 @@ public:
     Look look() const;
     Wallpaper wallpaper() const;
 
-    // Closing: windows a tint was previewed on go back to the applied one.
+    // Closing: windows a look was previewed on go back to the applied one.
     void done(int result) override;
 
 private:
@@ -75,7 +75,6 @@ private:
     void desktopChanged();
     void openAdvanced();
     void openExtras();
-    void openTint();
     void saveAs();
     void deleteTheme();
     bool apply();
@@ -113,10 +112,10 @@ private:
     std::optional<std::pair<pointers::Scheme, bool>> m_appliedPointers;
     // The Start button's extras (label, logo) as edited, and as applied.
     StartButtonExtras m_startExtras, m_appliedStartExtras;
-    // A visual style's tint, as edited (Tint...); and whether any running
-    // window was shown one live.
-    TintSpec m_tint;
-    bool m_tintPreviewed = false;
+    // A visual style's adjustments, as Advanced edits them; and whether any
+    // running window was shown them live.
+    Adjustments m_adjust;
+    bool m_previewedLive = false;
     QHash<QString, QList<CursorFrame>> m_cursorCache;   // file ("" + role: the default) -> frames
     int m_previewFrame = 0;
 
@@ -134,7 +133,7 @@ private:
     // Appearance
     QLabel *m_appearanceSample;
     QComboBox *m_style, *m_colour, *m_size;
-    QPushButton *m_advanced, *m_extras, *m_tintButton;
+    QPushButton *m_advanced, *m_extras;
     // Pointers
     QComboBox *m_pointerScheme;
     QListWidget *m_pointerList;

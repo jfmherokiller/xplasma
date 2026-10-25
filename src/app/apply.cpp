@@ -557,6 +557,14 @@ bool decorationAtLogin(Session &session, State &state)
     return true;
 }
 
+Adjustments appliedAdjustments(const State &state)
+{
+    Adjustments a;
+    a.tint = TintSpec::parse(state.settings.value(QLatin1String(kTintKey)).toString()).value_or(TintSpec());
+    a.overrides = Overrides::parse(state.settings.value(QLatin1String(kOverridesKey)).toString()).value_or(Overrides());
+    return a;
+}
+
 bool lookOutdated(const State &state)
 {
     return !state.appliedKind.isEmpty() && state.settings.value(QLatin1String(kAppliedWithKey)).toInt() < project::kVersion;
@@ -805,10 +813,12 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
     state.variant = look.variant;
     state.scheme = look.classic() ? look.system.name : QString();
     state.themeFile = o.themeFile;
-    if (look.classic() || look.tint.isIdentity())
-        state.settings.remove(QLatin1String(kTintKey));
-    else
-        state.settings.insert(QLatin1String(kTintKey), look.tint.toString());
+    state.settings.remove(QLatin1String(kTintKey));
+    state.settings.remove(QLatin1String(kOverridesKey));
+    if (!look.classic() && !look.adjust.tint.isIdentity())
+        state.settings.insert(QLatin1String(kTintKey), look.adjust.tint.toString());
+    if (!look.classic() && !look.adjust.overrides.isEmpty())
+        state.settings.insert(QLatin1String(kOverridesKey), look.adjust.overrides.toJson());
     state.settings.insert(QLatin1String(kAppliedWithKey), project::kVersion);
     state.save();
     QDir(build).removeRecursively();   // (emptied by the installs: what's left of it)

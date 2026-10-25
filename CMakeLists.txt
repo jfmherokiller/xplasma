@@ -80,6 +80,7 @@ add_library(xplasma-core STATIC
   src/core/schema.cpp
   src/core/render.cpp
   src/core/tint.cpp
+  src/core/adjust.cpp
   src/core/themefile.cpp
   src/core/classic.cpp
   src/core/icons.cpp
