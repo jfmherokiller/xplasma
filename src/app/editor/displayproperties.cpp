@@ -1098,6 +1098,9 @@ bool DisplayProperties::saveScreenshots(const QString &dir)
         styleAdvanced.show();
         QApplication::processEvents();
         ok &= styleAdvanced.grab().save(QDir(dir).filePath(QStringLiteral("advanced-style.png")));
+        styleAdvanced.showItemNamed(QStringLiteral("Start Button"));   // (its overlap box shown)
+        QApplication::processEvents();
+        ok &= styleAdvanced.grab().save(QDir(dir).filePath(QStringLiteral("advanced-start.png")));
     }
     ColourPicker picker(QColor(58, 110, 165), this);
     picker.setAttribute(Qt::WA_DontShowOnScreen);

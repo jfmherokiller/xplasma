@@ -182,6 +182,31 @@ bool isAny(const QString &cls)
     return cls.isEmpty() || cls == QLatin1String("*");
 }
 
+// XP's signal colours, kept under any tint that doesn't name them: green to
+// begin (the Start button, All Programs' arrow), red for high impact (Close,
+// Turn Off Computer), yellow for less (Log Off). As rules before a spec's
+// own, so one as specific, or more, still turns them.
+const QList<TintRule> &signalRules()
+{
+    static const QList<TintRule> rules = [] {
+        QList<TintRule> out;
+        auto keep = [&](const char *sub, const char *cls, const char *part) {
+            TintRule r;
+            r.sub = QLatin1String(sub);
+            r.cls = QLatin1String(cls);
+            r.part = QLatin1String(part);
+            out.append(r);
+        };
+        keep("start", "button", "");
+        for (const char *part : {"closebutton", "smallclosebutton", "mdiclosebutton"})
+            keep("", "window", part);
+        keep("", "startpanel", "logoffbuttons");
+        keep("", "startpanel", "moreprogramsarrow");
+        return out;
+    }();
+    return rules;
+}
+
 } // namespace
 
 TintSpec TintSpec::uniform(const Tint &tint)
@@ -284,14 +309,20 @@ bool TintSpec::isIdentity() const
 std::pair<Tint, int> TintSpec::forSection(QStringView sub, QStringView cls, QStringView part, QStringView state) const
 {
     std::pair<Tint, int> best{Tint(), -1};
-    for (const TintRule &r : rules) {
+    if (rules.isEmpty())
+        return best;
+    auto consider = [&](const TintRule &r) {
         if ((!r.sub.isEmpty() && r.sub != sub) || (!isAny(r.cls) && r.cls != cls) || (!r.part.isEmpty() && r.part != part)
             || (!r.state.isEmpty() && r.state != state))
-            continue;
+            return;
         const int score = (r.sub.isEmpty() ? 0 : 8) + (isAny(r.cls) ? 0 : 4) + (r.part.isEmpty() ? 0 : 2) + (r.state.isEmpty() ? 0 : 1);
         if (score >= best.second)
             best = {r.tint, score};
-    }
+    };
+    for (const TintRule &r : signalRules())
+        consider(r);
+    for (const TintRule &r : rules)
+        consider(r);
     return best;
 }
 

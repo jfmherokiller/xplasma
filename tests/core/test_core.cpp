@@ -380,6 +380,14 @@ int main(int, char **argv)
         CHECK(spec && spec->forSection(u"", u"window", u"caption", u"active").first.hue == -30);
         CHECK(spec && spec->forSection(u"", u"window", u"caption", u"active").first.chroma == 1.5);
         CHECK(spec && spec->forSection(u"start", u"button", u"", u"").first.isIdentity());
+        // XP's signal colours keep under a broader rule; a rule naming them turns them.
+        const auto taskbar = TintSpec::parse(QStringLiteral("startpanel: h=80; window.caption: h=80"));
+        CHECK(taskbar && taskbar->forSection(u"", u"startpanel", u"proglist", u"").first.hue == 80);
+        CHECK(taskbar && taskbar->forSection(u"", u"startpanel", u"logoffbuttons", u"").first.isIdentity());
+        CHECK(taskbar && taskbar->forSection(u"", u"startpanel", u"moreprogramsarrow", u"").first.isIdentity());
+        CHECK(taskbar && taskbar->forSection(u"", u"window", u"closebutton", u"").first.isIdentity());
+        const auto named = TintSpec::parse(QStringLiteral("startpanel: h=80; startpanel.logoffbuttons: h=40"));
+        CHECK(named && named->forSection(u"", u"startpanel", u"logoffbuttons", u"").first.hue == 40);
         CHECK(spec && TintSpec::parse(spec->toString()) == spec);
         CHECK(spec && spec->withBase(Tint()).forSection(u"", u"button", u"", u"").first.isIdentity());
         CHECK(spec && spec->withBase(Tint()).forSection(u"", u"window", u"frameleft", u"").first.hue == 10);
@@ -414,6 +422,25 @@ int main(int, char **argv)
         auto frameOf = [](const std::shared_ptr<const Theme> &t, const PartRef &ref) { return Renderer(t).stateImage(ref); };
         CHECK(!frameOf(base, close).isNull() && frameOf(tinted, close) == frameOf(base, close));
         CHECK(!frameOf(base, caption).isNull() && frameOf(tinted, caption) != frameOf(base, caption));
+        // The Start button's end, in the taskbar's blue, turns with the bar; its green doesn't.
+        {
+            const auto bar = Theme::tinted(base, *TintSpec::parse(QStringLiteral("taskbar: h=120")));
+            const PartRef start{QStringLiteral("button"), schema::partId(u"button", u"pushbutton"), 1, QStringLiteral("start")};
+            const QImage before = frameOf(base, start), after = frameOf(bar, start);
+            CHECK(!before.isNull() && before.size() == after.size());
+            if (!before.isNull() && before.size() == after.size()) {
+                const int y = before.height() / 2;
+                int rim = before.width() - 1;
+                while (rim > 0 && qAlpha(before.pixel(rim, y)) == 0)
+                    --rim;
+                CHECK(before.pixel(before.width() / 2, y) == after.pixel(before.width() / 2, y));
+                CHECK(toLch(before.pixel(rim, y)).h > 240 && before.pixel(rim, y) != after.pixel(rim, y));
+                // Not with the correction off (an override): one tint, the button's own -- none here.
+                Adjustments off{*TintSpec::parse(QStringLiteral("taskbar: h=120")), {}};
+                off.overrides.set(QStringLiteral("start::button"), QStringLiteral("xplasmasharededge"), QStringLiteral("none"));
+                CHECK(frameOf(Theme::adjusted(base, off), start) == before);
+            }
+        }
         CHECK(base->bitmap(prop(*base, "", "window", "caption", "imagefile")).image
               == tinted->bitmap(prop(*base, "", "window", "caption", "imagefile")).image);   // (untinted until cut)
         // Keyed-out (transparent) pixels stay transparent.

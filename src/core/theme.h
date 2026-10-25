@@ -63,6 +63,15 @@ public:
     // The tint for a part in a state (names as the INI's, lower-case), null
     // for none. Shared per distinct tint, so its colour memo is too.
     std::shared_ptr<const Tinter> tinterFor(QStringView sub, QStringView cls, QStringView part, QStringView state) const;
+    // A frame of a part's art, tinted in place, `keep` (0x00RRGGBB) left. Art
+    // that carries a neighbour's colours -- Luna's Start button ends in the
+    // taskbar's blue, where it curves into the bar -- has those pixels, by
+    // how near their hue is to each part's colour hint, turned by the
+    // neighbour's tint, so the two still meet when only one is tinted. A
+    // section's XPlasmaSharedEdge (an override) names its neighbour instead,
+    // a selector as tint.h's, or "none" for a single tint.
+    void tintFrame(QImage &frame, QStringView sub, QStringView cls, QStringView part, QStringView state,
+                   const QSet<QRgb> &keep) const;
 
     const VariantTable &variants() const { return m_variants; }
     QString variant() const { return m_variant; }

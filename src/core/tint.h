@@ -61,6 +61,11 @@ struct Tint
 // ("sysmetrics.activecaption"). A tint is key=value words -- h (hue), c
 // (chroma), l (lightness) -- or "keep" (none); keys this build doesn't know
 // are passed over, so a later one can add to the form.
+//
+// XP's signal colours -- the Start button and All Programs' arrow (green),
+// the Close buttons (red), Log Off and Turn Off Computer -- keep theirs unless
+// a rule at least as specific names them: a tint on "startpanel" leaves the
+// footer's buttons, "startpanel.logoffbuttons: h=40" turns them.
 struct TintRule
 {
     QString sub, cls, part, state;   // lower-case; empty matches any; cls "*" too

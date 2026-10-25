@@ -245,9 +245,8 @@ Renderer::Frame Renderer::frame(const PartRef &ref, const QString &imageProperty
     // left exactly itself.
     if (!m_theme->tint().rules.isEmpty()) {
         const QString part = schema::partName(ref.cls, ref.part);
-        if (const auto tinter = m_theme->tinterFor(ref.sub.toLower(), ref.cls.toLower(), part,
-                                                   schema::stateName(ref.cls, part, ref.state)))
-            tinter->apply(crop, keyed ? QSet<QRgb>{key & 0x00ffffffu} : QSet<QRgb>());
+        m_theme->tintFrame(crop, ref.sub.toLower(), ref.cls.toLower(), part, schema::stateName(ref.cls, part, ref.state),
+                           keyed ? QSet<QRgb>{key & 0x00ffffffu} : QSet<QRgb>());
     }
     QImage frame(crop.size(), QImage::Format_ARGB32_Premultiplied);
     for (int y = 0; y < crop.height(); ++y) {

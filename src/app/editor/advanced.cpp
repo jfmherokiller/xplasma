@@ -102,6 +102,9 @@ const char *const kScrollbar[] = {"scrollbar", nullptr};
 // Start button keeps its green: start::button isn't among them.)
 const char *const kTaskbar[] = {"taskbar", "taskband", "taskband::*", "taskbandgroupmenu::*", "taskbandvert::*", "traynotify",
                                 "startpanel", "startmenu::*", nullptr};
+// (XP's greens for beginning, which keep under the Taskbar's colour: the
+// Start button and All Programs' arrow.)
+const char *const kStartButton[] = {"start::button", "startpanel.moreprogramsarrow", nullptr};
 
 struct StyleColour
 {
@@ -120,8 +123,13 @@ struct StyleItem
     // same turn on its own colours, so it keeps where the style has it
     // relative to that one (an inactive caption stays that much lighter).
     const char *syncWith = nullptr;
+    // Art carrying the taskbar's colours at its edge, which the core turns
+    // with the taskbar's tint (Theme::tintFrame) unless this section's
+    // XPlasmaSharedEdge says "none".
+    const char *sharedEdge = nullptr;
 };
-// XP's items, and a Taskbar (in order among them), on a visual style.
+// XP's items, and a Start Button and Taskbar (in order among them), on a
+// visual style.
 const StyleItem kStyleItems[] = {
     {"3D Objects", {"btnface"}, {}, {"btntext"}},
     // (No Color 2: a style's caption is its art, no gradient between two colours.)
@@ -141,6 +149,8 @@ const StyleItem kStyleItems[] = {
     {"Palette Title", {}, {}, {}, "smcaptionbarheight", nullptr, "smallcaptionfont"},
     {"Scrollbar", {nullptr, kScrollbar, "scrollbar.thumbbtnvert", "fillcolorhint"}, {}, {}, "scrollbarwidth", "scrollbarheight"},
     {"Selected Items", {"highlight"}, {}, {"highlighttext"}, "menubarheight", nullptr, "menufont"},
+    {"Start Button", {nullptr, kStartButton, "start::button", "fillcolorhint"}, {}, {}, nullptr, nullptr, nullptr, nullptr,
+     "start::button"},
     {"Taskbar", {nullptr, kTaskbar, "taskband::toolbar.button", "fillcolorhint"}, {}, {}, nullptr, nullptr, nullptr, "Active Title Bar"},
     {"ToolTip", {"infobk"}, {}, {"infotext"}, nullptr, nullptr, "statusfont"},
     {"Window", {"window"}, {}, {"windowtext"}},
@@ -349,6 +359,19 @@ void AdvancedDialog::build()
         }
         showItem();
     });
+    m_overlap = new QCheckBox(QStringLiteral("Attempt to correct &taskbar overlap"));
+    m_overlap->setVisible(false);
+    layout->insertWidget(layout->indexOf(buttons), m_overlap);
+    connect(m_overlap, &QCheckBox::toggled, this, [this](bool on) {
+        const StyleItem *item = styleItem(m_item->currentText());
+        if (m_loading || !item || !item->sharedEdge)
+            return;
+        m_adjust.overrides.set(QLatin1String(item->sharedEdge), QStringLiteral("xplasmasharededge"),
+                               on ? QString() : QStringLiteral("none"));
+        m_pending = m_adjust;
+        if (!m_live->isActive())
+            m_live->start();
+    });
     layout->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -544,6 +567,10 @@ void AdvancedDialog::showStyleItem()
     m_sync->setVisible(item.syncWith);
     m_sync->setText(item.syncWith ? QStringLiteral("S&ynchronize with %1").arg(QLatin1String(item.syncWith)) : QString());
     m_sync->setChecked(synced);
+    m_overlap->setVisible(item.sharedEdge);
+    m_overlap->setChecked(item.sharedEdge
+                          && m_adjust.overrides.value(QLatin1String(item.sharedEdge), QStringLiteral("xplasmasharededge"))
+                                 != QLatin1String("none"));
     const auto colourRow = [&](ColourButton *button, const StyleColour &c, const char *classicName, bool followsLink) {
         const bool on = c.sys || c.art;
         // (Synchronized, the item's own colour rests: its parent decides.)

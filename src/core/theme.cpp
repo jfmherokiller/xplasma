@@ -3,6 +3,8 @@
 
 #include <QFile>
 
+#include <cmath>
+
 namespace xpl {
 namespace {
 
@@ -183,6 +185,84 @@ std::shared_ptr<const Tinter> Theme::tinterFor(QStringView sub, QStringView cls,
     if (!slot)
         slot = std::make_shared<Tinter>(t);
     return slot;
+}
+
+namespace {
+
+// Art that carries a neighbour's colours, and the neighbour: Luna's Start
+// button ends in the taskbar's blue. A section's own XPlasmaSharedEdge
+// property (an override) wins: another selector, or "none".
+struct SharedEdge
+{
+    const char *sub, *cls, *part;
+    const char *with;
+};
+constexpr SharedEdge kSharedEdges[] = {
+    {"start", "button", "pushbutton", "taskbar.backgroundbottom"},
+};
+
+double hueGap(double a, double b)
+{
+    const double d = std::fmod(std::abs(a - b), 360.0);
+    return d > 180 ? 360 - d : d;
+}
+
+} // namespace
+
+void Theme::tintFrame(QImage &frame, QStringView sub, QStringView cls, QStringView part, QStringView state,
+                      const QSet<QRgb> &keep) const
+{
+    const auto own = tinterFor(sub, cls, part, state);
+    QString with = property(cls, part, state, u"xplasmasharededge", sub).value_or(QString()).trimmed().toLower();
+    if (with.isEmpty())
+        for (const SharedEdge &e : kSharedEdges)
+            if (sub == QLatin1String(e.sub) && cls == QLatin1String(e.cls) && part == QLatin1String(e.part))
+                with = QLatin1String(e.with);
+    const auto parsed = with.isEmpty() || with == QLatin1String("none") ? std::nullopt : TintSpec::parse(with + QLatin1String(": keep"));
+    const std::optional<TintRule> edge = parsed && parsed->rules.size() == 1 ? std::optional(parsed->rules.first()) : std::nullopt;
+    const auto other = edge ? tinterFor(edge->sub, edge->cls, edge->part, edge->state) : nullptr;
+    // Each part's own colour, as the style has it (untinted, as the art is).
+    auto hint = [&](QStringView s, QStringView c, QStringView p, QStringView st) -> std::optional<Lch> {
+        const Theme &base = m_untinted ? *m_untinted : *this;
+        const auto v = base.property(c, p, st, u"fillcolorhint", s);
+        const auto rgb = v ? colourValue(*v) : std::nullopt;
+        return rgb ? std::optional(toLch(*rgb)) : std::nullopt;
+    };
+    const auto ownHint = edge ? hint(sub, cls, part, state) : std::nullopt;
+    const auto otherHint = edge ? hint(edge->sub, edge->cls, edge->part, edge->state) : std::nullopt;
+    // Only where the two differ, and their colours are far enough apart to
+    // tell a pixel's (Luna Olive's olive button on an olive bar isn't).
+    constexpr double kGrey = 10, kApart = 40;
+    if (!other || own == other || !ownHint || !otherHint || ownHint->c < kGrey || otherHint->c < kGrey
+        || hueGap(ownHint->h, otherHint->h) < kApart) {
+        if (own)
+            own->apply(frame, keep);
+        return;
+    }
+    if (frame.format() != QImage::Format_ARGB32)
+        frame = frame.convertToFormat(QImage::Format_ARGB32);
+    for (int y = 0; y < frame.height(); ++y) {
+        auto *row = reinterpret_cast<QRgb *>(frame.scanLine(y));
+        for (int x = 0; x < frame.width(); ++x) {
+            const QRgb c = row[x];
+            if (keep.contains(c & 0x00ffffffu))
+                continue;
+            const QRgb mine = own ? own->apply(c) : c;
+            const Lch lch = toLch(c);
+            if (lch.c < kGrey) {   // (no hue to tell by: the part's own)
+                row[x] = mine;
+                continue;
+            }
+            const double toOwn = hueGap(lch.h, ownHint->h), toOther = hueGap(lch.h, otherHint->h);
+            // 0: the part's own colour; 1: the neighbour's; eased, so shades
+            // of either stay wholly theirs and only what's between blends.
+            const double t = toOwn / (toOwn + toOther + 1e-9), w = t * t * (3 - 2 * t);
+            const QRgb theirs = other->apply(c);
+            auto mix = [w](int a, int b) { return qBound(0, qRound(a + (b - a) * w), 255); };
+            row[x] = qRgba(mix(qRed(mine), qRed(theirs)), mix(qGreen(mine), qGreen(theirs)), mix(qBlue(mine), qBlue(theirs)),
+                           qAlpha(c));
+        }
+    }
 }
 
 QString Theme::resourceName(const QString &imageFile)

@@ -56,6 +56,7 @@ private:
     class QTimer *m_live = nullptr;
     QCheckBox *m_sync = nullptr;    // "Synchronize with ..." (a linked item's)
     QSet<QString> m_unsynced;       // linked items whose box is off
+    QCheckBox *m_overlap = nullptr; // "Attempt to correct taskbar overlap" (art with a neighbour's colours)
     preview::Previewer *m_previewer;
     bool m_loading = false;
     QLabel *m_sample;
