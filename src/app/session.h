@@ -47,8 +47,9 @@ public:
     }
     // A host program left running on its own: in `environment` (KEY=VALUE
     // lines) if given, else this program's -- either way with this
-    // program's QT_PLUGIN_PATH (XPlasma's, or none).
-    virtual bool startDetached(const QStringList &argv, const QStringList &environment = {}) = 0;
+    // program's QT_PLUGIN_PATH (XPlasma's, or none). Its output goes to
+    // `log` if given (the last run's kept beside it as .old), else nowhere.
+    virtual bool startDetached(const QStringList &argv, const QStringList &environment = {}, const QString &log = {}) = 0;
 
     // Conveniences over those.
     bool writeConfig(const QString &file, const QStringList &groups, const QString &key, const QString &value,
@@ -84,7 +85,7 @@ public:
     void signal(const QString &path, const QString &interface, const QString &name, const QVariantList &arguments = {}) override;
     std::optional<QVariant> query(const QString &service, const QString &path, const QString &interface, const QString &method,
                                   const QVariantList &arguments = {}) override;
-    bool startDetached(const QStringList &argv, const QStringList &environment = {}) override;
+    bool startDetached(const QStringList &argv, const QStringList &environment = {}, const QString &log = {}) override;
 };
 
 } // namespace xpl

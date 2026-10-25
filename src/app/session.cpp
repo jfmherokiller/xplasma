@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/session.h"
 
+#include "app/paths.h"
+
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusReply>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QProcess>
 #include <QThread>
 
@@ -126,7 +130,8 @@ void Session::restartPlasmaShell(const std::function<void()> &whileStopped)
         run({QStringLiteral("systemctl"), QStringLiteral("--user"), QStringLiteral("reset-failed"), unit});
         run({QStringLiteral("systemctl"), QStringLiteral("--user"), QStringLiteral("start"), unit});
     } else {
-        startDetached({QStringLiteral("plasmashell")}, sessionEnv);
+        // (Its output kept: what Plasma says is how its problems are found.)
+        startDetached({QStringLiteral("plasmashell")}, sessionEnv, paths::data() + QLatin1String("/plasmashell.log"));
     }
     waitForPlasmaShell();
 }
@@ -136,7 +141,7 @@ host::Result LiveSession::run(const QStringList &argv)
     return host::run(argv);
 }
 
-bool LiveSession::startDetached(const QStringList &argv, const QStringList &environment)
+bool LiveSession::startDetached(const QStringList &argv, const QStringList &environment, const QString &log)
 {
     if (argv.isEmpty())
         return false;
@@ -162,8 +167,16 @@ bool LiveSession::startDetached(const QStringList &argv, const QStringList &envi
     // (and none of this program's output: a detached program holding it
     // open keeps whatever reads it -- a terminal's pipe, SSH -- waiting)
     process.setStandardInputFile(QProcess::nullDevice());
-    process.setStandardOutputFile(QProcess::nullDevice());
-    process.setStandardErrorFile(QProcess::nullDevice());
+    if (log.isEmpty()) {
+        process.setStandardOutputFile(QProcess::nullDevice());
+        process.setStandardErrorFile(QProcess::nullDevice());
+    } else {
+        QDir().mkpath(QFileInfo(log).absolutePath());
+        QFile::remove(log + QLatin1String(".old"));
+        QFile::rename(log, log + QLatin1String(".old"));
+        process.setStandardOutputFile(log, QIODevice::Append);
+        process.setStandardErrorFile(log, QIODevice::Append);
+    }
     return process.startDetached();
 }
 

@@ -229,7 +229,7 @@ public:
     {
         calls << path + QLatin1Char(' ') + name;
     }
-    bool startDetached(const QStringList &argv, const QStringList & = {}) override
+    bool startDetached(const QStringList &argv, const QStringList & = {}, const QString & = {}) override
     {
         detached << argv;
         if (argv == QStringList{QStringLiteral("kquitapp6"), QStringLiteral("plasmashell")} && !hung)
