@@ -136,8 +136,14 @@ Tint Tint::toward(QRgb from, QRgb to)
             t.a = std::clamp((dst.a - src.a) / laid, -128.0, 128.0);
             t.b = std::clamp((dst.b - src.b) / laid, -128.0, 128.0);
         }
-        const double weight = std::max(std::clamp(a.c / 25.0, 0.0, 1.0), laid);
-        t.lightness = weight > 0 ? std::clamp((b.l - a.l) / weight, -50.0, 50.0) : 0;
+        // Its lightness in proportion, so the art's shading keeps its shape
+        // (faded as the colour is: see apply), solved so `from` lands on `to`.
+        if (laid > 0.05 && b.l < a.l && a.l > 0) {
+            t.lscale = std::clamp(1 - (1 - b.l / a.l) / laid, 0.05, 1.0);
+        } else if (laid > 0.05 && b.l > a.l) {
+            const double reach = std::min(99.9, a.l + (b.l - a.l) / laid);
+            t.lscale = std::clamp((100 - a.l) / (100 - reach), 1.0, 20.0);
+        }
         return t;
     }
     // (Lightness moves with colourfulness -- in full from C* 25: see apply.)
@@ -153,7 +159,7 @@ Tint Tint::toward(QRgb from, QRgb to)
 
 bool Tint::isIdentity() const
 {
-    return hue == 0 && chroma == 1 && lightness == 0 && a == 0 && b == 0;
+    return hue == 0 && chroma == 1 && lightness == 0 && a == 0 && b == 0 && lscale == 1;
 }
 
 std::optional<Tint> Tint::parse(const QString &text)
@@ -307,6 +313,8 @@ std::optional<TintSpec> TintSpec::parse(const QString &text)
                 rule.tint.a = std::clamp(v, -128.0, 128.0);
             else if (key == QLatin1String("b"))
                 rule.tint.b = std::clamp(v, -128.0, 128.0);
+            else if (key == QLatin1String("ls"))
+                rule.tint.lscale = std::clamp(v, 0.05, 20.0);
         }
         spec.rules.append(rule);
     }
@@ -323,6 +331,8 @@ QString TintSpec::toString() const
                                                       formatNumber(r.tint.lightness));
         if (r.tint.a != 0 || r.tint.b != 0)
             tint += QStringLiteral(" a=%1 b=%2").arg(formatNumber(r.tint.a), formatNumber(r.tint.b));
+        if (r.tint.lscale != 1)
+            tint += QStringLiteral(" ls=%1").arg(formatNumber(r.tint.lscale));
         out << selectorText(r) + QLatin1String(": ") + tint;
     }
     return out.join(QLatin1String("; "));
@@ -424,7 +434,15 @@ QRgb Tinter::apply(QRgb colour) const
     // Lightness moves with colourfulness -- none for greys, all from C* 25
     // up -- or as far as a colour is laid.
     const double weight = std::max(std::clamp(c / 25.0, 0.0, 1.0), laid);
-    const double l = std::clamp(lab.l + m_tint.lightness * weight, 0.0, 100.0);
+    // (In proportion, faded toward white and black as a laid colour is:
+    // highlights and the art's white glyphs keep.)
+    double scaled = lab.l;
+    if (m_tint.lscale < 1)
+        scaled *= m_tint.lscale;
+    else if (m_tint.lscale > 1)
+        scaled = 100 - (100 - scaled) / m_tint.lscale;
+    scaled = lab.l + (scaled - lab.l) * (m_tint.lscale != 1 ? laidAt(lab.l) : 0.0);
+    const double l = std::clamp(scaled + m_tint.lightness * weight, 0.0, 100.0);
     const double chroma = c * m_tint.chroma;
     const double ta = chroma * std::cos(h) + m_tint.a * laid, tb = chroma * std::sin(h) + m_tint.b * laid;
     // (Out of gamut, the colour (a*, b*) shortens, its hue and lightness kept.)

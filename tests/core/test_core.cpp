@@ -371,6 +371,14 @@ int main(int, char **argv)
             CHECK(laid.apply(qRgb(255, 255, 255)) == qRgb(255, 255, 255) && laid.apply(qRgb(0, 0, 0)) == qRgb(0, 0, 0));
         }
         {
+            // Darker, the art's shading keeps its shape: Luna Silver's caption
+            // to a dark teal, a deeper shade of it doesn't sink to black.
+            const Tinter teal(Tint::toward(qRgb(196, 197, 210), qRgb(0, 109, 128)));
+            CHECK(close(teal.apply(qRgb(196, 197, 210)), qRgb(0, 109, 128), 4));
+            CHECK(toLch(teal.apply(qRgb(140, 141, 152))).l > 25);
+            CHECK(teal.tint().lscale < 1 && TintSpec::parse(QStringLiteral("x: ls=0.5"))->rules.first().tint.lscale == 0.5);
+        }
+        {
             const auto laid = TintSpec::parse(QStringLiteral("window: h=0 c=1 l=5 a=40 b=-12.5"));
             CHECK(laid && laid->rules.first().tint.a == 40 && laid->rules.first().tint.b == -12.5);
             CHECK(laid && TintSpec::parse(laid->toString()) == laid);

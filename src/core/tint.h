@@ -42,6 +42,11 @@ struct Tint
     // fading to none at white and black, so highlights and shadows keep.
     // Lightness then moves greys too, as far as the colour is laid.
     double a = 0, b = 0;
+    // Lightness in proportion (before `lightness`): below 1, every L* times
+    // it (darker, black kept); above 1, the distance to white divided by it
+    // (lighter, white kept). A gradient keeps its shape at another
+    // lightness, where adding L* sank its shade to black.
+    double lscale = 1;
 
     // The tint that takes `from` to `to` (as near as the ranges allow): a
     // colourful `from` turned; a near-grey one, which has no hue to turn,
@@ -53,7 +58,7 @@ struct Tint
     QString toString() const;
     bool operator==(const Tint &o) const
     {
-        return hue == o.hue && chroma == o.chroma && lightness == o.lightness && a == o.a && b == o.b;
+        return hue == o.hue && chroma == o.chroma && lightness == o.lightness && a == o.a && b == o.b && lscale == o.lscale;
     }
     bool operator!=(const Tint &o) const { return !(*this == o); }
 };
@@ -68,7 +73,8 @@ struct Tint
 // A selector is [sub::]class[.part][(state)], a piece left out matching any;
 // "*" is every class. [SysMetrics] colours are parts of "sysmetrics"
 // ("sysmetrics.activecaption"). A tint is key=value words -- h (hue), c
-// (chroma), l (lightness), a and b (a colour laid over: Tint) -- or "keep"
+// (chroma), l (lightness), a and b (a colour laid over: Tint), ls (lightness
+// in proportion) -- or "keep"
 // (none); keys this build doesn't know
 // are passed over, so a later one can add to the form.
 //
