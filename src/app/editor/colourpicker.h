@@ -46,27 +46,43 @@ private:
     std::function<QColor(int)> m_colourAt;
 };
 
-// One of XP's custom colour wells: a sunken box of colour (empty: the face),
-// a black frame round the chosen one.
-class ColourWell : public QFrame
+// The custom colours: XP's sunken wells, rows of eight -- as many rows as
+// they fill, one at least -- always packed, left to right and down. Click
+// one to use it; right-click to remove it; drag it to another place and the
+// others make way.
+class CustomColours : public QWidget
 {
     Q_OBJECT
 public:
-    explicit ColourWell(QWidget *parent = nullptr);
-    void setColour(const QColor &colour);
-    void setChosen(bool chosen);
-    QSize sizeHint() const override { return QSize(22, 18); }
+    explicit CustomColours(QWidget *parent = nullptr);
+    QList<QColor> colours() const { return m_colours; }
+    void setColours(const QList<QColor> &colours);
+    void append(const QColor &colour);
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override { return sizeHint(); }
 
 Q_SIGNALS:
-    void clicked();
+    void picked(const QColor &colour);
+    void changed();   // (added, removed or moved: to keep)
 
 protected:
     void paintEvent(QPaintEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void contextMenuEvent(QContextMenuEvent *event) override;
 
 private:
-    QColor m_colour;
-    bool m_chosen = false;
+    int rows() const;
+    QRect cell(int index) const;
+    int indexAt(QPoint pos) const;   // a cell's index, -1 for none
+    void resized();
+
+    QList<QColor> m_colours;
+    int m_chosen = -1;     // the one last clicked (framed); none to start
+    int m_pressed = -1;    // pressed on, not yet dragged
+    int m_dragging = -1;   // its place now, while dragged
+    QPoint m_pressPos, m_dragPos;
 };
 
 class ColourPicker : public QDialog
@@ -89,8 +105,7 @@ private:
     void slidersMoved();
     void hexEdited();
     void showColour();
-    void addCustom();
-    void showCustom();
+    void saveCustom();
 
     Lch m_lch;
     QColor m_colour;
@@ -98,9 +113,7 @@ private:
     ColourSlider *m_hue, *m_chroma, *m_lightness;
     QLabel *m_hueValue, *m_chromaValue, *m_lightnessValue;
     QLineEdit *m_hex;
-    QList<class ColourWell *> m_customButtons;
-    QStringList m_custom;   // "#rrggbb", or "" for an empty slot
-    int m_customSlot = 0;   // where Add puts the next one
+    CustomColours *m_custom;
 };
 
 } // namespace xpl::editor

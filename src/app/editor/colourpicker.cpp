@@ -3,6 +3,8 @@
 
 #include "app/state.h"
 
+#include <QApplication>
+#include <QContextMenuEvent>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDialogButtonBox>
@@ -10,11 +12,14 @@
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QLabel>
+#include <QJsonValue>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
 #include <QRegularExpressionValidator>
+#include <QStyleOptionFrame>
 #include <QStyleOptionProgressBar>
 #include <QStyleOptionSlider>
 #include <QVBoxLayout>
@@ -113,51 +118,166 @@ void ColourSlider::mousePressEvent(QMouseEvent *event)
     QSlider::mousePressEvent(event);
 }
 
-// --- a custom colour well --------------------------------------------------------------
+// --- the custom colours ----------------------------------------------------------------
 
-ColourWell::ColourWell(QWidget *parent)
-    : QFrame(parent)
+namespace {
+constexpr QSize kWell(22, 18);
+constexpr int kGap = 4;
+constexpr int kColumns = 8;
+} // namespace
+
+CustomColours::CustomColours(QWidget *parent)
+    : QWidget(parent)
 {
-    setFrameStyle(QFrame::StyledPanel | QFrame::Sunken);
-    setFixedSize(sizeHint());
+    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 }
 
-void ColourWell::setColour(const QColor &colour)
+void CustomColours::setColours(const QList<QColor> &colours)
 {
-    m_colour = colour;
+    m_colours = colours;
+    m_chosen = -1;
+    resized();
+}
+
+void CustomColours::append(const QColor &colour)
+{
+    m_colours.append(colour);
+    resized();
+    Q_EMIT changed();
+}
+
+int CustomColours::rows() const
+{
+    return qMax(1, int((m_colours.size() + kColumns - 1) / kColumns));
+}
+
+QSize CustomColours::sizeHint() const
+{
+    return QSize(kColumns * kWell.width() + (kColumns - 1) * kGap, rows() * kWell.height() + (rows() - 1) * kGap);
+}
+
+QRect CustomColours::cell(int index) const
+{
+    return QRect(QPoint((index % kColumns) * (kWell.width() + kGap), (index / kColumns) * (kWell.height() + kGap)), kWell);
+}
+
+int CustomColours::indexAt(QPoint pos) const
+{
+    for (int i = 0; i < rows() * kColumns; ++i)
+        if (cell(i).contains(pos))
+            return i;
+    return -1;
+}
+
+void CustomColours::resized()
+{
+    updateGeometry();
     update();
+    // (A row more, or one less: the dialog fits round it.)
+    if (QWidget *w = window(); w && w != this)
+        QMetaObject::invokeMethod(w, [w] { w->adjustSize(); }, Qt::QueuedConnection);
 }
 
-void ColourWell::setChosen(bool chosen)
+void CustomColours::paintEvent(QPaintEvent *)
 {
-    m_chosen = chosen;
-    update();
-}
-
-void ColourWell::paintEvent(QPaintEvent *event)
-{
-    QFrame::paintEvent(event);
     QPainter p(this);
-    const QRect inside = contentsRect();
-    if (m_colour.isValid())
-        p.fillRect(inside, m_colour);
-    if (m_chosen) {
-        p.setPen(QPen(palette().color(QPalette::WindowText), 1));
-        p.drawRect(rect().adjusted(0, 0, -1, -1));
+    QStyleOptionFrame frame;
+    frame.initFrom(this);
+    frame.state |= QStyle::State_Sunken;
+    frame.lineWidth = 2;
+    frame.midLineWidth = 0;
+    for (int i = 0; i < rows() * kColumns; ++i) {
+        frame.rect = cell(i);
+        style()->drawPrimitive(QStyle::PE_Frame, &frame, &p, this);
+        // (The one being dragged leaves its place empty: it's at the pointer.)
+        if (i < m_colours.size() && i != m_dragging)
+            p.fillRect(cell(i).adjusted(2, 2, -2, -2), m_colours.at(i));
+        if (i == m_chosen && m_dragging < 0) {
+            p.setPen(palette().color(QPalette::WindowText));
+            p.drawRect(cell(i).adjusted(0, 0, -1, -1));
+        }
+    }
+    if (m_dragging >= 0) {
+        const QRect at(m_dragPos - QPoint(kWell.width() / 2, kWell.height() / 2), kWell);
+        frame.rect = at;
+        frame.state &= ~QStyle::State_Sunken;
+        frame.state |= QStyle::State_Raised;
+        style()->drawPrimitive(QStyle::PE_Frame, &frame, &p, this);
+        p.fillRect(at.adjusted(2, 2, -2, -2), m_colours.at(m_dragging));
     }
 }
 
-void ColourWell::mousePressEvent(QMouseEvent *event)
+void CustomColours::mousePressEvent(QMouseEvent *event)
 {
-    if (event->button() == Qt::LeftButton)
-        Q_EMIT clicked();
+    const int i = indexAt(event->pos());
+    if (event->button() != Qt::LeftButton || i < 0 || i >= m_colours.size())
+        return;
+    m_pressed = i;
+    m_pressPos = event->pos();
+}
+
+void CustomColours::mouseMoveEvent(QMouseEvent *event)
+{
+    if (m_pressed < 0)
+        return;
+    if (m_dragging < 0) {
+        if ((event->pos() - m_pressPos).manhattanLength() < QApplication::startDragDistance())
+            return;
+        m_dragging = m_pressed;
+    }
+    m_dragPos = event->pos();
+    // Where it'd go: the cell under the pointer -- past the last colour, the
+    // last place (they stay packed, no gaps).
+    const int cols = qBound(0, event->pos().x() / (kWell.width() + kGap), kColumns - 1);
+    const int row = qBound(0, event->pos().y() / (kWell.height() + kGap), rows() - 1);
+    const int target = qMin(int(m_colours.size()) - 1, row * kColumns + cols);
+    if (target != m_dragging) {
+        m_colours.move(m_dragging, target);
+        if (m_chosen == m_dragging)
+            m_chosen = target;
+        m_dragging = target;
+    }
+    update();
+}
+
+void CustomColours::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (event->button() != Qt::LeftButton || m_pressed < 0)
+        return;
+    if (m_dragging >= 0) {
+        m_chosen = m_dragging;
+        m_dragging = -1;
+        Q_EMIT changed();
+    } else {
+        m_chosen = m_pressed;
+        Q_EMIT picked(m_colours.at(m_pressed));
+    }
+    m_pressed = -1;
+    update();
+}
+
+void CustomColours::contextMenuEvent(QContextMenuEvent *event)
+{
+    const int i = indexAt(event->pos());
+    if (i < 0 || i >= m_colours.size())
+        return;
+    QMenu menu(this);
+    QAction *remove = menu.addAction(QStringLiteral("&Remove"));
+    if (menu.exec(event->globalPos()) != remove)
+        return;
+    m_colours.removeAt(i);
+    if (m_chosen == i)
+        m_chosen = -1;
+    else if (m_chosen > i)
+        --m_chosen;
+    resized();
+    Q_EMIT changed();
 }
 
 // --- the dialog ------------------------------------------------------------------------
 
 namespace {
 
-constexpr int kCustomSlots = 16;           // XP's two rows of eight
 constexpr const char *kCustomKey = "customColours";
 constexpr int kMaxChroma = 150;            // (beyond any sRGB colour's C*)
 
@@ -213,30 +333,21 @@ ColourPicker::ColourPicker(const QColor &initial, QWidget *parent)
     }
     layout->addLayout(grid);
 
-    // Custom colors, as XP keeps them: two rows of eight, Add filling the
-    // chosen slot (then the next).
+    // Custom colors: rows of eight, as many as they fill; Add puts the colour
+    // last (a new row when the last is full).
     layout->addWidget(new QLabel(QStringLiteral("Custom colors:")));
-    auto *customGrid = new QGridLayout;
-    customGrid->setSpacing(4);
-    for (int i = 0; i < kCustomSlots; ++i) {
-        auto *b = new ColourWell;
-        connect(b, &ColourWell::clicked, this, [this, i] {
-            m_customSlot = i;
-            if (const QColor c(m_custom.value(i)); c.isValid())
-                setLch(toLch(c.rgb()));
-            showCustom();
-        });
-        m_customButtons << b;
-        customGrid->addWidget(b, i / 8, i % 8);
-    }
-    layout->addLayout(customGrid);
+    m_custom = new CustomColours;
+    QList<QColor> saved;
+    for (const QJsonValue &v : State::load().settings.value(QLatin1String(kCustomKey)).toArray())
+        if (const QColor c(v.toString()); c.isValid())   // (empty slots, as first kept, dropped)
+            saved << c;
+    m_custom->setColours(saved);
+    connect(m_custom, &CustomColours::picked, this, [this](const QColor &c) { setLch(toLch(c.rgb())); });
+    connect(m_custom, &CustomColours::changed, this, &ColourPicker::saveCustom);
+    layout->addWidget(m_custom);
     auto *add = new QPushButton(QStringLiteral("&Add to Custom Colors"));
-    connect(add, &QPushButton::clicked, this, &ColourPicker::addCustom);
+    connect(add, &QPushButton::clicked, this, [this] { m_custom->append(m_colour); });
     layout->addWidget(add);
-    const QJsonArray saved = State::load().settings.value(QLatin1String(kCustomKey)).toArray();
-    for (int i = 0; i < kCustomSlots; ++i)
-        m_custom << saved.at(i).toString();
-    showCustom();
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
@@ -314,25 +425,14 @@ void ColourPicker::showColour()
     Q_EMIT colourChanged(m_colour);
 }
 
-void ColourPicker::addCustom()
+void ColourPicker::saveCustom()
 {
-    m_custom[m_customSlot] = m_colour.name();
     State state = State::load();
     QJsonArray saved;
-    for (const QString &c : std::as_const(m_custom))
-        saved.append(c);
+    for (const QColor &c : m_custom->colours())
+        saved.append(c.name());
     state.settings.insert(QLatin1String(kCustomKey), saved);
     state.save();
-    m_customSlot = (m_customSlot + 1) % kCustomSlots;
-    showCustom();
-}
-
-void ColourPicker::showCustom()
-{
-    for (int i = 0; i < kCustomSlots; ++i) {
-        m_customButtons[i]->setColour(QColor(m_custom.value(i)));
-        m_customButtons[i]->setChosen(i == m_customSlot);
-    }
 }
 
 } // namespace xpl::editor
