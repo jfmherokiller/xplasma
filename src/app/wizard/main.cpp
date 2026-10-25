@@ -330,6 +330,16 @@ QString installedName(const Plan &plan)
 
 enum PageId { Welcome, Maintenance, Requirements, Media, Ready, Progress, Finish };
 
+// A long name that may wrap after its _ and -: a word a wrapped label can't
+// break throws off its height, and the page's text was cut off (the XP CD
+// image's 70-character name).
+QString breakable(QString name)
+{
+    for (const QChar c : {QLatin1Char('_'), QLatin1Char('-')})
+        name.replace(c, QString(c) + QChar(0x200B));
+    return name;
+}
+
 QLabel *wrapped(const QString &text)
 {
     auto *label = new QLabel(text);
@@ -656,7 +666,7 @@ public:
                 ? QStringLiteral("Click Install to begin the installation. Setup %1, then installs XPlasma in %2.\n\nIf you want "
                                  "to review or change any of your installation settings, click Back. Click Cancel to exit the wizard.")
                       .arg(m_plan->media.isEmpty() ? QStringLiteral("downloads Windows XP from the Internet Archive (about 600 MB)")
-                                                   : QStringLiteral("takes what XPlasma uses out of %1").arg(QFileInfo(m_plan->media).fileName()),
+                                                   : QStringLiteral("takes what XPlasma uses out of %1").arg(breakable(QFileInfo(m_plan->media).fileName())),
                            m_plan->prefix)
             : remove ? QStringLiteral("Click Remove to remove XPlasma from your computer. Your desktop goes back to Plasma's own look.\n\n"
                                       "If you want to review or change any of your installation settings, click Back. Click Cancel "
