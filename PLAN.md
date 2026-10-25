@@ -88,6 +88,12 @@ Wayland first; X11 is second-class.
 - **Live.** KDE re-creates the style on every StyleChanged, so a new
   `xplasmarc` reaches running KDE apps. The plugin watches `xplasmarc` too,
   for Qt apps without KDE's platform theme.
+- **A tint is a wrapping, not a copy.** `Theme::tinted` moves a loaded
+  style's colours in LCh as they're decoded; the frozen `.msstyles` never
+  changes, `xplasmarc`'s `Tint=` names the tint. While Properties' sliders
+  move, `fyi.hotsocket.xplasma.Look.TintPreview` on the session bus has the
+  style (every app) and the decoration (KWin) re-wrap it at once. What only
+  Apply changes: the taskbar art, GTK, and KDE's colour scheme (the palette).
 - **Classic is ours.** Windows Classic schemes are drawn by our own code,
   with all of a scheme's colours and NONCLIENTMETRICS sizes, rather than
   borrowed from Qt's Windows style.

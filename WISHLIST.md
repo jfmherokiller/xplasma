@@ -35,6 +35,11 @@ XP go in NOTES.md instead; the plan for the big phases is PLAN.md.
 
 ## Done
 
+- Tint (the user's idea, their slider mockup): a visual style's colours
+  turned in LCh from Properties, live in every window over D-Bus while the
+  sliders move; the Start and Close buttons keep XP's colours (2026-10-24).
+- Every Plasma wallpaper position by short name: Fit, Fill, Tile Across,
+  Tile Down beside XP's three (2026-10-24).
 - Classic's glyphs from the user's own Marlett (caption buttons, check
   marks, radio buttons, menu bullets and arrows), not copied into our
   source; with it, Classic's Help button (2026-10-24).
