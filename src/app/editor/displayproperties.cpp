@@ -282,6 +282,7 @@ QWidget *DisplayProperties::themesTab()
     row->addWidget(m_themes, 1);
     auto *saveAsButton = new QPushButton(QStringLiteral("Save As..."));
     m_delete = new QPushButton(QStringLiteral("Delete"));
+    m_delete->setEnabled(false);   // (a theme of the user's own shown: showBundle)
     row->addWidget(saveAsButton);
     row->addWidget(m_delete);
     layout->addLayout(row);
