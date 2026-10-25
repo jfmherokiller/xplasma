@@ -701,7 +701,8 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
     }
     if (o.taskbar) {
         report(o, QStringLiteral("  the taskbar, Start menu and clock"));
-        if (!install(panel, panelDest, error) || !installStartPlasmoid(share(QStringLiteral("plasma/plasmoids")), error)
+        // (The Plasma theme itself goes in with the shell down: below.)
+        if (!installStartPlasmoid(share(QStringLiteral("plasma/plasmoids")), error)
             || !installClockPlasmoid(share(QStringLiteral("plasma/plasmoids")), error))
             return false;
         QString why;
@@ -787,7 +788,13 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
         // shell, KSvg's change notice has crashed it (KSvg::ImageSet::
         // imageSetChanged, into code already unloaded).
         report(o, QStringLiteral("Restarting Plasma's shell for the taskbar ..."));
+        // The theme's files go in while it's down as well: re-applied, the
+        // look's theme is the current one, and its files rewritten under a
+        // running shell crashed it the same way (Debian 13, Plasma 6.3).
+        QString panelError;
+        bool panelInstalled = true;
         session.restartPlasmaShell([&] {
+            panelInstalled = install(panel, panelDest, &panelError);
             session.run({QStringLiteral("plasma-apply-desktoptheme"), panelId});
             const QString cache = paths::home() + QLatin1String("/.cache/");
             QFile::remove(cache + QLatin1String("plasma_theme_") + panelId + QLatin1String(".kcache"));
@@ -795,6 +802,8 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
             primeSizeHints(panelDest + QLatin1String("/widgets"), cache + QLatin1String("ksvg-elements"));
             settleTaskbars(session, panelArt(look).height);
         });
+        if (!panelInstalled)
+            return fail(error, panelError);
         // (Again through the running shell, for panels it hadn't saved yet.)
         session.script(scriptFrom(QStringLiteral("panel"), {{QStringLiteral("HEIGHT"), panelArt(look).height}}));
         // The clock in the style's clock font (Classic: the status font).
