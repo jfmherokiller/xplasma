@@ -363,8 +363,11 @@ void AdvancedDialog::build()
     else
         for (const Item &item : kItems)
             m_item->addItem(QLatin1String(item.label));
+    // (An item without a size or font shows them blank, as XP's does: each
+    // field's lowest value, which no item has, reads as nothing.)
     m_size = new QSpinBox;
     m_size->setRange(0, 200);
+    m_size->setSpecialValueText(QStringLiteral(" "));
     m_colour1 = new ColourButton;
     m_colour2 = new ColourButton;
     grid->addWidget(new QLabel(QStringLiteral("Item:")), 0, 0);
@@ -378,7 +381,8 @@ void AdvancedDialog::build()
     m_fontFace = new QComboBox;
     m_fontFace->addItems(QFontDatabase::families());
     m_fontSize = new QSpinBox;
-    m_fontSize->setRange(6, 36);
+    m_fontSize->setRange(5, 36);
+    m_fontSize->setSpecialValueText(QStringLiteral(" "));
     m_fontColour = new ColourButton;
     m_bold = new QCheckBox(QStringLiteral("B"));
     m_italic = new QCheckBox(QStringLiteral("I"));
@@ -519,6 +523,11 @@ void AdvancedDialog::showItem()
         m_fontSize->setValue(f->points());
         m_bold->setChecked(f->bold());
         m_italic->setChecked(f->italic);
+    } else {
+        m_fontFace->setCurrentIndex(-1);
+        m_fontSize->setValue(m_fontSize->minimum());
+        m_bold->setChecked(false);
+        m_italic->setChecked(false);
     }
     m_fontColour->setEnabled(item.fontColour);
     m_fontColour->setColour(item.fontColour ? m_scheme.colour(QString::fromLatin1(item.fontColour)) : QColor(Qt::gray));
@@ -709,6 +718,11 @@ void AdvancedDialog::showStyleItem()
         m_fontSize->setValue(f->points());
         m_bold->setChecked(f->bold());
         m_italic->setChecked(f->italic);
+    } else {
+        m_fontFace->setCurrentIndex(-1);
+        m_fontSize->setValue(m_fontSize->minimum());
+        m_bold->setChecked(false);
+        m_italic->setChecked(false);
     }
     m_loading = false;
 }
