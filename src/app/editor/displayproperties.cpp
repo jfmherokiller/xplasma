@@ -886,8 +886,15 @@ void DisplayProperties::saveAs()
     p.desktop = presets::Desktop{w.image, w.fill.value_or(2), w.colour};
     if (m_themeFile.endsWith(QLatin1String(".theme"), Qt::CaseInsensitive))
         p.base = m_themeFile;
+    // Already saved under that name: replaced only if the user says so.
+    const bool exists = QFileInfo::exists(presets::savedPath(name));
+    if (exists && QMessageBox::warning(this, QStringLiteral("Save Theme"),
+                                       QStringLiteral("%1 already exists.\nDo you want to replace it?").arg(name),
+                                       QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+                      != QMessageBox::Yes)
+        return;
     QString path, error;
-    if (!presets::save(p, &path, &error)) {
+    if (!presets::save(p, &path, &error, exists)) {
         QMessageBox::warning(this, QStringLiteral("Save Theme"), error);
         return;
     }

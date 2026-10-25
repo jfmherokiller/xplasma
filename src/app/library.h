@@ -165,8 +165,10 @@ struct Preset
     Adjustments adjust;      // a visual style's (Advanced): [XPlasma] Tint= and Overrides=
 };
 
-// paths::themes()/Saved/<name>.theme; never replaces a file.
-bool save(const Preset &preset, QString *path = nullptr, QString *error = nullptr);
+// paths::themes()/Saved/<name>.theme; replaces a file there only if told to.
+bool save(const Preset &preset, QString *path = nullptr, QString *error = nullptr, bool replace = false);
+// Where a theme of that name is saved (whether or not it is yet).
+QString savedPath(const QString &name);
 // A preset XPlasma saved (and so may delete).
 bool owned(const QString &path);
 

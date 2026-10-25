@@ -749,7 +749,7 @@ QString slug(const QString &name)
 }
 } // namespace
 
-bool save(const Preset &preset, QString *path, QString *error)
+bool save(const Preset &preset, QString *path, QString *error, bool replace)
 {
     auto fail = [&](const QString &message) {
         if (error)
@@ -807,15 +807,20 @@ bool save(const Preset &preset, QString *path, QString *error)
     file.setValue(desktop, u"TileWallpaper", d.fill >= 3 && d.fill <= 5 ? QStringLiteral("1") : QStringLiteral("0"));
 
     QDir().mkpath(savedDir());
-    const QString target = savedDir() + QLatin1Char('/') + slug(preset.name) + QLatin1String(".theme");
-    QFile out(target);
-    if (!out.open(QIODevice::WriteOnly | QIODevice::NewOnly))
-        return fail(QFileInfo::exists(target) ? QStringLiteral("%1 already exists").arg(target) : out.errorString());
-    if (out.write(file.toBytes()) < 0 || !out.flush())
+    const QString target = savedPath(preset.name);
+    if (!replace && QFileInfo::exists(target))
+        return fail(QStringLiteral("%1 already exists").arg(target));
+    QSaveFile out(target);
+    if (!out.open(QIODevice::WriteOnly) || out.write(file.toBytes()) < 0 || !out.commit())
         return fail(out.errorString());
     if (path)
         *path = target;
     return true;
+}
+
+QString savedPath(const QString &name)
+{
+    return savedDir() + QLatin1Char('/') + slug(name) + QLatin1String(".theme");
 }
 
 bool owned(const QString &path)

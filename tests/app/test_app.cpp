@@ -592,9 +592,15 @@ private Q_SLOTS:
         const ClassicScheme back = ClassicScheme::fromThemeFile(*ThemeFile::load(path));
         QCOMPARE(back.colour(u"ActiveTitle"), p.scheme.colour(u"ActiveTitle"));
         QCOMPARE(back.colour(u"Background"), p.desktop.colour);   // the desktop's colour wins
-        // Never replaced.
+        // Not replaced unless told to (Save As asks first).
         QVERIFY(!presets::save(p, nullptr, &error));
         QVERIFY(error.contains(QLatin1String("exists")));
+        QCOMPARE(presets::savedPath(p.name), path);
+        p.desktop.colour = QColor(1, 2, 3);
+        QString again;
+        QVERIFY2(presets::save(p, &again, &error, true), qPrintable(error));
+        QCOMPARE(again, path);
+        QCOMPARE(ClassicScheme::fromThemeFile(*ThemeFile::load(path)).colour(u"Background"), QColor(1, 2, 3));
         p.name = QStringLiteral("bad\nname");
         QVERIFY(!presets::save(p));
 
