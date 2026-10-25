@@ -78,4 +78,5 @@ Numbers from work not (yet) in the build, kept for comparison.
 | `./build.sh linux`, the style and three app files changed | zettai | 2 min 6 s | 2026-10-24; with the XP VM running alongside |
 | `./build.sh native 6.7`, the tint (core, style, decoration, app) | zettai | 2 min 24 s | 2026-10-24; Qt 6 and Qt 5 trees |
 | `./build.sh linux`, after a native build of the same change | zettai | 48 s | 2026-10-24; a CMake change: Qt 5's tree reconfigured |
+| `./build.sh native 6.7`, a task manager patch (Task.qml, main.xml) and an app file | zettai | 20 s | 2026-10-25; the fork's rcc and one plugin relinked |
 | `xplasma apply "Windows XP"`, re-applied, XPlasma's own window decoration | openSUSE VM (Plasma 6.8) | 63.8 s | 2026-10-23; a runtime, not a build. No before figure: Aurorae's apply had a fixed 2 s wait and up to 10 s of polling KWin, now one query, but the old binaries were overwritten before they were timed |
