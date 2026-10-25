@@ -84,6 +84,17 @@ int toByte(double linear)
 
 constexpr double kPi = 3.14159265358979323846;
 
+// How much of a laid colour (Tint::a, b) a lightness takes: all at mid
+// lightness, falling to none at white and black.
+double laidAt(double l)
+{
+    return std::clamp(1 - std::pow((l - 50) / 50, 4), 0.0, 1.0);
+}
+
+// Below this C*, a colour is grey enough that a tint toward another lays
+// that colour over it rather than turning a hue it hardly has.
+constexpr double kNearGrey = 15;
+
 } // namespace
 
 Lch toLch(QRgb colour)
@@ -116,6 +127,19 @@ Tint Tint::toward(QRgb from, QRgb to)
 {
     const Lch a = toLch(from), b = toLch(to);
     Tint t;
+    if (a.c < kNearGrey) {
+        // Near grey: `to`'s colour laid over, as much as `from`'s lightness
+        // takes it (none for white or black: only lightness follows there).
+        const double laid = laidAt(a.l);
+        const Lab src = toLab(from | 0xff000000u), dst = toLab(to | 0xff000000u);
+        if (laid > 0.05) {
+            t.a = std::clamp((dst.a - src.a) / laid, -128.0, 128.0);
+            t.b = std::clamp((dst.b - src.b) / laid, -128.0, 128.0);
+        }
+        const double weight = std::max(std::clamp(a.c / 25.0, 0.0, 1.0), laid);
+        t.lightness = weight > 0 ? std::clamp((b.l - a.l) / weight, -50.0, 50.0) : 0;
+        return t;
+    }
     // (Lightness moves with colourfulness -- in full from C* 25: see apply.)
     const double weight = std::clamp(a.c / 25.0, 0.0, 1.0);
     t.lightness = weight > 0 ? std::clamp((b.l - a.l) / weight, -50.0, 50.0) : 0;
@@ -129,7 +153,7 @@ Tint Tint::toward(QRgb from, QRgb to)
 
 bool Tint::isIdentity() const
 {
-    return hue == 0 && chroma == 1 && lightness == 0;
+    return hue == 0 && chroma == 1 && lightness == 0 && a == 0 && b == 0;
 }
 
 std::optional<Tint> Tint::parse(const QString &text)
@@ -279,6 +303,10 @@ std::optional<TintSpec> TintSpec::parse(const QString &text)
                 rule.tint.chroma = std::clamp(v, 0.0, 2.0);
             else if (key == QLatin1String("l"))
                 rule.tint.lightness = std::clamp(v, -50.0, 50.0);
+            else if (key == QLatin1String("a"))
+                rule.tint.a = std::clamp(v, -128.0, 128.0);
+            else if (key == QLatin1String("b"))
+                rule.tint.b = std::clamp(v, -128.0, 128.0);
         }
         spec.rules.append(rule);
     }
@@ -289,10 +317,12 @@ QString TintSpec::toString() const
 {
     QStringList out;
     for (const TintRule &r : rules) {
-        const QString tint = r.tint.isIdentity() ? QStringLiteral("keep")
-                                                 : QStringLiteral("h=%1 c=%2 l=%3")
-                                                       .arg(formatNumber(r.tint.hue), formatNumber(r.tint.chroma),
-                                                            formatNumber(r.tint.lightness));
+        QString tint = r.tint.isIdentity() ? QStringLiteral("keep")
+                                           : QStringLiteral("h=%1 c=%2 l=%3")
+                                                 .arg(formatNumber(r.tint.hue), formatNumber(r.tint.chroma),
+                                                      formatNumber(r.tint.lightness));
+        if (r.tint.a != 0 || r.tint.b != 0)
+            tint += QStringLiteral(" a=%1 b=%2").arg(formatNumber(r.tint.a), formatNumber(r.tint.b));
         out << selectorText(r) + QLatin1String(": ") + tint;
     }
     return out.join(QLatin1String("; "));
@@ -389,14 +419,19 @@ QRgb Tinter::apply(QRgb colour) const
     const Lab lab = toLab(rgb);
     const double c = std::hypot(lab.a, lab.b);
     const double h = std::atan2(lab.b, lab.a) + m_tint.hue * kPi / 180;
-    // Lightness moves with colourfulness: none for greys, all from C* 25 up.
-    const double weight = std::clamp(c / 25.0, 0.0, 1.0);
+    // A laid colour, as much as this lightness takes.
+    const double laid = m_tint.a != 0 || m_tint.b != 0 ? laidAt(lab.l) : 0;
+    // Lightness moves with colourfulness -- none for greys, all from C* 25
+    // up -- or as far as a colour is laid.
+    const double weight = std::max(std::clamp(c / 25.0, 0.0, 1.0), laid);
     const double l = std::clamp(lab.l + m_tint.lightness * weight, 0.0, 100.0);
-    double chroma = c * m_tint.chroma;
-    auto at = [&](double cc) { return toLinear({l, cc * std::cos(h), cc * std::sin(h)}); };
-    std::array<double, 3> out = at(chroma);
+    const double chroma = c * m_tint.chroma;
+    const double ta = chroma * std::cos(h) + m_tint.a * laid, tb = chroma * std::sin(h) + m_tint.b * laid;
+    // (Out of gamut, the colour (a*, b*) shortens, its hue and lightness kept.)
+    auto at = [&](double scale) { return toLinear({l, ta * scale, tb * scale}); };
+    std::array<double, 3> out = at(1);
     if (!inGamut(out)) {
-        double lo = 0, hi = chroma;
+        double lo = 0, hi = 1;
         for (int i = 0; i < 14; ++i) {
             const double mid = (lo + hi) / 2;
             (inGamut(at(mid)) ? lo : hi) = mid;

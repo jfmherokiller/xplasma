@@ -37,15 +37,24 @@ struct Tint
     double hue = 0;         // degrees, -180 to 180
     double chroma = 1;      // 0 to 2
     double lightness = 0;   // L*, -50 to 50
+    // A colour laid over, for what has none to turn (Royale Silver's greys):
+    // CIELAB's a* and b* added, -128 to 128, in full at mid lightness and
+    // fading to none at white and black, so highlights and shadows keep.
+    // Lightness then moves greys too, as far as the colour is laid.
+    double a = 0, b = 0;
 
-    // The tint that takes `from` to `to` (as near as the ranges allow; a grey
-    // `from` has no hue to turn, so only its lightness follows).
+    // The tint that takes `from` to `to` (as near as the ranges allow): a
+    // colourful `from` turned; a near-grey one, which has no hue to turn,
+    // with `to`'s colour laid over it.
     static Tint toward(QRgb from, QRgb to);
     bool isIdentity() const;
     // xplasmarc's form: "hue,chroma,lightness" ("50,1,0").
     static std::optional<Tint> parse(const QString &text);
     QString toString() const;
-    bool operator==(const Tint &o) const { return hue == o.hue && chroma == o.chroma && lightness == o.lightness; }
+    bool operator==(const Tint &o) const
+    {
+        return hue == o.hue && chroma == o.chroma && lightness == o.lightness && a == o.a && b == o.b;
+    }
     bool operator!=(const Tint &o) const { return !(*this == o); }
 };
 
@@ -59,7 +68,8 @@ struct Tint
 // A selector is [sub::]class[.part][(state)], a piece left out matching any;
 // "*" is every class. [SysMetrics] colours are parts of "sysmetrics"
 // ("sysmetrics.activecaption"). A tint is key=value words -- h (hue), c
-// (chroma), l (lightness) -- or "keep" (none); keys this build doesn't know
+// (chroma), l (lightness), a and b (a colour laid over: Tint) -- or "keep"
+// (none); keys this build doesn't know
 // are passed over, so a later one can add to the form.
 //
 // XP's signal colours -- the Start button and All Programs' arrow (green),

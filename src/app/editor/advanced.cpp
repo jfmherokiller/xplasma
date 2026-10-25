@@ -3,6 +3,7 @@
 
 #include "app/editor/colourpicker.h"
 #include "core/render.h"
+#include "core/schema.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -100,8 +101,9 @@ const char *const kCaptionButtons[] = {"window.minbutton", "window.maxbutton", "
 const char *const kScrollbar[] = {"scrollbar", nullptr};
 // (The taskbar, tray and Start menu: what the taskbar art is made from. The
 // Start button keeps its green: start::button isn't among them.)
-const char *const kTaskbar[] = {"taskbar", "taskband", "taskband::*", "taskbandgroupmenu::*", "taskbandvert::*", "traynotify",
-                                "startpanel", "startmenu::*", nullptr};
+const char *const kTaskbar[] = {"taskbar", "taskbar::*", "taskbarvert::*", "taskband", "taskband::*", "taskbandgroupmenu::*",
+                                "taskbandvert::*", "traynotify", "traynotify::*", "traynotifyhoriz::*", "traynotifyhorizopen::*",
+                                "traynotifyvert::*", "traynotifyvertopen::*", "startpanel", "startmenu::*", nullptr};
 // (XP's greens for beginning, which keep under the Taskbar's colour: the
 // Start button and All Programs' arrow.)
 const char *const kStartButton[] = {"start::button", "startpanel.moreprogramsarrow", nullptr};
@@ -149,7 +151,7 @@ const StyleItem kStyleItems[] = {
     {"Palette Title", {}, {}, {}, "smcaptionbarheight", nullptr, "smallcaptionfont"},
     {"Scrollbar", {nullptr, kScrollbar, "scrollbar.thumbbtnvert", "fillcolorhint"}, {}, {}, "scrollbarwidth", "scrollbarheight"},
     {"Selected Items", {"highlight"}, {}, {"highlighttext"}, "menubarheight", nullptr, "menufont"},
-    {"Start Button", {nullptr, kStartButton, "start::button", "fillcolorhint"}, {}, {}, nullptr, nullptr, nullptr, nullptr,
+    {"Start Button", {nullptr, kStartButton, "start::button.pushbutton", "fillcolorhint"}, {}, {}, nullptr, nullptr, nullptr, nullptr,
      "start::button"},
     {"Taskbar", {nullptr, kTaskbar, "taskband::toolbar.button", "fillcolorhint"}, {}, {}, nullptr, nullptr, nullptr, "Active Title Bar"},
     {"ToolTip", {"infobk"}, {}, {"infotext"}, nullptr, nullptr, "statusfont"},
@@ -267,6 +269,20 @@ AdvancedDialog::AdvancedDialog(const Look &look, const Adjustments &adjustments,
     , m_start(adjustments)
     , m_pending(adjustments)
 {
+    // An item's art all turned as its first selector is: what an older
+    // XPlasma saved has no rule for a selector added since (the tray's
+    // buttons under the Taskbar). OK keeps them.
+    for (const StyleItem &item : kStyleItems) {
+        if (!item.colour1.art)
+            continue;
+        const Tint turn = artTurn(m_adjust, item);
+        for (const char *const *s = item.colour1.art + 1; *s; ++s) {
+            const TintRule r = ruleFor(QLatin1String(*s));
+            if (m_adjust.tint.forSection(r.sub, r.cls, r.part, r.state).second < 0)
+                m_adjust.tint.setRule(QLatin1String(*s), turn);
+        }
+    }
+    m_pending = m_adjust;
     m_scheme = m_look.adjusted(m_adjust).system;
     // (Edits gathered up: the windows follow at most every 30 ms.)
     m_live = new QTimer(this);
@@ -508,15 +524,49 @@ namespace {
 // The colour a style colour has now: a [SysMetrics] colour as the adjusted
 // style has it; art as its own colour (from the style's file), turned by the
 // rule its first selector has.
+// The colour art has, as the style draws it: its part's opaque pixels
+// averaged (a style's colour hint can say otherwise -- Royale Noir's
+// captions are hinted blue, drawn slate). None for a selector without a part.
+std::optional<QColor> artColour(const Look &look, const QString &selector)
+{
+    const TintRule r = ruleFor(selector);
+    const int part = r.part.isEmpty() ? 0 : schema::partId(r.cls, r.part);
+    if (!look.base || part <= 0)
+        return std::nullopt;
+    const int state = r.state.isEmpty() ? 1 : schema::stateId(r.cls, r.part, r.state);
+    const QImage art = Renderer(look.base).stateImage({r.cls, part, qMax(1, state), r.sub});
+    double sum[3] = {}, n = 0;
+    for (int y = 0; y < art.height(); ++y)
+        for (int x = 0; x < art.width(); ++x)
+            if (const QRgb p = art.pixel(x, y); qAlpha(p) > 128) {
+                sum[0] += qRed(p);
+                sum[1] += qGreen(p);
+                sum[2] += qBlue(p);
+                ++n;
+            }
+    if (n == 0)
+        return std::nullopt;
+    return QColor(qRound(sum[0] / n), qRound(sum[1] / n), qRound(sum[2] / n));
+}
+
+// What an item's art turns from: its art's own colour, else the colour the
+// style gives for it.
+QColor artReference(const Look &look, const StyleColour &c, const QColor &fallback)
+{
+    if (const auto drawn = artColour(look, QLatin1String(c.refSection ? c.refSection : c.art[0])))
+        return *drawn;
+    return c.refSection ? themeColour(*look.base, QLatin1String(c.refSection), QLatin1String(c.refProperty))
+                              .value_or(themeColour(*look.base, QStringLiteral("sysmetrics"), QLatin1String(c.sys ? c.sys : "activecaption"))
+                                            .value_or(fallback))
+                        : themeColour(*look.base, QStringLiteral("sysmetrics"), QLatin1String(c.sys)).value_or(fallback);
+}
+
 QColor shownColour(const Look &look, const Adjustments &adjust, const StyleColour &c, const QColor &fallback)
 {
     if (!look.base)
         return fallback;
     if (c.art) {
-        const QColor ref = c.refSection ? themeColour(*look.base, QLatin1String(c.refSection), QLatin1String(c.refProperty))
-                                              .value_or(themeColour(*look.base, QStringLiteral("sysmetrics"), QLatin1String(c.sys ? c.sys : "activecaption"))
-                                                            .value_or(fallback))
-                                        : themeColour(*look.base, QStringLiteral("sysmetrics"), QLatin1String(c.sys)).value_or(fallback);
+        const QColor ref = artReference(look, c, fallback);
         const TintRule r = ruleFor(QLatin1String(c.art[0]));
         const Tint t = adjust.tint.forSection(r.sub, r.cls, r.part, r.state).first;
         return t.isIdentity() ? ref : QColor(Tinter(t).apply(ref.rgb()));
@@ -534,10 +584,7 @@ void setColour(const Look &look, Adjustments &adjust, const StyleColour &c, cons
         return;
     const QString sysmetrics = QStringLiteral("sysmetrics");
     if (c.art) {
-        const QColor ref = c.refSection ? themeColour(*look.base, QLatin1String(c.refSection), QLatin1String(c.refProperty))
-                                              .value_or(themeColour(*look.base, sysmetrics, QLatin1String(c.sys ? c.sys : "activecaption"))
-                                                            .value_or(colour))
-                                        : themeColour(*look.base, sysmetrics, QLatin1String(c.sys)).value_or(colour);
+        const QColor ref = artReference(look, c, colour);
         const Tint turn = Tint::toward(ref.rgb(), colour.rgb());
         for (const char *const *s = c.art; *s; ++s)
             adjust.tint.setRule(QLatin1String(*s), turn);

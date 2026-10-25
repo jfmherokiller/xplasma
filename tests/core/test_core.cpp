@@ -363,6 +363,18 @@ int main(int, char **argv)
                                        std::pair{qRgb(74, 153, 73), qRgb(120, 60, 170)}})
             CHECK(close(Tinter(Tint::toward(from, to)).apply(from), to, 3));
         CHECK(Tint::toward(qRgb(128, 128, 128), qRgb(200, 30, 40)).hue == 0);   // (a grey has no hue to turn)
+        // ...so a near-grey one has the colour laid over: it reaches it; white and black keep.
+        for (const auto &[from, to] : {std::pair{qRgb(128, 128, 128), qRgb(224, 96, 122)}, std::pair{qRgb(65, 76, 90), qRgb(224, 96, 122)},
+                                       std::pair{qRgb(196, 197, 210), qRgb(90, 160, 60)}}) {
+            const Tinter laid(Tint::toward(from, to));
+            CHECK(close(laid.apply(from), to, 4));
+            CHECK(laid.apply(qRgb(255, 255, 255)) == qRgb(255, 255, 255) && laid.apply(qRgb(0, 0, 0)) == qRgb(0, 0, 0));
+        }
+        {
+            const auto laid = TintSpec::parse(QStringLiteral("window: h=0 c=1 l=5 a=40 b=-12.5"));
+            CHECK(laid && laid->rules.first().tint.a == 40 && laid->rules.first().tint.b == -12.5);
+            CHECK(laid && TintSpec::parse(laid->toString()) == laid);
+        }
     }
 
     // Tint specs: rules by section, the most specific winning.
