@@ -115,7 +115,8 @@ struct StyleItem
 };
 const StyleItem kStyleItems[] = {
     {"3D Objects", {"btnface"}, {}, {"btntext"}},
-    {"Active Title Bar", {"activecaption", kCaptionsActive}, {"gradientactivecaption"}, {"captiontext"}, "captionbarheight", nullptr, "captionfont"},
+    // (No Color 2: a style's caption is its art, no gradient between two colours.)
+    {"Active Title Bar", {"activecaption", kCaptionsActive}, {}, {"captiontext"}, "captionbarheight", nullptr, "captionfont"},
     {"Active Window Border", {"activecaption", kFramesActive}, {}, {}, "sizingborderwidth"},
     {"Application Background", {"appworkspace"}},
     {"Caption Buttons", {"activecaption", kCaptionButtons}, {}, {}, "captionbarwidth"},
@@ -123,7 +124,7 @@ const StyleItem kStyleItems[] = {
     {"Icon", {}, {}, {}, nullptr, nullptr, "icontitlefont"},
     {"Icon Spacing (Horizontal)", {}},
     {"Icon Spacing (Vertical)", {}},
-    {"Inactive Title Bar", {"inactivecaption", kCaptionsInactive}, {"gradientinactivecaption"}, {"inactivecaptiontext"}, "captionbarheight", nullptr, "captionfont"},
+    {"Inactive Title Bar", {"inactivecaption", kCaptionsInactive}, {}, {"inactivecaptiontext"}, "captionbarheight", nullptr, "captionfont"},
     {"Inactive Window Border", {"inactivecaption", kFramesInactive}, {}, {}, "sizingborderwidth"},
     {"Menu", {"menu"}, {}, {"menutext"}, "menubarheight", nullptr, "menufont"},
     {"Message Box", {}, {}, {"windowtext"}, nullptr, nullptr, "msgboxfont"},
@@ -287,6 +288,19 @@ void AdvancedDialog::build()
     layout->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    if (m_styleMode) {
+        // Every item back to what the style's own file says (live, like any
+        // edit; Cancel still undoes it).
+        QPushButton *reset = buttons->addButton(QStringLiteral("&Reset"), QDialogButtonBox::ResetRole);
+        connect(reset, &QPushButton::clicked, this, [this] {
+            m_adjust = Adjustments();
+            m_scheme = m_look.adjusted(m_adjust).system;
+            m_pending = m_adjust;
+            showItem();
+            if (!m_live->isActive())
+                m_live->start();
+        });
+    }
 
     connect(m_item, &QComboBox::currentIndexChanged, this, &AdvancedDialog::showItem);
     connect(m_size, &QSpinBox::valueChanged, this, &AdvancedDialog::changed);

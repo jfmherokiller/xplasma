@@ -12,6 +12,7 @@
 //     wallpaper. Windows paths in them are found by name around the file.
 //   * Windows Classic colour schemes: XP's 36 stock ones (shipped, from
 //     HIVEDEF.INF) and the user's own, all .theme files.
+#include "core/adjust.h"
 #include "core/classic.h"
 
 #include <QColor>
@@ -83,6 +84,7 @@ struct ThemeBundle
     QString styleMissing;   // [VisualStyles] Path when it couldn't be found
     QString wallpaper;      // found, or empty
     std::optional<int> fill;   // Plasma's FillMode for its WallpaperStyle, if it says
+    Adjustments adjust;        // XPlasma's own, for its style ([XPlasma] Tint=, Overrides=)
     bool classic() const { return style.isEmpty() && styleMissing.isEmpty(); }
     QJsonObject toJson() const;
 };
@@ -160,6 +162,7 @@ struct Preset
     ClassicScheme scheme;    // for Classic
     Desktop desktop;
     QString base;            // a .theme to start from (its icons, sounds...), optional
+    Adjustments adjust;      // a visual style's (Advanced): [XPlasma] Tint= and Overrides=
 };
 
 // paths::themes()/Saved/<name>.theme; never replaces a file.

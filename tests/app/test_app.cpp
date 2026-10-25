@@ -595,6 +595,17 @@ private Q_SLOTS:
         QCOMPARE(saved.value(u"Theme", u"DisplayName"), QStringLiteral("Styled"));
         QCOMPARE(saved.value(u"Control Panel\\Cursors", u"Arrow"), m_home.filePath(QStringLiteral("b/Base/arrow.cur")));
         QVERIFY(!presets::owned(s.base));
+        QVERIFY(!saved.contains(u"XPlasma", u"Tint"));   // (none: none written)
+
+        // A style's adjustments (Advanced) travel with the theme saved.
+        s.name = QStringLiteral("Adjusted");
+        s.adjust.tint = *TintSpec::parse(QStringLiteral("window.caption(active): h=40 c=1.2"));
+        s.adjust.overrides.set(QStringLiteral("sysmetrics"), QStringLiteral("captionfont"), QStringLiteral("Tahoma, 9, bold"));
+        QVERIFY2(presets::save(s, &path, &error), qPrintable(error));
+        const ThemeFile adjusted = *ThemeFile::load(path);
+        QCOMPARE(*TintSpec::parse(adjusted.value(u"XPlasma", u"Tint")), s.adjust.tint);
+        QCOMPARE(*Overrides::parse(adjusted.value(u"XPlasma", u"Overrides")), s.adjust.overrides);
+        QCOMPARE(Library::bundle(adjusted, path).adjust.overrides, s.adjust.overrides);
     }
 
     void realStyles()

@@ -732,6 +732,8 @@ void DisplayProperties::showBundle(const ThemeBundle &b)
         fillColours();
         fillSizes();
     } else {
+        // (A theme saved here brings its style's adjustments; any other, none.)
+        m_adjust = b.adjust;
         for (int i = 0; i < m_styles.size(); ++i)
             if (QFileInfo(m_styles.at(i).path).canonicalFilePath() == QFileInfo(b.style).canonicalFilePath())
                 m_style->setCurrentIndex(i);
@@ -872,6 +874,7 @@ void DisplayProperties::saveAs()
                 if (z.key == v->size)
                     p.size = z.name;
         }
+        p.adjust = l.adjust;
     } else {
         p.scheme = m_scheme;
     }

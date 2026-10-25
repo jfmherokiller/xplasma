@@ -191,7 +191,9 @@ std::optional<Look> lookFrom(const QString &spec, QString *error)
             scheme.name = b.label;
             return Look::fromScheme(scheme);
         }
-        return Look::fromStyle(b.style, b.variant, error);
+        // (With its style's adjustments, if XPlasma saved it with some.)
+        auto look = Look::fromStyle(b.style, b.variant, error);
+        return look ? std::optional(look->adjusted(b.adjust)) : std::nullopt;
     }
     QString path = spec, variant;
     if (const int colon = int(spec.lastIndexOf(QLatin1Char(':'))); colon > 0 && spec.mid(colon + 1).endsWith(QLatin1String("_INI"), Qt::CaseInsensitive)) {

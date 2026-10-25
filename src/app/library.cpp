@@ -411,6 +411,10 @@ ThemeBundle Library::bundle(const ThemeFile &file, const QString &path)
     if (const QString wp = file.value(u"Control Panel\\Desktop", u"Wallpaper"); !wp.isEmpty())
         b.wallpaper = resolveAsset(path, wp, {paths::wallpapers()});
     b.fill = wallpaperFill(file);
+    if (!b.classic()) {   // (a visual style named, found here or not)
+        b.adjust.tint = TintSpec::parse(file.value(u"XPlasma", u"Tint")).value_or(TintSpec());
+        b.adjust.overrides = Overrides::parse(file.value(u"XPlasma", u"Overrides")).value_or(Overrides());
+    }
     return b;
 }
 
@@ -778,6 +782,15 @@ bool save(const Preset &preset, QString *path, QString *error)
         file.setValue(u"VisualStyles", u"Path", QFileInfo(preset.style).absoluteFilePath());
         file.setValue(u"VisualStyles", u"ColorStyle", preset.colorStyle);
         file.setValue(u"VisualStyles", u"Size", preset.size);
+    }
+    // The style's adjustments (Advanced Appearance), XPlasma's own keys:
+    // other programs reading the .theme pass them over.
+    for (const auto &[key, value] : {std::pair{u"Tint", preset.style.isEmpty() ? QString() : preset.adjust.tint.toString()},
+                                     std::pair{u"Overrides", preset.style.isEmpty() ? QString() : preset.adjust.overrides.toJson()}}) {
+        if (value.isEmpty() || (key == QStringView(u"Tint") && preset.adjust.tint.isIdentity()))
+            file.remove(u"XPlasma", key);
+        else
+            file.setValue(u"XPlasma", key, value);
     }
     const Desktop &d = preset.desktop;
     file.setValue(u"Control Panel\\Colors", u"Background",
