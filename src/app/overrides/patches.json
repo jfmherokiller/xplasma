@@ -101,7 +101,17 @@
    "replace": "function preferredMaxWidth() {\n    // XPlasma: XP's task buttons, one every 160px at most.\n    if (tasks.xpTaskband) {\n        return 160;\n    }\n    if (tasks.iconsOnly) {"
   }
  ],
+ "taskmanager/config/main.xml": [
+  {
+   "find": "  <group name=\"General\">\n",
+   "replace": "  <group name=\"General\">\n    <!-- XPlasma: the task buttons' font, the look's (TaskBand::Toolbar's\n         Font): none set, Plasma's own. -->\n    <entry name=\"xplasmaFontFamily\" type=\"String\">\n      <default></default>\n    </entry>\n    <entry name=\"xplasmaFontPoints\" type=\"Int\">\n      <default>0</default>\n    </entry>\n    <entry name=\"xplasmaFontWeight\" type=\"Int\">\n      <default>400</default>\n    </entry>\n    <entry name=\"xplasmaFontItalic\" type=\"Bool\">\n      <default>false</default>\n    </entry>\n"
+  }
+ ],
  "taskmanager/Task.qml": [
+  {
+   "find": "        verticalAlignment: Text.AlignVCenter\n        maximumLineCount: Plasmoid.configuration.maxTextLines || undefined\n",
+   "replace": "        verticalAlignment: Text.AlignVCenter\n        maximumLineCount: Plasmoid.configuration.maxTextLines || undefined\n        // XPlasma: in the look's taskbar font, where it has one.\n        font: Plasmoid.configuration.xplasmaFontFamily\n            ? Qt.font({family: Plasmoid.configuration.xplasmaFontFamily,\n                       pointSize: Plasmoid.configuration.xplasmaFontPoints > 0 ? Plasmoid.configuration.xplasmaFontPoints : Kirigami.Theme.defaultFont.pointSize,\n                       weight: Plasmoid.configuration.xplasmaFontWeight,\n                       italic: Plasmoid.configuration.xplasmaFontItalic})\n            : Kirigami.Theme.defaultFont\n"
+  },
   {
    "find": "            rightMargin: ((inPopup || tasksRoot.vertical) && taskList.columns > 1) ? LayoutMetrics.iconMargin : 0\n        }\n\n        imagePath: \"widgets/tasks\"",
    "replace": "            rightMargin: tasksRoot.xpTaskband && !inPopup ? 2 : ((inPopup || tasksRoot.vertical) && taskList.columns > 1) ? LayoutMetrics.iconMargin : 0   // XPlasma: XP's 2px between buttons\n        }\n\n        imagePath: \"widgets/tasks\""

@@ -113,6 +113,11 @@ panels().forEach(function (p) {
     tasks.writeConfig('maxStripes', 1);
     tasks.writeConfig('taskMaxWidth', 0);
     tasks.writeConfig('showToolTips', true);
+    // (In the look's taskbar font: XPlasma's patched task manager reads it.)
+    tasks.writeConfig('xplasmaFontFamily', ${TASK_FAMILY});
+    tasks.writeConfig('xplasmaFontPoints', ${TASK_POINTS});
+    tasks.writeConfig('xplasmaFontWeight', ${TASK_WEIGHT});
+    tasks.writeConfig('xplasmaFontItalic', ${TASK_ITALIC});
     drop(icontasks, 'the icons-only task manager');
 
     // 4. XP had no pager and no show-desktop button.

@@ -92,7 +92,7 @@ namespace {
 struct Widget
 {
     QString id, key;                 // plugin id, patches.json prefix
-    QStringList files;               // what's patched, under contents/ui
+    QStringList files;               // what's patched, under contents/ui ("../config/main.xml": beside it)
     QHash<QString, QString> values;  // @KEY@ in the patched text -> value
     QStringList extras;              // whole files from overrides/, added to contents/ui
 };
@@ -102,7 +102,8 @@ const QList<Widget> kPanelWidgets{
      {QStringLiteral("main.qml"), QStringLiteral("items/AbstractItem.qml")}, {},
      {QStringLiteral("XpNotificationIcons.qml")}},
     {QStringLiteral("org.kde.plasma.taskmanager"), QStringLiteral("taskmanager"),
-     {QStringLiteral("main.qml"), QStringLiteral("Task.qml"), QStringLiteral("code/layoutmetrics.js")}, {}, {}},
+     {QStringLiteral("main.qml"), QStringLiteral("Task.qml"), QStringLiteral("code/layoutmetrics.js"), QStringLiteral("../config/main.xml")},
+     {}, {}},
     // The panel itself (a containment): the taskbar's colours for every
     // widget on it, not only those XPlasma patches.
     {QStringLiteral("org.kde.panel"), QStringLiteral("panel"), {QStringLiteral("main.qml")}, {}, {}},
@@ -145,7 +146,9 @@ std::optional<QList<std::pair<QString, QString>>> prepareWidget(const QString &p
     }
     QList<std::pair<QString, QString>> files;
     for (const QString &f : w.files) {
-        auto text = patched(w.key + QLatin1Char('/') + f, readText(system + QLatin1String("/contents/ui/") + f), error);
+        // (Its patches.json key: the path under contents/, but ui/'s own files bare.)
+        const QString key = w.key + QLatin1Char('/') + (f.startsWith(QLatin1String("../")) ? f.mid(3) : f);
+        auto text = patched(key, readText(system + QLatin1String("/contents/ui/") + f), error);
         if (!text)
             return std::nullopt;
         for (auto it = w.values.cbegin(); it != w.values.cend(); ++it)

@@ -805,6 +805,19 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
             const QStringList parts = spec.split(QLatin1Char(','));
             clock = LogFont::fromPoints(parts.value(0).trimmed(), parts.value(1).trimmed().toInt(), spec.contains(QLatin1String("bold"), Qt::CaseInsensitive));
         }
+        // The task buttons in TaskBand::Toolbar's font (Classic, and a style
+        // without one: Plasma's own, the family left empty).
+        QString taskFamily;
+        int taskPoints = 0, taskWeight = 400;
+        bool taskItalic = false;
+        if (const auto spec = look.classic() ? std::nullopt
+                                             : look.renderer->property({QStringLiteral("toolbar"), 0, 0, QStringLiteral("taskband")}, u"font")) {
+            const QStringList parts = spec->split(QLatin1Char(','));
+            taskFamily = parts.value(0).trimmed();
+            taskPoints = parts.value(1).trimmed().toInt();
+            taskWeight = spec->contains(QLatin1String("bold"), Qt::CaseInsensitive) ? 700 : 400;
+            taskItalic = spec->contains(QLatin1String("italic"), Qt::CaseInsensitive);
+        }
         report(o, QStringLiteral("  the taskbar's layout"));
         const auto layout = session.script(scriptFrom(QStringLiteral("layout"),
                                                       {{QStringLiteral("START"), QLatin1String(kStartPlasmoidId)},
@@ -812,6 +825,10 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
                                                        {QStringLiteral("CLOCK_FAMILY"), clock.face},
                                                        {QStringLiteral("CLOCK_POINTS"), clock.points()},
                                                        {QStringLiteral("CLOCK_WEIGHT"), clock.weight},
+                                                       {QStringLiteral("TASK_FAMILY"), taskFamily},
+                                                       {QStringLiteral("TASK_POINTS"), taskPoints},
+                                                       {QStringLiteral("TASK_WEIGHT"), taskWeight},
+                                                       {QStringLiteral("TASK_ITALIC"), taskItalic},
                                                        {QStringLiteral("CLOCK"), QLatin1String(kClockPlasmoidId)},
                                                        {QStringLiteral("DESKTOP_FILES"), desktopFiles()},
                                                        {QStringLiteral("CLOCK_COLOR"), panelArt(look).trayTextColour.name()},
