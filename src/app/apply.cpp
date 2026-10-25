@@ -6,6 +6,7 @@
 #include "app/forks.h"
 #include "app/gtk.h"
 #include "app/icons.h"
+#include "app/media.h"
 #include "app/overrides.h"
 #include "app/panel.h"
 #include "app/pointers.h"
@@ -441,6 +442,61 @@ static void primeSizeHints(const QString &widgets, const QString &cacheFile)
     QSaveFile f(cacheFile);
     if (f.open(QIODevice::WriteOnly) && f.write(out.toUtf8()) >= 0)
         f.commit();   // (a cache: failing to prime it isn't failing)
+}
+
+static std::optional<QJsonObject> appliedStartTheme(const QString &lookId)
+{
+    QFile f(paths::data() + QLatin1String("/start/") + lookId + QLatin1String("/theme.json"));
+    if (!f.open(QIODevice::ReadOnly))
+        return std::nullopt;
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+    return doc.isObject() ? std::optional(doc.object()) : std::nullopt;
+}
+
+bool previewStartButton(Session &session, const Look &look, QString *error)
+{
+    const State state = State::load();
+    auto theme = appliedStartTheme(look.id);
+    if (!theme || look.classic() || state.appliedKind != QLatin1String("style") || state.style != look.stylePath
+        || state.variant != look.variant)
+        return fail(error, QStringLiteral("%1 isn't the look applied").arg(look.name));
+    const StartButtonExtras extras = StartButtonExtras::fromJson(state.settings.value(QLatin1String(kStartButtonKey)).toObject());
+    const auto flag = media::startFlag(error);
+    if (!flag)
+        return false;
+    const auto button = startButton(look, *flag, extras, error);
+    if (!button)
+        return false;
+    // (Beside the applied theme, each preview under a new name: no image
+    // cache shows an old one.)
+    const QDir dir(paths::data() + QLatin1String("/start/") + look.id + QLatin1String("/preview"));
+    QDir(dir.path()).removeRecursively();
+    QDir().mkpath(dir.path());
+    static int serial = 0;
+    const QString stamp = QString::number(++serial);
+    QJsonObject images{{QStringLiteral("width"), button->normal.width()}, {QStringLiteral("height"), button->normal.height()}};
+    for (const auto &[state, image] : {std::pair("normal", &button->normal), std::pair("hover", &button->hover),
+                                       std::pair("pressed", &button->pressed)}) {
+        const QString file = dir.filePath(QStringLiteral("button-%1-%2.png").arg(stamp, QLatin1String(state)));
+        if (!image->convertToFormat(QImage::Format_ARGB32).save(file))
+            return fail(error, QStringLiteral("can't write %1").arg(file));
+        images.insert(QLatin1String(state), QUrl::fromLocalFile(file).toString());
+    }
+    theme->insert(QStringLiteral("button"), images);
+    session.script(scriptFrom(QStringLiteral("start-theme"),
+                              {{QStringLiteral("START"), QLatin1String(kStartPlasmoidId)}, {QStringLiteral("THEME"), theme->toVariantMap()}}));
+    return true;
+}
+
+void endStartButtonPreview(Session &session, const QString &lookId)
+{
+    const QString preview = paths::data() + QLatin1String("/start/") + lookId + QLatin1String("/preview");
+    if (!QFileInfo::exists(preview))
+        return;
+    if (const auto theme = appliedStartTheme(lookId))
+        session.script(scriptFrom(QStringLiteral("start-theme"),
+                                  {{QStringLiteral("START"), QLatin1String(kStartPlasmoidId)}, {QStringLiteral("THEME"), theme->toVariantMap()}}));
+    QDir(preview).removeRecursively();
 }
 
 bool applyStartButton(Session &session, const Look &look, QString *error)

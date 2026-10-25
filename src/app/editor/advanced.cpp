@@ -2,6 +2,8 @@
 #include "app/editor/advanced.h"
 
 #include "app/editor/colourpicker.h"
+#include "app/apply.h"
+#include "app/session.h"
 #include "core/render.h"
 #include "core/schema.h"
 
@@ -107,6 +109,10 @@ const char *const kTaskbar[] = {"taskbar", "taskbar::*", "taskbarvert::*", "task
 // (XP's greens for beginning, which keep under the Taskbar's colour: the
 // Start button and All Programs' arrow.)
 const char *const kStartButton[] = {"start::button", "startpanel.moreprogramsarrow", nullptr};
+// Their text: the task buttons', the clock's; the Start button's.
+const char *const kTaskbarText[] = {"taskband::toolbar", "taskbandvert::toolbar", "taskbandgroupmenu::toolbar", "taskbar::toolbar",
+                                    "taskbarvert::toolbar", "traynotify::clock", nullptr};
+const char *const kStartText[] = {"start::button", nullptr};
 
 struct StyleColour
 {
@@ -114,6 +120,7 @@ struct StyleColour
     const char *const *art = nullptr;         // selectors whose art turns toward the colour
     const char *refSection = nullptr;         // ...from this part's colour hint, when not `sys`'s
     const char *refProperty = nullptr;
+    const char *const *textOf = nullptr;      // sections whose TextColor is set (an override each)
 };
 struct StyleItem
 {
@@ -129,6 +136,9 @@ struct StyleItem
     // with the taskbar's tint (Theme::tintFrame) unless this section's
     // XPlasmaSharedEdge says "none".
     const char *sharedEdge = nullptr;
+    // Sections whose Font is set (an override each), for what has a font of
+    // its own rather than a [SysMetrics] one.
+    const char *const *fontOf = nullptr;
 };
 // XP's items, and a Start Button and Taskbar (in order among them), on a
 // visual style.
@@ -151,9 +161,10 @@ const StyleItem kStyleItems[] = {
     {"Palette Title", {}, {}, {}, "smcaptionbarheight", nullptr, "smallcaptionfont"},
     {"Scrollbar", {nullptr, kScrollbar, "scrollbar.thumbbtnvert", "fillcolorhint"}, {}, {}, "scrollbarwidth", "scrollbarheight"},
     {"Selected Items", {"highlight"}, {}, {"highlighttext"}, "menubarheight", nullptr, "menufont"},
-    {"Start Button", {nullptr, kStartButton, "start::button.pushbutton", "fillcolorhint"}, {}, {}, nullptr, nullptr, nullptr, nullptr,
-     "start::button"},
-    {"Taskbar", {nullptr, kTaskbar, "taskband::toolbar.button", "fillcolorhint"}, {}, {}, nullptr, nullptr, nullptr, "Active Title Bar"},
+    {"Start Button", {nullptr, kStartButton, "start::button.pushbutton", "fillcolorhint"}, {}, {nullptr, nullptr, nullptr, nullptr, kStartText},
+     nullptr, nullptr, nullptr, nullptr, "start::button", kStartText},
+    {"Taskbar", {nullptr, kTaskbar, "taskband::toolbar.button", "fillcolorhint"}, {}, {nullptr, nullptr, nullptr, nullptr, kTaskbarText},
+     nullptr, nullptr, nullptr, "Active Title Bar", nullptr, kTaskbarText},
     {"ToolTip", {"infobk"}, {}, {"infotext"}, nullptr, nullptr, "statusfont"},
     {"Window", {"window"}, {}, {"windowtext"}},
 };
@@ -197,6 +208,24 @@ std::optional<QColor> themeColour(const Theme &theme, const QString &section, co
     if (const auto v = theme.property(s.cls, s.part, s.state, property, s.sub); v && parseColour(*v, &c))
         return QColor(c);
     return std::nullopt;
+}
+
+// A section's Font ("Franklin Gothic Medium, 14, italic"), as the style has it.
+std::optional<LogFont> iniFont(const Theme &theme, const QString &section)
+{
+    const TintRule s = ruleFor(section);
+    const auto v = theme.property(s.cls, s.part, s.state, u"font", s.sub);
+    if (!v)
+        return std::nullopt;
+    const QStringList parts = v->split(QLatin1Char(','));
+    bool ok = false;
+    const int points = parts.value(1).trimmed().toInt(&ok);
+    if (parts.value(0).trimmed().isEmpty() || !ok)
+        return std::nullopt;
+    const QString flags = parts.mid(2).join(QLatin1Char(' ')).toLower();
+    LogFont f = LogFont::fromPoints(parts.value(0).trimmed(), points, flags.contains(QLatin1String("bold")));
+    f.italic = flags.contains(QLatin1String("italic"));
+    return f;
 }
 
 QString fontText(const LogFont &f)
@@ -290,8 +319,22 @@ AdvancedDialog::AdvancedDialog(const Look &look, const Adjustments &adjustments,
     m_live->setInterval(30);
     connect(m_live, &QTimer::timeout, this, [this] {
         render();
-        if (!testAttribute(Qt::WA_DontShowOnScreen))
+        if (!testAttribute(Qt::WA_DontShowOnScreen)) {
             sendLookPreview(m_pending);
+            // (What the Start button is drawn from: its own item, and the
+            // taskbar its end carries.)
+            const QString label = m_item->currentText();
+            if (label == QLatin1String("Start Button") || label == QLatin1String("Taskbar"))
+                m_liveStart->start();
+        }
+    });
+    // The running taskbar's Start button: redrawn once edits pause.
+    m_liveStart = new QTimer(this);
+    m_liveStart->setSingleShot(true);
+    m_liveStart->setInterval(250);
+    connect(m_liveStart, &QTimer::timeout, this, [this] {
+        LiveSession session;
+        m_previewedStart |= previewStartButton(session, m_look.adjusted(m_pending));
     });
     build();
 }
@@ -442,6 +485,14 @@ void AdvancedDialog::done(int result)
     // A visual style cancelled: the windows back to how they were.
     if (m_styleMode && result != Accepted && !testAttribute(Qt::WA_DontShowOnScreen) && m_adjust != m_start)
         sendLookPreview(m_start);
+    // ...and the Start button (Accepted, the edits stand: a pending one now).
+    const bool pending = m_liveStart && m_liveStart->isActive();
+    if (pending)
+        m_liveStart->stop();
+    if ((pending && result == Accepted) || (m_previewedStart && result != Accepted)) {
+        LiveSession session;
+        m_previewedStart |= previewStartButton(session, m_look.adjusted(result == Accepted ? m_pending : m_start));
+    }
     QDialog::done(result);
 }
 
@@ -565,6 +616,9 @@ QColor shownColour(const Look &look, const Adjustments &adjust, const StyleColou
 {
     if (!look.base)
         return fallback;
+    if (c.textOf)
+        return themeColour(*Theme::adjusted(look.base, adjust), QLatin1String(c.textOf[0]), QStringLiteral("textcolor"))
+            .value_or(fallback);
     if (c.art) {
         const QColor ref = artReference(look, c, fallback);
         const TintRule r = ruleFor(QLatin1String(c.art[0]));
@@ -583,6 +637,15 @@ void setColour(const Look &look, Adjustments &adjust, const StyleColour &c, cons
     if (!look.base || !colour.isValid())
         return;
     const QString sysmetrics = QStringLiteral("sysmetrics");
+    if (c.textOf) {
+        // Each section's TextColor, none where it's that section's own.
+        const QString value = QStringLiteral("%1 %2 %3").arg(colour.red()).arg(colour.green()).arg(colour.blue());
+        for (const char *const *s = c.textOf; *s; ++s) {
+            const auto own = themeColour(*look.base, QLatin1String(*s), QStringLiteral("textcolor"));
+            adjust.overrides.set(QLatin1String(*s), QStringLiteral("textcolor"), own && own->rgb() == colour.rgb() ? QString() : value);
+        }
+        return;
+    }
     if (c.art) {
         const QColor ref = artReference(look, c, colour);
         const Tint turn = Tint::toward(ref.rgb(), colour.rgb());
@@ -619,7 +682,7 @@ void AdvancedDialog::showStyleItem()
                           && m_adjust.overrides.value(QLatin1String(item.sharedEdge), QStringLiteral("xplasmasharededge"))
                                  != QLatin1String("none"));
     const auto colourRow = [&](ColourButton *button, const StyleColour &c, const char *classicName, bool followsLink) {
-        const bool on = c.sys || c.art;
+        const bool on = c.sys || c.art || c.textOf;
         // (Synchronized, the item's own colour rests: its parent decides.)
         button->setEnabled(on && !(followsLink && synced));
         const QColor fallback = classicName ? m_scheme.colour(QString::fromLatin1(classicName)) : QColor(Qt::gray);
@@ -634,6 +697,11 @@ void AdvancedDialog::showStyleItem()
     m_size->setEnabled(size);
     m_size->setValue(size ? *size : 0);
     LogFont *f = item.font && classic ? itemFont(m_scheme, classic->font) : nullptr;
+    // (Or a font of the item's own sections, as the adjusted style has it.)
+    std::optional<LogFont> own = item.fontOf ? iniFont(*Theme::adjusted(m_look.base, m_adjust), QLatin1String(item.fontOf[0]))
+                                             : std::nullopt;
+    if (!f && own)
+        f = &*own;
     for (QWidget *w : std::initializer_list<QWidget *>{m_fontFace, m_fontSize, m_bold, m_italic})
         w->setEnabled(f);
     if (f) {
@@ -669,7 +737,7 @@ Adjustments AdvancedDialog::styleChanged(ColourButton *liveButton, const QColor 
     auto colourOf = [&](ColourButton *b) { return b == liveButton ? liveColour : b->colour(); };
     for (const auto &[button, c] : {std::pair{m_colour1, item.colour1}, std::pair{m_colour2, item.colour2},
                                     std::pair{m_fontColour, item.fontColour}})
-        if (button->isEnabled() && (c.sys || c.art)) {
+        if (button->isEnabled() && (c.sys || c.art || c.textOf)) {
             const QColor now = colourOf(button);
             // (Only what was changed: an untouched swatch writes nothing.)
             if (now != shownColour(m_look, m_adjust, c, now))
@@ -696,6 +764,17 @@ Adjustments AdvancedDialog::styleChanged(ColourButton *liveButton, const QColor 
             const QString text = fontText(f);
             a.overrides.set(sysmetrics, QLatin1String(item.font), text == fontText(*ownFont) ? QString() : text);
         }
+    if (item.fontOf && m_fontFace->isEnabled()) {
+        LogFont f = LogFont::fromPoints(m_fontFace->currentText(), m_fontSize->value(), m_bold->isChecked());
+        f.italic = m_italic->isChecked();
+        const QString text = fontText(f);
+        // (Only once the font shown is changed: each section keeps its own till then.)
+        const auto shown = iniFont(*Theme::adjusted(m_look.base, m_adjust), QLatin1String(item.fontOf[0]));
+        for (const char *const *s = item.fontOf; *s && !(shown && fontText(*shown) == text); ++s) {
+            const auto ownFont = iniFont(*m_look.base, QLatin1String(*s));
+            a.overrides.set(QLatin1String(*s), QStringLiteral("font"), ownFont && fontText(*ownFont) == text ? QString() : text);
+        }
+    }
     return a;
 }
 

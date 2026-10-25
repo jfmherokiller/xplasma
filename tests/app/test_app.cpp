@@ -1340,6 +1340,25 @@ private Q_SLOTS:
         const auto m = width.match(js);
         QVERIFY2(m.hasMatch(), qPrintable(js.left(300)));
         QVERIFY(m.captured(1).toInt() > 99);   // wider than XP's "start"
+
+        // Previewed, live: only for the look applied; the button's images new
+        // (beside the applied theme), the applied one handed back after.
+        QVERIFY(!previewStartButton(session, *look, &error));   // (not applied: State says so)
+        state = State::load();
+        state.appliedKind = QStringLiteral("style");
+        state.style = look->stylePath;
+        state.variant = look->variant;
+        QVERIFY(state.save());
+        session.scripts.clear();
+        Adjustments pink;
+        pink.tint.setRule(QStringLiteral("start::button"), Tint{150, 1, 0});
+        QVERIFY2(previewStartButton(session, look->adjusted(pink), &error), qPrintable(error));
+        QCOMPARE(session.scripts.size(), 1);
+        QVERIFY(session.scripts.first().contains(QLatin1String("/preview/button-")));
+        endStartButtonPreview(session, look->id);
+        QCOMPARE(session.scripts.size(), 2);
+        QVERIFY(!session.scripts.last().contains(QLatin1String("/preview/")));
+        QVERIFY(!QFileInfo::exists(paths::data() + QLatin1String("/start/") + look->id + QLatin1String("/preview")));
     }
 
     // --- applying to the session --------------------------------------------------

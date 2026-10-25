@@ -83,6 +83,12 @@ void settleTaskbars(Session &session, int height);
 // user's extras (State's settings, kStartButtonKey) and handed to the
 // running taskbar's Start buttons.
 bool applyStartButton(Session &session, const Look &look, QString *error = nullptr);
+// The running taskbar's Start buttons drawn for `look` (the applied one,
+// adjusted), nothing saved: the applied Start theme with only the button's
+// images new. False where `look` isn't the one applied (no Start theme of
+// its own to start from). endStartButtonPreview hands back the applied one.
+bool previewStartButton(Session &session, const Look &look, QString *error = nullptr);
+void endStartButtonPreview(Session &session, const QString &lookId);
 // Qt apps' widgets only.
 bool applyWidgets(Session &session, const Look &look, const std::function<void(const QString &)> &progress, QString *error = nullptr);
 // Plasma's default look back (Breeze, the default panel and wallpaper), and

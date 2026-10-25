@@ -54,6 +54,8 @@ private:
     Adjustments m_adjust, m_start;  // as edited; as it opened
     Adjustments m_pending;          // what's shown (m_adjust, or the picker's colour on the way)
     class QTimer *m_live = nullptr;
+    class QTimer *m_liveStart = nullptr;   // (the taskbar's Start button: redrawn, so less often)
+    bool m_previewedStart = false;
     QCheckBox *m_sync = nullptr;    // "Synchronize with ..." (a linked item's)
     QSet<QString> m_unsynced;       // linked items whose box is off
     QCheckBox *m_overlap = nullptr; // "Attempt to correct taskbar overlap" (art with a neighbour's colours)

@@ -816,8 +816,12 @@ void DisplayProperties::done(int result)
 {
     // Not applied (or applied, all the same): every window as xplasmarc has
     // it. (A KWin reconfigure ends a preview too; apps' styles don't hear one.)
-    if (m_previewedLive)
+    if (m_previewedLive) {
         sendLookPreview(configuredAdjustments());
+        // ...and the taskbar's Start button as applied.
+        LiveSession session;
+        endStartButtonPreview(session, look().id);
+    }
     QDialog::done(result);
 }
 
