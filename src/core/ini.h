@@ -45,6 +45,8 @@ public:
     static Ini parse(const QByteArray &utf16);
     static Ini parseText(const QString &text);
     static SectionKey parseHeader(const QString &header);
+    // An INI made of these sections (a changed copy of another's).
+    static Ini fromSections(QHash<SectionKey, Properties> sections);
 
     const QHash<SectionKey, Properties> &sections() const { return m_sections; }
     const Properties *section(const SectionKey &key) const;

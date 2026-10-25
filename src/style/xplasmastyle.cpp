@@ -11,6 +11,7 @@
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QComboBox>
+#include <QDBusConnection>
 #include <QRadioButton>
 #include <QCheckBox>
 #include <QDir>
@@ -115,6 +116,11 @@ XPlasmaStyle::XPlasmaStyle()
             m_reloadTimer->start();
         });
         connect(m_reloadTimer, &QTimer::timeout, this, &XPlasmaStyle::reloadIfChanged);
+        // ...and XPlasma Properties' tint, live, while its sliders move (the
+        // tint chosen lands in xplasmarc, for apps started later).
+        QDBusConnection::sessionBus().connect(QString(), QStringLiteral("/fyi/hotsocket/xplasma/Look"),
+                                              QStringLiteral("fyi.hotsocket.xplasma.Look"), QStringLiteral("TintPreview"),
+                                              this, SLOT(previewTint(double, double, double)));
     }
 }
 
@@ -126,22 +132,60 @@ void XPlasmaStyle::reloadIfChanged()
     if (QFileInfo::exists(m_configPath) && !m_watcher->files().contains(m_configPath))
         m_watcher->addPath(m_configPath);
     const auto now = xpl::configuredTheme();
-    if (now == m_loaded)
+    if (now == m_loaded) {
+        // (The same style in another tint: no reload.)
+        applyTint(xpl::configuredTint());
         return;
+    }
     m_loaded = now;
     m_renderer.reset();
+    m_base.reset();
     m_scheme.reset();
     loadTheme();
     m_cache.clear();
+    refreshWidgets();
+}
+
+void XPlasmaStyle::previewTint(double hue, double chroma, double lightness)
+{
+    xpl::Tint tint;
+    tint.hue = std::clamp(hue, -180.0, 180.0);
+    tint.chroma = std::clamp(chroma, 0.0, 2.0);
+    tint.lightness = std::clamp(lightness, -50.0, 50.0);
+    applyTint(tint);
+}
+
+void XPlasmaStyle::applyTint(const xpl::Tint &tint)
+{
+    if (!m_base || tint == m_tint)
+        return;
+    m_tint = tint;
+    m_renderer = std::make_unique<xpl::Renderer>(xpl::Theme::tinted(m_base, tint));
+    m_cache.clear();
+    refreshWidgets();
+}
+
+void XPlasmaStyle::refreshWidgets()
+{
     if (!qApp)
         return;
+    // (Only the instance drawing the app: XPlasma Properties keeps others for
+    // its samples, and theirs changing must leave its own widgets be.)
+    const auto *app = qobject_cast<const QProxyStyle *>(qApp->style());
+    const bool drawsApp = qApp->style() == this || (app && app->baseStyle() == this);
     const QList<QWidget *> widgets = QApplication::allWidgets();
+    bool any = drawsApp;
     for (QWidget *w : widgets)
-        if (w->style() == this || w->style() == qApp->style()) {
+        if (w->style() == this || (drawsApp && w->style() == qApp->style())) {
             unpolish(w);
             polish(w);
+            any = true;
         }
+    if (!any)
+        return;
     for (QWidget *w : widgets) {
+        if (!drawsApp && w->style() != this)
+            continue;
         QEvent change(QEvent::StyleChange);
         QCoreApplication::sendEvent(w, &change);
         w->updateGeometry();
@@ -162,9 +206,11 @@ void XPlasmaStyle::loadTheme()
         return;
     }
     QString error;
-    if (auto theme = xpl::Theme::load(path, variant, &error))
-        m_renderer = std::make_unique<xpl::Renderer>(theme);
-    else
+    if (auto theme = xpl::Theme::load(path, variant, &error)) {
+        m_base = theme;
+        m_tint = xpl::configuredTint();
+        m_renderer = std::make_unique<xpl::Renderer>(xpl::Theme::tinted(theme, m_tint));
+    } else
         qWarning("XPlasma: can't load %s (%s); drawing classic", qPrintable(path), qPrintable(error));
 }
 
@@ -1554,7 +1600,8 @@ void XPlasmaStyle::drawComplexControl(ComplexControl control, const QStyleOption
                 if (hasPart({QStringLiteral("trackbar"), horizontal ? 1 : 2, 1, {}})) {
                     const QRect channel = proxy()->subControlRect(CC_Slider, slider, SC_SliderGroove, widget);
                     const QRect handle = proxy()->subControlRect(CC_Slider, slider, SC_SliderHandle, widget);
-                    drawPart(painter, {QStringLiteral("trackbar"), horizontal ? 1 : 2, 1, {}}, channel);
+                    if (slider->subControls & SC_SliderGroove)
+                        drawPart(painter, {QStringLiteral("trackbar"), horizontal ? 1 : 2, 1, {}}, channel);
                     if ((slider->subControls & SC_SliderTickmarks) && slider->tickPosition != QSlider::NoTicks)
                         drawSliderTicks(slider, channel, handle, painter);
                     int state = Normal;
@@ -3359,7 +3406,8 @@ bool XPlasmaStyle::drawClassicComplex(ComplexControl control, const QStyleOption
             // -- pointed towards its ticks -- in the four 3D colours.
             const QRect channel = proxy()->subControlRect(CC_Slider, slider, SC_SliderGroove, widget);
             const QRect handle = proxy()->subControlRect(CC_Slider, slider, SC_SliderHandle, widget);
-            classicSunken(painter, channel, slider->palette);
+            if (slider->subControls & SC_SliderGroove)
+                classicSunken(painter, channel, slider->palette);
             if ((slider->subControls & SC_SliderTickmarks) && slider->tickPosition != QSlider::NoTicks)
                 drawSliderTicks(slider, channel, handle, painter);
             // The pointed thumb as comctl32 draws it, 11 x 22, point down:

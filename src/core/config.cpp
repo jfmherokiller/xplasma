@@ -34,6 +34,18 @@ std::pair<QString, QString> configuredTheme()
     return {settings.value(QStringLiteral("Path")).toString(), settings.value(QStringLiteral("Variant")).toString()};
 }
 
+Tint configuredTint()
+{
+    if (const QString env = qEnvironmentVariable("XPLASMA_TINT"); !env.isEmpty())
+        return Tint::parse(env).value_or(Tint());
+    QSettings settings(xplasmarcPath(), QSettings::IniFormat);
+    // (QSettings reads "50,1,0" as a list.)
+    const QVariant value = settings.value(QStringLiteral("Theme/Tint"));
+    const QString text = value.userType() == QMetaType::QStringList ? value.toStringList().join(QLatin1Char(','))
+                                                                   : value.toString();
+    return Tint::parse(text).value_or(Tint());
+}
+
 std::optional<ClassicScheme> loadScheme(const QString &path)
 {
     const auto file = ThemeFile::load(path);

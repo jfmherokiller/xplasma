@@ -61,9 +61,16 @@ public:
 
 private Q_SLOTS:
     void reloadIfChanged();
+    // fyi.hotsocket.xplasma.Look.TintPreview over the session bus: XPlasma
+    // Properties' tint sliders, followed while they move.
+    void previewTint(double hue, double chroma, double lightness);
 
 private:
     void loadTheme();
+    // The loaded style in `tint`: a new renderer, nothing re-read.
+    void applyTint(const xpl::Tint &tint);
+    // Every widget repolished and repainted, after the look changed.
+    void refreshWidgets();
     // Draw `ref` into `rect`; false (and nothing drawn) when the theme has
     // no art for it, so the caller can fall down the degradation ladder.
     bool drawPart(QPainter *painter, const xpl::PartRef &ref, const QRect &rect) const;
@@ -128,7 +135,9 @@ private:
     bool m_anyContext = false;   // some widget has set xplasma-class
 
     std::unique_ptr<xpl::Renderer> m_renderer;
-    bool m_safe = false;                   // XPLASMA_SAFE=1: classic only, draw nothing of our own
+    std::shared_ptr<const xpl::Theme> m_base;   // the style untinted (m_renderer's is tinted)
+    xpl::Tint m_tint;                      // in use
+    bool m_safe = false;                  // XPLASMA_SAFE=1: classic only, draw nothing of our own
     std::optional<xpl::ClassicScheme> m_scheme;   // Classic: the colour scheme (a .theme's colours and metrics)
     mutable QCache<QString, QImage> m_cache; // rendered parts, keyed by part + size + dpi
     bool m_cues = false;                   // Alt held: show mnemonic underlines (XP's keyboard cues)

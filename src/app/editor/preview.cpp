@@ -85,6 +85,11 @@ QStyle *Previewer::styleFor(const Look &look)
 QImage Previewer::windows(const Look &look, QSize size, const QImage &behind)
 {
     QStyle *style = styleFor(look);
+    // (A tint is set on the look's one style instance -- the slot the live
+    // preview signal calls -- rather than a style made per tint.)
+    if (style && !look.classic())
+        QMetaObject::invokeMethod(style, "previewTint", Qt::DirectConnection, Q_ARG(double, look.tint.hue),
+                                  Q_ARG(double, look.tint.chroma), Q_ARG(double, look.tint.lightness));
     QImage out = behind.isNull() ? QImage(size, QImage::Format_ARGB32_Premultiplied) : behind;
     if (behind.isNull())
         out.fill(look.system.colour(u"Background"));

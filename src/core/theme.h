@@ -6,9 +6,11 @@
 #include "dib.h"
 #include "ini.h"
 #include "pe.h"
+#include "tint.h"
 
 #include <QHash>
 #include <QMutex>
+#include <QSet>
 #include <QStringList>
 
 #include <memory>
@@ -37,6 +39,14 @@ public:
                                              QString *error = nullptr);
     static std::shared_ptr<const Theme> fromData(const QByteArray &file, const QString &variant = QString(),
                                                  QString *error = nullptr);
+    // The same style with its colours moved by `tint` (tint.h): every colour
+    // property and every bitmap, as it's decoded -- but the colour keys
+    // (TransparentColor), which must stay exact, and the parts XP's look is
+    // known by, which keep their own colours: the green Start button and the
+    // red Close buttons. Shares `base`'s data; cheap to make, so a tint can
+    // follow a slider. The identity tint gives `base` back.
+    static std::shared_ptr<const Theme> tinted(const std::shared_ptr<const Theme> &base, const Tint &tint);
+    Tint tint() const { return m_tinter ? m_tinter->tint() : Tint(); }
 
     const VariantTable &variants() const { return m_variants; }
     QString variant() const { return m_variant; }
@@ -63,6 +73,9 @@ private:
     QString m_variant;
     Ini m_ini;
     QHash<QString, QByteArray> m_bitmapData;    // resource name -> raw DIB
+    std::shared_ptr<const Tinter> m_tinter;     // (a tinted copy's)
+    QSet<QString> m_untinted;                   // resource names kept as drawn
+    QSet<QRgb> m_colourKeys;                    // 0x00RRGGBB
     mutable QMutex m_cacheLock;
     mutable QHash<QString, Dib> m_bitmaps;
 };

@@ -10,6 +10,7 @@
 
 #include <limits>   // before QtEndian (Qt 5.15.2)
 
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -302,6 +303,88 @@ int main(int, char **argv)
         const qsizetype first = qFromLittleEndian<quint32>(xc.constData() + 16 + 8);
         CHECK(qFromLittleEndian<quint32>(xc.constData() + first + 24) == 7);    // xhot
         CHECK(qFromLittleEndian<quint32>(xc.constData() + first + 32) == 100);  // delay
+    }
+
+    // Tints: the form xplasmarc keeps, and the LCh mapping.
+    {
+        CHECK(Tint().isIdentity());
+        const auto t = Tint::parse(QStringLiteral(" 50, 1.5 ,-10"));
+        CHECK(t && t->hue == 50 && t->chroma == 1.5 && t->lightness == -10);
+        CHECK(Tint::parse(t->toString()) == t);
+        CHECK(!Tint::parse(QStringLiteral("50,1")));
+        CHECK(!Tint::parse(QStringLiteral("a,b,c")));
+        const auto wild = Tint::parse(QStringLiteral("400,9,-99"));   // (clamped)
+        CHECK(wild && wild->hue == 180 && wild->chroma == 2 && wild->lightness == -50);
+        auto near = [](QRgb a, QRgb b) {
+            return qAbs(qRed(a) - qRed(b)) <= 1 && qAbs(qGreen(a) - qGreen(b)) <= 1 && qAbs(qBlue(a) - qBlue(b)) <= 1;
+        };
+        const QRgb lunaBlue = qRgb(0, 84, 227);
+        CHECK(near(Tinter(Tint()).apply(lunaBlue), lunaBlue));
+        // Greys stay grey and as light, whatever the tint (no colour to turn,
+        // and lightness moves only with colourfulness).
+        Tint strong;
+        strong.hue = 90;
+        strong.chroma = 1.8;
+        strong.lightness = 30;
+        for (QRgb grey : {qRgb(0, 0, 0), qRgb(64, 64, 64), qRgb(128, 128, 128), qRgb(255, 255, 255)})
+            CHECK(near(Tinter(strong).apply(grey), grey));
+        // Alpha kept; a turned blue is no longer blue-dominant.
+        Tint turn;
+        turn.hue = 120;
+        const QRgb turned = Tinter(turn).apply(qRgba(0, 84, 227, 77));
+        CHECK(qAlpha(turned) == 77);
+        CHECK(qBlue(turned) < qRed(turned));
+        // No colour: a colourfulness of 0 is grey.
+        Tint none;
+        none.chroma = 0;
+        const QRgb flat = Tinter(none).apply(lunaBlue);
+        CHECK(qAbs(qRed(flat) - qGreen(flat)) <= 2 && qAbs(qGreen(flat) - qBlue(flat)) <= 2);
+        // Colour keys untouched in an image.
+        QImage img(2, 1, QImage::Format_ARGB32);
+        img.setPixel(0, 0, qRgb(255, 0, 255));
+        img.setPixel(1, 0, lunaBlue);
+        Tinter(turn).apply(img, {0x00ff00ffu});
+        CHECK(img.pixel(0, 0) == qRgb(255, 0, 255));
+        CHECK(img.pixel(1, 0) != lunaBlue);
+    }
+
+    // A tinted style (Luna, where Setup imported it): colours moved, fonts
+    // not, the Start and Close buttons' art kept, colour keys exact.
+    const QString luna = QDir::homePath() + QLatin1String("/.local/share/xplasma/assets/themes/Luna/luna.msstyles");
+    if (const auto base = QFileInfo::exists(luna) ? Theme::load(luna, QStringLiteral("NORMALBLUE_INI")) : nullptr) {
+        Tint turn;
+        turn.hue = 120;
+        CHECK(Theme::tinted(base, Tint()) == base);
+        const auto tinted = Theme::tinted(base, turn);
+        CHECK(tinted->tint() == turn);
+        auto sys = [](const Theme &t, const char *name) {
+            return t.property(u"sysmetrics", u"", u"", QString::fromLatin1(name)).value_or(QString());
+        };
+        CHECK(sys(*tinted, "activecaption") != sys(*base, "activecaption"));
+        CHECK(sys(*tinted, "captionfont") == sys(*base, "captionfont"));
+        auto prop = [](const Theme &t, const char *sub, const char *cls, const char *part, const char *name) {
+            return t.property(QString::fromLatin1(cls), QString::fromLatin1(part), u"", QString::fromLatin1(name),
+                              QString::fromLatin1(sub)).value_or(QString());
+        };
+        CHECK(prop(*tinted, "start", "button", "", "fillcolorhint") == prop(*base, "start", "button", "", "fillcolorhint"));
+        const QString close = prop(*base, "", "window", "closebutton", "imagefile");
+        const QString caption = prop(*base, "", "window", "caption", "imagefile");
+        CHECK(!close.isEmpty() && tinted->bitmap(close).image == base->bitmap(close).image);
+        CHECK(!caption.isEmpty() && tinted->bitmap(caption).image != base->bitmap(caption).image);
+        // Every magenta (colour key) pixel of a keyed bitmap stays magenta.
+        int keys = 0, kept = 0;
+        for (const QString &name : {prop(*base, "", "button", "pushbutton", "imagefile"), caption}) {
+            const QImage before = base->bitmap(name).image, after = tinted->bitmap(name).image;
+            for (int y = 0; y < before.height(); ++y)
+                for (int x = 0; x < before.width(); ++x)
+                    if ((before.pixel(x, y) & 0x00ffffffu) == 0x00ff00ffu) {
+                        ++keys;
+                        kept += (after.pixel(x, y) & 0x00ffffffu) == 0x00ff00ffu;
+                    }
+        }
+        CHECK(keys == kept);
+    } else {
+        QTextStream(stdout) << "skip: no Luna at " << luna << " (the tinted-style checks)\n";
     }
 
     QTextStream(stdout) << (failures ? "FAILED " : "ok ") << failures << " failure(s)\n";

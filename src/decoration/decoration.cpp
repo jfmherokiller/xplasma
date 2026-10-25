@@ -44,8 +44,17 @@ bool Decoration::init()
     for (auto signal : {&KDecoration3::DecoratedWindow::minimizeableChanged, &KDecoration3::DecoratedWindow::maximizeableChanged,
                         &KDecoration3::DecoratedWindow::providesContextHelpChanged})
         connect(w, signal, this, &Decoration::updateLayout);
-    // (Apply reconfigures KWin: a new look, or new fonts.)
-    connect(settings().get(), &KDecoration3::DecorationSettings::reconfigured, this, &Decoration::reloadLook);
+    // (Apply reconfigures KWin: a new look, or new fonts -- or a tint saved,
+    // which ends any preview of one.)
+    connect(settings().get(), &KDecoration3::DecorationSettings::reconfigured, this, [this] {
+        LookEvents::instance()->endPreview();
+        reloadLook();
+    });
+    // A tint previewed: every window redrawn in it, live.
+    connect(LookEvents::instance(), &LookEvents::changed, this, [this] {
+        reloadLook();
+        update();
+    });
     reloadLook();
     return true;
 }

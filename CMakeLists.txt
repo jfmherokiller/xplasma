@@ -41,7 +41,9 @@ if(QT_MAJOR EQUAL 5 AND CMAKE_CROSSCOMPILING)
   endif()
   add_executable(Qt5::moc IMPORTED GLOBAL)
   set_target_properties(Qt5::moc PROPERTIES IMPORTED_LOCATION "${XPLASMA_QT5_MOC}")
-  foreach(tool qmake rcc uic)
+  # (QtDBus's two are named by its config, though the style -- a signal
+  # connected by name -- needs neither.)
+  foreach(tool qmake rcc uic qdbuscpp2xml qdbusxml2cpp)
     set(_stub "${CMAKE_BINARY_DIR}/qt5-host-stubs/${tool}")
     file(WRITE "${_stub}" "#!/bin/sh\necho \"Qt 5 ${tool} isn't part of XPlasma's SDK\" >&2\nexit 1\n")
     file(CHMOD "${_stub}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE)
@@ -50,7 +52,7 @@ if(QT_MAJOR EQUAL 5 AND CMAKE_CROSSCOMPILING)
   endforeach()
 endif()
 
-find_package(Qt${QT_MAJOR} REQUIRED COMPONENTS Core Gui Widgets)
+find_package(Qt${QT_MAJOR} REQUIRED COMPONENTS Core Gui Widgets DBus)
 set(QT Qt${QT_MAJOR})
 
 # Linux release builds need libstdc++ ahead of Qt to avoid binding sized
@@ -77,6 +79,7 @@ add_library(xplasma-core STATIC
   src/core/theme.cpp
   src/core/schema.cpp
   src/core/render.cpp
+  src/core/tint.cpp
   src/core/themefile.cpp
   src/core/classic.cpp
   src/core/icons.cpp
@@ -98,7 +101,7 @@ add_library(xplasma MODULE
 # (_ZdlPvm@Qt_5): linked after Qt, the plugin binds it there and then fails
 # to resolve it on every distribution's Qt 5, which doesn't. check-abi.sh
 # guards against this whole class.
-target_link_libraries(xplasma PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-core ${QT}::Widgets)
+target_link_libraries(xplasma PRIVATE ${XPLASMA_STDCXX_LINK} xplasma-core ${QT}::Widgets ${QT}::DBus)
 set_target_properties(xplasma PROPERTIES PREFIX "lib" OUTPUT_NAME xplasma)
 # Installs where the app looks for the prebuilt plugin (paths::shippedStylePlugin):
 #   <prefix>/lib/xplasma/qt<N>/styles/libxplasma.so

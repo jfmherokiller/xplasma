@@ -3,6 +3,7 @@
 // The look XPlasma's plugins draw (the widget style, the window
 // decoration): what xplasmarc names, as apply writes it.
 #include "core/classic.h"
+#include "core/tint.h"
 
 #include <QString>
 
@@ -22,6 +23,10 @@ QString xplasmarcPath();
 // ("/path/Luna.msstyles" or "/path/Luna.msstyles:NORMALMETALLIC_INI")
 // overrides it per process, for tests and previews.
 std::pair<QString, QString> configuredTheme();
+
+// The tint it says to draw the style in ([Theme] Tint=hue,chroma,lightness;
+// tint.h), the identity when none. XPLASMA_TINT overrides it per process.
+Tint configuredTint();
 
 // Windows Classic: the colour scheme a .theme holds. [XPlasma] ScrollWidth
 // overrides NonclientMetrics' scroll bar size (what the Python app writes).

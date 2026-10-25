@@ -805,6 +805,10 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
     state.variant = look.variant;
     state.scheme = look.classic() ? look.system.name : QString();
     state.themeFile = o.themeFile;
+    if (look.classic() || look.tint.isIdentity())
+        state.settings.remove(QLatin1String(kTintKey));
+    else
+        state.settings.insert(QLatin1String(kTintKey), look.tint.toString());
     state.settings.insert(QLatin1String(kAppliedWithKey), project::kVersion);
     state.save();
     QDir(build).removeRecursively();   // (emptied by the installs: what's left of it)

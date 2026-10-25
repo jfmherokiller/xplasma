@@ -3,7 +3,7 @@
 //
 //   xplasma --version
 //   xplasma list [--json]      the library: visual styles, themes, Classic schemes
-//   xplasma apply LOOK [--no-widgets] [--no-taskbar] [--no-icons] [--no-sounds] [--no-wallpaper]
+//   xplasma apply LOOK [--no-widgets] [--no-taskbar] [--no-icons] [--no-sounds] [--no-wallpaper] [--tint H,C,L]
 //                              put a look on the running desktop
 //   xplasma widgets LOOK       only Qt apps' widgets
 //   xplasma reset              Plasma's default look back, XPlasma's gone
@@ -211,10 +211,18 @@ int apply(const QString &name, const QCommandLineParser &parser)
     adopt();
     QString error;
     const QString spec = named(name, &error).value_or(QString());
-    const auto look = spec.isEmpty() ? std::nullopt : lookFrom(spec, &error);
+    auto look = spec.isEmpty() ? std::nullopt : lookFrom(spec, &error);
     if (!look) {
         err() << "xplasma: " << error << Qt::endl;
         return 1;
+    }
+    if (parser.isSet(QStringLiteral("tint"))) {
+        const auto tint = Tint::parse(parser.value(QStringLiteral("tint")));
+        if (!tint) {
+            err() << "xplasma: --tint takes HUE,COLOR,LIGHTNESS (e.g. 50,1,0)" << Qt::endl;
+            return 1;
+        }
+        look = look->tinted(*tint);
     }
     ApplyOptions o;
     o.widgets = !parser.isSet(QStringLiteral("no-widgets"));
@@ -538,6 +546,9 @@ int main(int argc, char **argv)
     parser.addOption(jsonOption);
     const QCommandLineOption outOption(QStringLiteral("out"), QStringLiteral("Where build writes."), QStringLiteral("DIR"));
     parser.addOption(outOption);
+    parser.addOption(QCommandLineOption(QStringLiteral("tint"),
+                                        QStringLiteral("apply: a visual style's colours turned: hue degrees, color factor, lightness (e.g. 50,1,0)."),
+                                        QStringLiteral("H,C,L")));
     parser.process(app);
 
     const QStringList args = parser.positionalArguments();

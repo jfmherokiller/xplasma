@@ -56,6 +56,9 @@ bool decorationAtLogin(Session &session, State &state);
 // the desktop wears an older XPlasma's make of it: Apply is wanted, and
 // XPlasma Properties keeps it ready until it's done.
 constexpr const char *kAppliedWithKey = "appliedWith";
+// state.json's setting for the applied style's tint ("hue,chroma,lightness";
+// none when it's drawn as is).
+constexpr const char *kTintKey = "tint";
 bool lookOutdated(const State &state);
 // What of the whole XP look this Plasma can't take (empty: all of it) --
 // what applyLook checks before changing anything; and, `taskbar` asked

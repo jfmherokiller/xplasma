@@ -81,6 +81,13 @@ Ini Ini::parse(const QByteArray &utf16)
     return parseText(decodeText(utf16));
 }
 
+Ini Ini::fromSections(QHash<SectionKey, Properties> sections)
+{
+    Ini ini;
+    ini.m_sections = std::move(sections);
+    return ini;
+}
+
 Ini Ini::parseText(const QString &text)
 {
     Ini ini;

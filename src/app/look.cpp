@@ -32,6 +32,7 @@ std::optional<Look> Look::fromStyle(const QString &path, const QString &variant,
     Look look;
     look.stylePath = QFileInfo(path).absoluteFilePath();
     look.variant = theme->variant();
+    look.base = theme;
     look.system = ClassicScheme::fromSysMetrics(*theme);
     look.renderer = std::make_shared<const Renderer>(theme);
 
@@ -56,6 +57,19 @@ std::optional<Look> Look::fromStyle(const QString &path, const QString &variant,
     }
     look.system.name = look.name;
     look.id = packageId(look.name);
+    return look;
+}
+
+Look Look::tinted(const Tint &t) const
+{
+    if (classic() || !base || t == tint)
+        return *this;
+    Look look = *this;
+    look.tint = t;
+    const auto theme = Theme::tinted(base, t);
+    look.system = ClassicScheme::fromSysMetrics(*theme);
+    look.system.name = name;
+    look.renderer = std::make_shared<const Renderer>(theme);
     return look;
 }
 

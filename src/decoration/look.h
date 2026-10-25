@@ -9,6 +9,7 @@
 #include "core/window.h"
 
 #include <QColor>
+#include <QObject>
 #include <QPoint>
 
 #include <memory>
@@ -24,8 +25,27 @@ struct Look
     bool classic() const { return !renderer; }
 };
 
-// The look xplasmarc names now (Windows Standard if none, or unreadable).
+// The look xplasmarc names now (Windows Standard if none, or unreadable), in
+// its tint -- or in the tint XPlasma Properties is previewing.
 std::shared_ptr<const Look> currentLook();
+
+// Says when the look changes under the decorations without a reconfigure:
+// a tint preview (fyi.hotsocket.xplasma.Look.TintPreview on the session bus,
+// sent while Properties' tint sliders move). One for the whole plugin.
+class LookEvents : public QObject
+{
+    Q_OBJECT
+public:
+    static LookEvents *instance();
+    // Back to xplasmarc's tint (KWin reconfigured: the tint was saved).
+    void endPreview();
+Q_SIGNALS:
+    void changed();
+private Q_SLOTS:
+    void previewTint(double hue, double chroma, double lightness);
+private:
+    LookEvents();
+};
 
 // The caption text's shadow, where the style draws one.
 struct TextShadow
