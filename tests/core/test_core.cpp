@@ -438,6 +438,25 @@ int main(int, char **argv)
         const auto inactiveOnly = Theme::tinted(base, *TintSpec::parse(QStringLiteral("window.caption(inactive): h=120")));
         CHECK(frameOf(inactiveOnly, caption) == frameOf(base, caption));
         CHECK(frameOf(inactiveOnly, inactive) != frameOf(base, inactive));
+        // Overrides: any property replaced, over the tint; a section the
+        // style hasn't got made for one.
+        Adjustments adj;
+        adj.tint = TintSpec::uniform(turn);
+        adj.overrides.set(QStringLiteral("SysMetrics"), QStringLiteral("Window"), QStringLiteral("255 255 224"));
+        adj.overrides.set(QStringLiteral("sysmetrics"), QStringLiteral("captionbarheight"), QStringLiteral("31"));
+        adj.overrides.set(QStringLiteral("window.caption(active)"), QStringLiteral("textshadowcolor"), QStringLiteral("1 2 3"));
+        const auto overridden = Theme::adjusted(base, adj);
+        CHECK(sys(*overridden, "window") == QLatin1String("255 255 224"));
+        CHECK(sys(*overridden, "captionbarheight") == QLatin1String("31"));
+        CHECK(sys(*overridden, "activecaption") == sys(*tinted, "activecaption"));   // (the tint still there)
+        CHECK(overridden->property(u"window", u"caption", u"active", u"textshadowcolor").value_or(QString()) == QLatin1String("1 2 3"));
+        CHECK(ClassicScheme::fromSysMetrics(*overridden).metrics.captionHeight == 31);
+        const auto json = Overrides::parse(adj.overrides.toJson());
+        CHECK(json && *json == adj.overrides);
+        CHECK(Adjustments::fromMap(adj.toMap()) == adj);
+        CHECK(Overrides::parse(QStringLiteral("not json")) == std::nullopt);
+        adj.overrides.set(QStringLiteral("sysmetrics"), QStringLiteral("window"), QString());
+        CHECK(adj.overrides.value(QStringLiteral("sysmetrics"), QStringLiteral("window")).isEmpty());
         const auto sysOnly = Theme::tinted(base, *TintSpec::parse(QStringLiteral("sysmetrics.activecaption: h=120")));
         CHECK(sys(*sysOnly, "activecaption") != sys(*base, "activecaption"));
         CHECK(sys(*sysOnly, "hilight") == sys(*base, "hilight"));

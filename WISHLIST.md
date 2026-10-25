@@ -13,6 +13,12 @@ XP go in NOTES.md instead; the plan for the big phases is PLAN.md.
 - **Flatpak's Qt 5 apps** (KDE runtime 5.15): the Qt 5 plugin as the same
   kind of extension, if its runtime's extension point takes it.
 - **GTK 2 apps** (a pixmap-engine gtkrc), if any still matter.
+- **Looks on ATProto** (the user's idea): a look's adjustments (tint and
+  overrides, already plain data) published as records under a lexicon like
+  `fyi.hotsocket.xplasma.look`, browsed and applied from Properties; cursor
+  bundles alongside.
+- **Apps' palette live** while Advanced edits a visual style's system
+  colours (today it follows on Apply, with KDE's colour scheme).
 - **Cursor bundles** (the user's idea): plain archives of cursor files
   (.cur/.ani) with specific names, one per pointer role, installed and
   picked like a pointer scheme.
@@ -38,9 +44,12 @@ XP go in NOTES.md instead; the plan for the big phases is PLAN.md.
 
 ## Done
 
-- Tint (the user's idea, their slider mockup): a visual style's colours
-  turned in LCh from Properties, live in every window over D-Bus while the
-  sliders move; the Start and Close buttons keep XP's colours (2026-10-24).
+- XP's Advanced Appearance on visual styles (the user's idea): art turned
+  toward a picked colour per item, active and inactive apart; system
+  colours, sizes and fonts overridden; live in every window over D-Bus
+  (2026-10-25). Underneath, per-part tints and property overrides as data.
+- XPlasma's colour picker (from the user's slider mockup): LCh strip
+  sliders, hex, XP's custom colour wells, in place of Qt's (2026-10-25).
 - Every Plasma wallpaper position by short name: Fit, Fill, Tile Across,
   Tile Down beside XP's three (2026-10-24).
 - Classic's glyphs from the user's own Marlett (caption buttons, check

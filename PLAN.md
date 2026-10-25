@@ -88,12 +88,15 @@ Wayland first; X11 is second-class.
 - **Live.** KDE re-creates the style on every StyleChanged, so a new
   `xplasmarc` reaches running KDE apps. The plugin watches `xplasmarc` too,
   for Qt apps without KDE's platform theme.
-- **A tint is a wrapping, not a copy.** `Theme::tinted` moves a loaded
-  style's colours in LCh as they're decoded; the frozen `.msstyles` never
-  changes, `xplasmarc`'s `Tint=` names the tint. While Properties' sliders
-  move, `fyi.hotsocket.xplasma.Look.TintPreview` on the session bus has the
-  style (every app) and the decoration (KWin) re-wrap it at once. What only
-  Apply changes: the taskbar art, GTK, and KDE's colour scheme (the palette).
+- **Adjustments are a wrapping, not a copy.** `Theme::adjusted` lays a
+  tint (colours moved in LCh, each bitmap frame by its part and state's
+  rule) and property overrides (any INI property replaced) over a loaded
+  style; the frozen `.msstyles` never changes, `xplasmarc`'s `Tint=` and
+  `Overrides=` name them. XP's Advanced Appearance edits them for visual
+  styles; while it does, `fyi.hotsocket.xplasma.Look.Preview` (a map:
+  `tint`, `overrides`) on the session bus has the style (every app) and the
+  decoration (KWin) re-wrap at once. What only Apply changes: the taskbar
+  art, GTK, and KDE's colour scheme (the apps' palette).
 - **What's hard to replace takes its settings as data, per part.** The
   decoration only updates at a login, so nothing a later UI might want is
   hard-coded in it. A tint is a spec of rules by INI section
