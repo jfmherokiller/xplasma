@@ -260,6 +260,9 @@ DisplayProperties::DisplayProperties(QWidget *parent)
     for (int i = 0; i < m_themes->count(); ++i)
         if (m_themes->itemData(i).toString() == state.themeFile)
             m_themes->setCurrentIndex(i);
+    // (the applied theme shown: its buttons as showBundle sets them)
+    m_delete->setEnabled(!m_themeFile.isEmpty() && presets::owned(m_themeFile));
+    m_export->setEnabled(m_themeFile.endsWith(QLatin1String(".theme"), Qt::CaseInsensitive));
     m_loading = false;
     // What's applied: the look XPlasma recorded, if the dialog could show it,
     // and the desktop as the dialog shows it.

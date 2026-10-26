@@ -1414,6 +1414,14 @@ private Q_SLOTS:
         QVERIFY(!themepack::install(pack, false, &error));
         QVERIFY(error.contains(QLatin1String("exists")));
         QVERIFY2(themepack::install(pack, true, &error), qPrintable(error));
+
+        // A pack naming Windows' own style as XP does finds it in the library.
+        writeFile(paths::themes() + QLatin1String("/Royale/Royale.theme"), "[Theme]\r\n");
+        writeFile(paths::themes() + QLatin1String("/Royale/Royale.msstyles"), "MZ-royale");
+        writeFile(paths::userThemes() + QLatin1String("/Tide/Tide.theme"),
+                  "[VisualStyles]\r\nPath=%SystemRoot%\\resources\\Themes\\Royale\\Royale.msstyles\r\n");
+        QCOMPARE(Library::bundle(paths::userThemes() + QLatin1String("/Tide/Tide.theme")).style,
+                 paths::themes() + QLatin1String("/Royale/Royale.msstyles"));
     }
 
     void pointerSchemesSaved()

@@ -400,7 +400,11 @@ ThemeBundle Library::bundle(const ThemeFile &file, const QString &path)
     b.path = path;
     b.label = themeLabel(file, path);
     if (const QString vs = file.value(u"VisualStyles", u"Path"); !vs.isEmpty()) {
-        b.style = resolveAsset(path, vs);
+        // (Windows' own named as XP does -- %SystemRoot%\resources\Themes\..., as
+        // a theme pack names them -- found in the library's.)
+        b.style = resolveAsset(path, vs, {paths::themes()});
+        if (!b.style.endsWith(QLatin1String(".msstyles"), Qt::CaseInsensitive))
+            b.style.clear();   // (a namesake found by its stem -- Royale.theme -- isn't it)
         if (b.style.isEmpty()) {
             b.styleMissing = vs;
         } else {
