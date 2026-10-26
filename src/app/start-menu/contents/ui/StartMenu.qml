@@ -468,6 +468,10 @@ FocusScope {
         width: parent.width - x - menu.frameInset[1]
         height: menu.bodyHeight
         spec: menu.parts.placeslist
+        // Each pane is a window of its own on XP, so what a negative
+        // ContentMargin pushes past it is cut off: Aero Vista's -29 (an
+        // icon and its gap) hides the places' icons, as Vista has none.
+        clip: true
         Column {
             id: placesColumn
             x: places.spec.content[0]
