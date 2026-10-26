@@ -4,6 +4,7 @@
 #include "schema.h"
 
 #include <QRegularExpression>
+#include <algorithm>
 
 namespace xpl {
 namespace {
@@ -385,13 +386,12 @@ void Renderer::drawBorderFill(QImage &canvas, const PartRef &ref) const
     }
 }
 
-void Renderer::drawGlyph(QImage &canvas, const PartRef &ref, int dpi) const
+void Renderer::drawGlyph(QImage &canvas, const PartRef &ref, int dpi, const QRect &content) const
 {
     if (property(ref, u"glyphtype").value_or(QString()).compare(QLatin1String("imageglyph"), Qt::CaseInsensitive) != 0)
         return;
     // Chosen by the content rect's size, not the whole part's: a squeezed
     // scroll arrow falls back to its small glyph.
-    const QRect content = contentRect(ref, canvas.rect());
     const Frame g = frame(ref, QStringLiteral("glyphimagefile"), dpi, content.size());
     if (!g.valid)
         return;
@@ -403,18 +403,45 @@ QImage Renderer::background(const PartRef &ref, QSize size, int dpi) const
 {
     QImage canvas(size, QImage::Format_ARGB32_Premultiplied);
     canvas.fill(0);
-    if (size.isEmpty())
-        return canvas;
+    if (drawBackground(canvas, ref, dpi))
+        drawGlyph(canvas, ref, dpi, contentRect(ref, canvas.rect()));
+    return canvas;
+}
+
+// Everything but the glyph; false where nothing is drawn at all (an empty
+// rect, or one below MinSize).
+bool Renderer::drawBackground(QImage &canvas, const PartRef &ref, int dpi) const
+{
+    if (canvas.isNull())
+        return false;
     QSize minimum;
     if (parseSize(property(ref, u"minsize").value_or(QString()), &minimum)
-        && (size.width() < minimum.width() || size.height() < minimum.height()))
-        return canvas;
+        && (canvas.width() < minimum.width() || canvas.height() < minimum.height()))
+        return false;
     const QString bg = property(ref, u"bgtype").value_or(QStringLiteral("imagefile")).toLower();
     if (bg == QLatin1String("borderfill"))
         drawBorderFill(canvas, ref);
     else if (bg != QLatin1String("none"))
         drawImageBackground(canvas, ref, dpi);
-    drawGlyph(canvas, ref, dpi);
+    return true;
+}
+
+QImage Renderer::overflowing(const PartRef &ref, QSize size, QPoint *origin, int dpi) const
+{
+    const QRect part(QPoint(), size);
+    const QRect content = contentRect(ref, part);
+    const QRect all = content.isValid() ? part.united(content) : part;
+    *origin = -all.topLeft();
+    QImage back(size, QImage::Format_ARGB32_Premultiplied);
+    back.fill(0);
+    QImage canvas(all.size(), QImage::Format_ARGB32_Premultiplied);
+    canvas.fill(0);
+    if (!drawBackground(back, ref, dpi))
+        return canvas;
+    for (int y = 0; y < back.height(); ++y)
+        std::copy_n(reinterpret_cast<const QRgb *>(back.constScanLine(y)), back.width(),
+                    reinterpret_cast<QRgb *>(canvas.scanLine(y + origin->y())) + origin->x());
+    drawGlyph(canvas, ref, dpi, content.translated(*origin));
     return canvas;
 }
 

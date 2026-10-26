@@ -42,6 +42,13 @@ public:
     // ImageFile1..5 the way XP does at 96/120/144 DPI.
     QImage background(const PartRef &ref, QSize size, int dpi = 96) const;
 
+    // A caption button as XP's window manager draws it: the background at
+    // `size`, and the glyph aligned in the content rect even where negative
+    // ContentMargins take that past the button -- not clipped to it (Aero
+    // Vista's 44x18 close glyph starts 4px left of its 46x21 button). The
+    // image covers both; the button's rect starts at `*origin` in it.
+    QImage overflowing(const PartRef &ref, QSize size, QPoint *origin, int dpi = 96) const;
+
     // The part's bitmap for its state as uxtheme picks and keys it --
     // ImageFile's (GlyphImageFile's with `glyph`) frame, premultiplied, at its
     // own size -- for consumers that stretch art themselves (a Plasma
@@ -80,7 +87,8 @@ private:
     QPoint aligned(const PartRef &ref, QSize size, const QRect &room) const;
     void drawImageBackground(QImage &canvas, const PartRef &ref, int dpi) const;
     void drawBorderFill(QImage &canvas, const PartRef &ref) const;
-    void drawGlyph(QImage &canvas, const PartRef &ref, int dpi) const;
+    bool drawBackground(QImage &canvas, const PartRef &ref, int dpi) const;
+    void drawGlyph(QImage &canvas, const PartRef &ref, int dpi, const QRect &content) const;
 
     std::shared_ptr<const Theme> m_theme;
 };

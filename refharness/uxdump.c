@@ -12,6 +12,11 @@
  *   style  -   -- use whatever style is applied to the session
  *   part   <Class> <partId> <stateId> <width> <height>
  *          -- draw it and record uxtheme's metrics for it
+ *   frame  <width> <height>
+ *          -- an ordinary overlapped window: records user32's rectangles
+ *             for its caption boxes (WM_NCHITTEST), uxtheme's sizes and
+ *             offsets for them, and grabs the window (non-client too) as
+ *             frame_<w>x<h>.bmp
  *   control <kind> <w> <h> <state> [label ...]
  *          -- a real common control (comctl32 v6, so themed by the *applied*
  *             style), at w x h on a button-face background, captured with
@@ -164,6 +169,68 @@ static int write_bmp(const wchar_t *path, const DWORD *bits, int w, int h)
     hdr.ih.biCompression = BI_RGB;
     hdr.ih.biSizeImage = size;
     return write_file(path, &hdr, sizeof hdr, bits, size);
+}
+
+/* Draw a part into a rect inside a larger canvas: where uxtheme's glyph
+ * goes, and whether it is clipped to the part's rect. */
+static void do_partat(const wchar_t *spec, int part, int state, int x, int y, int w, int h,
+                      int cw, int ch, const wchar_t *outdir)
+{
+    wchar_t sub[64], cls_[64], name[132], path[MAX_PATH];
+    const wchar_t *cls = spec, *p;
+    HTHEME theme;
+    BITMAPINFO bi;
+    void *bits = NULL;
+    HDC dc = CreateCompatibleDC(NULL);
+    HBITMAP bmp, old;
+    HBRUSH brush;
+    RECT rc, all;
+    HRESULT hr;
+
+    sub[0] = 0;
+    lstrcpynW(name, spec, 132);
+    for (p = spec; *p; p++)
+        if (p[0] == L':' && p[1] == L':' && p - spec < 63) {
+            lstrcpynW(sub, spec, (int)(p - spec) + 1);
+            lstrcpynW(cls_, p + 2, 64);
+            cls = cls_;
+            wsprintfW(name, L"%s--%s", sub, cls_);
+            break;
+        }
+    if (sub[0])
+        SetWindowTheme(hwnd, sub, NULL);
+    theme = themeFile ? pOpenThemeDataFromFile(themeFile, hwnd, cls, 0) : OpenThemeData(hwnd, cls);
+    if (!theme) {
+        out(L"# partat %s error=no-theme-data\r\n", spec);
+        if (sub[0])
+            SetWindowTheme(hwnd, NULL, NULL);
+        return;
+    }
+    ZeroMemory(&bi, sizeof bi);
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+    bi.bmiHeader.biWidth = cw;
+    bi.bmiHeader.biHeight = -ch;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+    old = (HBITMAP)SelectObject(dc, bmp);
+    SetRect(&all, 0, 0, cw, ch);
+    brush = CreateSolidBrush(RGB(0, 0, 0));
+    FillRect(dc, &all, brush);
+    DeleteObject(brush);
+    SetRect(&rc, x, y, x + w, y + h);
+    hr = DrawThemeBackground(theme, dc, part, state, &rc, NULL);
+    GdiFlush();
+    wsprintfW(path, L"%s\\partat_%s_%d_%d_%dx%d_at_%d,%d_%dx%d.bmp", outdir, name, part, state, w, h, x, y, cw, ch);
+    write_bmp(path, (const DWORD *)bits, cw, ch);
+    out(L"# partat %s %d %d rect=%d,%d,%dx%d canvas=%dx%d hr=0x%08lx\r\n", spec, part, state, x, y, w, h, cw, ch, (unsigned long)hr);
+    SelectObject(dc, old);
+    DeleteObject(bmp);
+    DeleteDC(dc);
+    CloseThemeData(theme);
+    if (sub[0])
+        SetWindowTheme(hwnd, NULL, NULL);
 }
 
 /* Draw one part over a solid background and save it. */
@@ -466,6 +533,106 @@ static HMENU build_menu(void)
     AppendMenuW(menu, MF_STRING | MF_GRAYED, 4, L"Print");
     AppendMenuW(menu, MF_STRING, 5, L"Exit");
     return menu;
+}
+
+/* Where the themed non-client area puts its buttons: an ordinary overlapped
+ * window's own WM_NCHITTEST gives user32's rectangle for each box, which is
+ * the same rectangle uxtheme draws it in. Also grabs the window, non-client
+ * and all, for the pixels. */
+static void do_frame(int w, int h, const wchar_t *kind, const wchar_t *outdir)
+{
+    static const int codes[] = { HTCLOSE, HTMINBUTTON, HTMAXBUTTON, HTSYSMENU, HTCAPTION };
+    static const wchar_t *names[] = { L"close", L"min", L"max", L"sysmenu", L"caption" };
+    struct { int left, top, right, bottom, seen; } box[5];
+    wchar_t path[MAX_PATH];
+    HWND win;
+    RECT wr;
+    HDC screen, dc;
+    void *bits;
+    HBITMAP bmp;
+    int i, x, y, n;
+
+    ZeroMemory(box, sizeof box);
+    {
+        WNDCLASSW wc;
+        ZeroMemory(&wc, sizeof wc);
+        wc.lpfnWndProc = DefWindowProcW;
+        wc.lpszClassName = L"XPlasmaFrame";
+        RegisterClassW(&wc);
+    }
+    win = CreateWindowExW(kind && !lstrcmpW(kind, L"tool") ? WS_EX_TOOLWINDOW : 0, L"XPlasmaFrame",
+                          L"XPlasma frame",
+                          kind && !lstrcmpW(kind, L"tool") ? WS_CAPTION | WS_SYSMENU : WS_OVERLAPPEDWINDOW,
+                          0, 0, w, h, NULL, NULL, NULL, NULL);
+    if (!win) {
+        out(L"frame %d %d error=%lu\r\n", w, h, GetLastError());
+        return;
+    }
+    ShowWindow(win, kind && !lstrcmpW(kind, L"max") ? SW_MAXIMIZE : SW_SHOW);
+    SetForegroundWindow(win);
+    settle(400);
+    GetWindowRect(win, &wr);
+    for (y = 0; y < 48 && y < wr.bottom - wr.top; y++) {
+        for (x = 0; x < wr.right - wr.left; x++) {
+            int hit = (int)SendMessageW(win, WM_NCHITTEST, 0, MAKELPARAM(wr.left + x, wr.top + y));
+            for (i = 0; i < 5; i++) {
+                if (hit != codes[i])
+                    continue;
+                if (!box[i].seen)
+                    box[i].seen = 1, box[i].left = box[i].right = x, box[i].top = box[i].bottom = y;
+                else {
+                    if (x < box[i].left) box[i].left = x;
+                    if (x > box[i].right) box[i].right = x;
+                    if (y < box[i].top) box[i].top = y;
+                    if (y > box[i].bottom) box[i].bottom = y;
+                }
+            }
+        }
+    }
+    out(L"frame %d %d window=%ld,%ld,%ld,%ld caption=%d size=%d,%d frame=%d,%d border=%d,%d\r\n",
+        w, h, (long)wr.left, (long)wr.top, (long)wr.right, (long)wr.bottom,
+        GetSystemMetrics(SM_CYCAPTION), GetSystemMetrics(SM_CXSIZE), GetSystemMetrics(SM_CYSIZE),
+        GetSystemMetrics(SM_CXSIZEFRAME), GetSystemMetrics(SM_CYSIZEFRAME),
+        GetSystemMetrics(SM_CXEDGE), GetSystemMetrics(SM_CYEDGE));
+    for (i = 0; i < 5; i++) {
+        if (box[i].seen)
+            out(L"frame hit %s=%d,%d,%d,%d\r\n", names[i], box[i].left, box[i].top, box[i].right, box[i].bottom);
+    }
+    {
+        HTHEME t = OpenThemeData(win, L"WINDOW");
+        if (t) {
+            static const int parts[] = { 15, 17, 18, 23 };
+            HDC screen2 = GetDC(NULL);
+            for (n = 0; n < 4; n++) {
+                SIZE smin, strue, sdraw;
+                POINT offset = { 0, 0 };
+                RECT rc;
+                int offsetType = -1;
+                SetRect(&rc, 0, 0, 21, 21);
+                GetThemePartSize(t, screen2, parts[n], 1, NULL, TS_MIN, &smin);
+                GetThemePartSize(t, screen2, parts[n], 1, NULL, TS_TRUE, &strue);
+                GetThemePartSize(t, screen2, parts[n], 1, &rc, TS_DRAW, &sdraw);
+                GetThemePosition(t, parts[n], 1, 3401, &offset);
+                GetThemeEnumValue(t, parts[n], 1, 4008, &offsetType);
+                out(L"frame part %d min=%d,%d true=%d,%d draw=%d,%d offset=%ld,%ld offsettype=%d\r\n",
+                    parts[n], smin.cx, smin.cy, strue.cx, strue.cy, sdraw.cx, sdraw.cy,
+                    (long)offset.x, (long)offset.y, offsetType);
+            }
+            ReleaseDC(NULL, screen2);
+            CloseThemeData(t);
+        }
+    }
+    n = wr.right - wr.left;
+    screen = GetWindowDC(win);
+    dc = canvas(n, wr.bottom - wr.top, RGB(255, 0, 255), &bits, &bmp);
+    BitBlt(dc, 0, 0, n, wr.bottom - wr.top, screen, 0, 0, SRCCOPY | CAPTUREBLT);
+    GdiFlush();
+    wsprintfW(path, L"%s\\frame_%dx%d%s.bmp", outdir, w, h, kind ? kind : L"");
+    write_bmp(path, (const DWORD *)bits, n, wr.bottom - wr.top);
+    ReleaseDC(win, screen);
+    DeleteDC(dc);
+    DeleteObject(bmp);
+    DestroyWindow(win);
 }
 
 /* An ordinary overlapped window (caption, sizing frame) with menu bar
@@ -1221,6 +1388,11 @@ static int run(int argc, wchar_t **argv)
             continue;
         if (lstrcmpW(tok[0], L"part") == 0 && n == 6) {
             do_part(tok[1], to_int(tok[2]), to_int(tok[3]), to_int(tok[4]), to_int(tok[5]), argv[2]);
+        } else if (lstrcmpW(tok[0], L"partat") == 0 && n == 10) {
+            do_partat(tok[1], to_int(tok[2]), to_int(tok[3]), to_int(tok[4]), to_int(tok[5]),
+                      to_int(tok[6]), to_int(tok[7]), to_int(tok[8]), to_int(tok[9]), argv[2]);
+        } else if (lstrcmpW(tok[0], L"frame") == 0 && (n == 3 || n == 4)) {
+            do_frame(to_int(tok[1]), to_int(tok[2]), n == 4 ? tok[3] : NULL, argv[2]);
         } else if (lstrcmpW(tok[0], L"control") == 0 && n >= 5) {
             do_control(tok, n, argv[2]);
         } else if (lstrcmpW(tok[0], L"bitmap") == 0 && n >= 2) {

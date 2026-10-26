@@ -57,7 +57,10 @@ std::shared_ptr<const Look> build(const Loaded &l)
         look->system = ClassicScheme::fromSysMetrics(*theme);
         look->renderer = std::make_shared<const Renderer>(theme);
     }
-    look->layout = decorationLayout(look->system.metrics, look->classic());
+    QSize closeArt;
+    if (look->renderer)
+        closeArt = look->renderer->stateImage({QStringLiteral("window"), schema::partId(u"window", u"closebutton"), 1, {}}).size();
+    look->layout = decorationLayout(look->system.metrics, look->classic(), closeArt);
     return look;
 }
 

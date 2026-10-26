@@ -4,6 +4,7 @@
 #include "core/config.h"
 #include "core/schema.h"
 #include "core/themefile.h"
+#include "core/window.h"
 
 #include <QAbstractButton>
 #include <cstring>
@@ -1661,10 +1662,19 @@ QRect XPlasmaStyle::xpTitleBarRect(const QStyleOptionTitleBar *bar, SubControl s
     const QRect whole = titleBarWhole(bar, widget, fw);
     const int top = whole.top() + (whole == bar->rect ? 0 : fw);
     const int caption = whole.bottom() + 1 - top;
-    // (Classic: SM_CXSIZE - 2 wide, SM_CYSIZE - 4 tall; min and max
-    // touching, the close button 2px apart.)
-    const QSize size = classic() ? QSize(sysMetric(u"captionbarwidth", 18) - 2, sysMetric(u"captionbarheight", 18) - 4)
-                                 : QSize(sysMetric(u"captionbarheight", 25) - 4, sysMetric(u"captionbarheight", 25) - 4);
+    // (A visual style's: SM_CYSIZE - 4 tall, as wide as the close button's
+    // art in proportion -- Luna's 21x21, Aero Vista's 46x21 -- 2px apart.
+    // Classic: SM_CXSIZE - 2 wide; min and max touching, the close button
+    // 2px apart.)
+    QSize size;
+    if (classic()) {
+        size = QSize(sysMetric(u"captionbarwidth", 18) - 2, sysMetric(u"captionbarheight", 18) - 4);
+    } else {
+        xpl::NonClientMetrics m;
+        m.captionHeight = sysMetric(u"captionbarheight", 25);
+        const QSize art = m_renderer->stateImage(inContext({QStringLiteral("window"), 18, 1, {}})).size();
+        size = xpl::decorationLayout(m, false, art).button;
+    }
     const Qt::WindowFlags flags = bar->titleBarFlags;
     const bool minimized = bar->titleBarState & Qt::WindowMinimized, maximized = bar->titleBarState & Qt::WindowMaximized;
     auto slot = [&](int n) {
@@ -1731,7 +1741,15 @@ void XPlasmaStyle::drawTitleBar(const QStyleOptionTitleBar *bar, QPainter *paint
             state = Hot;
         if (!active)
             state += 4;
-        drawPart(painter, {QStringLiteral("window"), b.part, state, {}}, r);
+        // (Its glyph may reach past the button, as Aero Vista's does.)
+        const PartRef ref = inContext({QStringLiteral("window"), b.part, state, {}});
+        if (!hasPart(ref))
+            continue;
+        const qreal dpr = painter->device() ? painter->device()->devicePixelRatioF() : 1.0;
+        QPoint origin;
+        QImage image = m_renderer->overflowing(ref, (QSizeF(r.size()) * dpr).toSize(), &origin, qRound(96 * dpr));
+        image.setDevicePixelRatio(dpr);
+        painter->drawImage(QPointF(r.topLeft()) - QPointF(origin) / dpr, image);
     }
 
     if (const QRect icon = xpTitleBarRect(bar, SC_TitleBarSysMenu, widget); icon.isValid() && !bar->icon.isNull())

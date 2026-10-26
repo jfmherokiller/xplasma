@@ -406,8 +406,11 @@ ClassicScheme ClassicScheme::fromSysMetrics(const Theme &theme)
     size("SizingBorderWidth", &m.borderWidth);
     size("ScrollbarWidth", &m.scrollWidth);
     size("ScrollbarHeight", &m.scrollHeight);
-    size("CaptionBarWidth", &m.captionWidth);
     size("CaptionBarHeight", &m.captionHeight);
+    // (A style without a width has square buttons: Luna sets only the
+    // height, 25, and XP's SM_CXSIZE is 25 under it.)
+    m.captionWidth = m.captionHeight;
+    size("CaptionBarWidth", &m.captionWidth);
     size("SmCaptionBarWidth", &m.smCaptionWidth);
     size("SmCaptionBarHeight", &m.smCaptionHeight);
     size("MenuBarWidth", &m.menuWidth);

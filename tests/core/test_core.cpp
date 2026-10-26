@@ -8,6 +8,7 @@
 #include "core/schema.h"
 #include "core/theme.h"
 #include "core/themefile.h"
+#include "core/window.h"
 
 #include <limits>   // before QtEndian (Qt 5.15.2)
 
@@ -509,6 +510,20 @@ int main(int, char **argv)
         CHECK(sys(*sysOnly, "hilight") == sys(*base, "hilight"));
     } else {
         QTextStream(stdout) << "skip: no Luna at " << luna << " (the tinted-style checks)\n";
+    }
+
+    // Caption buttons: SM_CYSIZE - 4 tall, as wide as the close button's
+    // art in proportion, rounded half up (measured on XP: Luna, Aero Vista;
+    // Aero 7.5's 28x17 at 25 is WackyIdeas' 37).
+    {
+        NonClientMetrics m;
+        m.captionHeight = 25;
+        CHECK(decorationLayout(m, false, QSize(21, 21)).button == QSize(21, 21));
+        CHECK(decorationLayout(m, false, QSize(24, 12)).button == QSize(46, 21));
+        CHECK(decorationLayout(m, false, QSize(28, 17)).button == QSize(37, 21));
+        CHECK(decorationLayout(m, false, QSize()).button == QSize(21, 21));
+        m.captionHeight = 35;
+        CHECK(decorationLayout(m, false, QSize(21, 21)).button == QSize(31, 31));
     }
 
     QTextStream(stdout) << (failures ? "FAILED " : "ok ") << failures << " failure(s)\n";

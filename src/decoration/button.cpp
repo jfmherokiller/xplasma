@@ -15,6 +15,13 @@ using KDecoration3::DecorationButtonType;
 Button::Button(DecorationButtonType type, Decoration *decoration)
     : KDecoration3::DecorationButton(type, decoration, decoration)
 {
+    // A glyph past the button's own rect isn't repainted with it, so a new
+    // state repaints the whole title bar.
+    const auto repaint = [decoration] { decoration->update(); };
+    connect(this, &DecorationButton::hoveredChanged, decoration, repaint);
+    connect(this, &DecorationButton::pressedChanged, decoration, repaint);
+    connect(this, &DecorationButton::enabledChanged, decoration, repaint);
+    connect(this, &DecorationButton::checkedChanged, decoration, repaint);
 }
 
 Decoration *Button::xpDecoration() const
@@ -66,7 +73,10 @@ void Button::paint(QPainter *painter, const QRectF &repaintArea)
     if (!d->window()->isActive())
         state += 4;
     const PartRef ref{QStringLiteral("window"), schema::partId(u"window", QString::fromLatin1(name)), state, {}};
-    painter->drawImage(rect.topLeft(), look.renderer->background(ref, rect.size()));
+    // (Its glyph may reach past the button, as Aero Vista's does.)
+    QPoint origin;
+    const QImage image = look.renderer->overflowing(ref, rect.size(), &origin);
+    painter->drawImage(rect.topLeft() - origin, image);
 }
 
 } // namespace xpl::decoration

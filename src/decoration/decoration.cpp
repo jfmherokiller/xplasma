@@ -133,7 +133,9 @@ void Decoration::paint(QPainter *painter, const QRectF &repaintArea)
     else
         paintStyle(painter);
     paintTitle(painter);
-    for (Button *b : {m_menu, m_help, m_minimize, m_maximize, m_close})
+    // Close first, then leftwards: where a glyph reaches past its button
+    // (Aero Vista's), the next button paints over it, as on XP.
+    for (Button *b : {m_menu, m_close, m_maximize, m_minimize, m_help})
         b->paint(painter, repaintArea);
     painter->restore();
 }

@@ -17,6 +17,8 @@ struct DecorationLayout
     int buttonGap = 2;
 };
 // (Windows Classic's buttons are shaped differently from a visual style's.)
-DecorationLayout decorationLayout(const NonClientMetrics &metrics, bool classic);
+// A visual style's buttons take their shape from `closeArt`, one frame of
+// its CLOSEBUTTON background.
+DecorationLayout decorationLayout(const NonClientMetrics &metrics, bool classic, QSize closeArt = QSize());
 
 } // namespace xpl

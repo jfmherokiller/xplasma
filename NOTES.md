@@ -26,6 +26,44 @@ Plasma set up, nothing of XPlasma's, for trying Setup from scratch.
 | Debian 13, **X11** (2026-10-22) | 6.3.6 / 6.8.2 | home-folder copies | release 2's cross-built Setup (installer 34a7bb7f): fresh install and apply look right, but X11 is noticeably worse than Wayland in a few areas (see Open). The notifications `Globals.qml` TypeErrors in the journal are Plasma 6.3's own: the stock copy logs the same ones |
 | openSUSE Tumbleweed, Wayland (2026-10-22) | 6.8.0 / 6.11 | 6.8 build | the same Setup: fresh install and apply look right; plasmashell loaded all four widgets, byte-identical to forks/6.8 (built from 6.8.0 against the trimmed host Qt) |
 
+## Caption buttons: what XP actually does (measured 2026-10-26)
+
+Luna and Aero Vista (in a VM patched to accept unsigned styles), 96 DPI,
+with refharness's `frame`/`partat`. Full write-up: `docs/caption-buttons.md`.
+
+- **The WM lays out a drawing rect; uxtheme only draws into it.** Width =
+  SM_CXSIZE - 2*SM_CXEDGE, height = SM_CYSIZE - 2*SM_CYEDGE, top/right =
+  frame + SM_CXEDGE, 2-px gaps. With SM_CXEDGE/CYEDGE = 2 that is the familiar
+  -4, +2, 2. Luna (SM_CXSIZE 25): 21x21 at y 6, close [W-27,W-6), max
+  [W-50,W-29), min [W-73,W-52). Aero Vista: 46x21, close [W-52,W-6), max
+  [W-100,W-54), min [W-148,W-102), at both 300 and 600 wide. Close is not a
+  different size; the wider 24/49 hit rects are user32 padding around the
+  same drawing rect.
+- **The width comes from the close button's art,** not a CaptionBarWidth
+  (neither style sets one): round half up of art width / art height x
+  SM_CYSIZE - 4. Luna's 21x21 gives 21, Aero Vista's 24x12 gives 46.
+  WackyIdeas measured the rule across many styles ("Calculating the
+  dimensions of a Windows XP Caption Button", 2025).
+- **Offset/OffsetType are ignored.** Editing Aero Vista's +25/+49/+73 to
+  +55/+79/+43 and applying it left the drawing rects and glyphs identical;
+  GetThemePosition reported the edited values, so no caption code reads them.
+- **Inside the drawing rect:** the background is filled by SizingType (Stretch
+  for Luna/Aero), so it does not set the rect (Luna's 21x21 stretched to 31x31
+  at SM_CYSIZE 35). The glyph is true-size, centred in the drawing rect inset
+  by ContentMargins, and may overflow the drawing rect: Aero Vista's 44x18
+  close starts at W-56 while the rect starts at W-52. Direct DrawThemeBackground
+  clips to its rect; the real caption does not clip the glyph to the button --
+  the effective clip is the caption/window (exact bound unconfirmed).
+- **ContentMargins** are the glyph's room, left, right, top, bottom,
+  unclamped. Aero Vista close (-9,0,-8,-4) at its 46x21 drawing rect gives
+  (W-61,-2,W-6,31): 55x33, glyph at (W-56,5). Negative margins move the glyph,
+  not the rect.
+- **Paint order:** a modified Aero Vista that shifted close over max showed
+  max painting over close. Close is first; only close-before-max confirmed.
+- **In XPlasma:** the decoration and the style's title bar follow all of
+  this (5dfcd78, e35c927). Predicted from the rule before it was measured,
+  Aero Vista's max and min glyphs landed where XP put them (W-91, W-127).
+
 ## Open
 
 - **Wayland: the Turn Off Computer chooser falls back to a plain window in
@@ -373,7 +411,8 @@ Plasma set up, nothing of XPlasma's, for trying Setup from scratch.
   consistent with uxtheme's signature check. The VM stays unpatched (the
   theme-transfer README's rule), so uxtheme-level oracle answers come from
   Microsoft's five styles; GDI-level questions (decoding, keying) work for
-  any bitmap.
+  any bitmap. (2026-10-26: the caption-button measurements loaded Aero Vista
+  in a patched session, undone by a reboot, on the user's go.)
 
 - ~~**Wallpaper import drops XP's tiled wallpapers**~~ (resolved 2026-09-23):
   the import reads XP's own list from its setup INFs -- SHL_IMG.INF's

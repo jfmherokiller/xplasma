@@ -40,8 +40,33 @@ A class may be `Sub::Class` (`part Start::Button 1 1 99 32`): uxdump applies it
 the way applications do -- `SetWindowTheme(hwnd, Sub, NULL)`, then the plain
 class -- and names the files `Sub--Class`.
 
+Two directives measure a window rather than a part:
+
+```
+frame 400 300                 # ordinary overlapped window; 400 300 tool or max
+partat Window 18 1 10 10 21 21 61 41   # class part state x y w h canvasW canvasH
+```
+
+`frame` records user32's `WM_NCHITTEST` rectangles for close/min/max/sysmenu
+and uxtheme's TS_MIN/TS_TRUE/TS_DRAW sizes and `TMT_OFFSET`/`TMT_OFFSETTYPE`
+for those parts, then saves the window (non-client included) as
+`frame_<w>x<h><kind>.bmp`. `partat` draws a part into a rect at (x, y) on a
+larger black canvas. A direct `DrawThemeBackground` clips to that rect; the
+window manager's caption path does not clip a button glyph to the slot, so do
+not read the `partat` edges as the real caption's clipping.
+
+Stock XP opens only Microsoft-signed styles; measuring a third-party one
+needs a VM whose uxtheme has been patched to accept it.
+
 ## What we've learned from it
 
+- Caption buttons: each is drawn in `SM_CXSIZE - 4` by `SM_CYSIZE - 4` (the
+  width following the close button art's proportions), at
+  `frame + 2` from the top-right, 2 px apart, close included (Luna 21 x 21,
+  Aero Vista 46 x 21). The glyph is centred in that rect inset by
+  ContentMargins, negatives included, and isn't clipped to it; close is
+  painted first. Offset/OffsetType aren't read. The hit rects are 1-2 px
+  bigger. Details in docs/caption-buttons.md.
 - A `Sub::Class` is complete before its class: XP draws `Start::Button`'s push
   button (part 1) from `[Start::Button]`, a class-level section, rather than
   from `[Button.PushButton]` -- not Wine's order.
