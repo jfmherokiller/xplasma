@@ -37,8 +37,10 @@ void Button::paint(QPainter *painter, const QRectF &repaintArea)
     Decoration *d = xpDecoration();
     const QRect rect = geometry().toRect();
     if (type() == DecorationButtonType::Menu) {
-        // The window's icon, 16px, centred on the button row.
-        const QRect icon(rect.left(), rect.top() + (rect.height() - 16) / 2, 16, 16);
+        // The window's icon, 16px (or the look's size), centred on the
+        // button row.
+        const int side = d->look().layout.iconSize;
+        const QRect icon(rect.left(), rect.top() + (rect.height() - side) / 2, side, side);
         d->window()->icon().paint(painter, icon);
         return;
     }
@@ -55,13 +57,13 @@ void Button::paint(QPainter *painter, const QRectF &repaintArea)
         classic::captionButton(painter, rect, glyph, look.system.palette(), isPressed() && isHovered(), !isEnabled());
         return;
     }
-    const char *name = "closebutton";
+    CaptionButton which = CaptionButton::Close;
     if (type() == DecorationButtonType::Minimize)
-        name = "minbutton";
+        which = CaptionButton::Minimize;
     else if (type() == DecorationButtonType::Maximize)
-        name = isChecked() ? "restorebutton" : "maxbutton";
+        which = isChecked() ? CaptionButton::Restore : CaptionButton::Maximize;
     else if (type() == DecorationButtonType::ContextHelp)
-        name = "helpbutton";
+        which = CaptionButton::Help;
     // Normal, hot, pushed, disabled (CBS_*); an inactive window's after them.
     int state = 1;
     if (!isEnabled())
@@ -72,7 +74,11 @@ void Button::paint(QPainter *painter, const QRectF &repaintArea)
         state = 2;
     if (!d->window()->isActive())
         state += 4;
-    const PartRef ref{QStringLiteral("window"), schema::partId(u"window", QString::fromLatin1(name)), state, {}};
+    const PartRef ref{QStringLiteral("window"), captionButtonPart(which), state, {}};
+    if (look.layout.clips(which)) {
+        painter->drawImage(rect.topLeft(), look.renderer->background(ref, rect.size()));
+        return;
+    }
     // (Its glyph may reach past the button, as Aero Vista's does.)
     QPoint origin;
     const QImage image = look.renderer->overflowing(ref, rect.size(), &origin);

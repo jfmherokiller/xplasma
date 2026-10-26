@@ -166,6 +166,13 @@ differently from user32's padded hit rects at the edges.
 Still unconfirmed: whether a glyph is bounded by the caption or the whole
 window, and the order of min and help.
 
+All of it is XP's default, not fixed: a style or xplasmarc's overrides can
+set the buttons' order and side, gaps, inset, icon size, title gaps, each
+button's size and whether its glyph is clipped, through `XPlasma*`
+properties on the Window class (listed in `src/core/window.h`), and the
+title's alignment through the caption's own `ContentAlignment`. The
+decoration reads them on every reconfigure, so a change needs no relog.
+
 ## Loading a third-party style
 
 Stock XP opens only Microsoft-signed styles, so Aero Vista was measured in a

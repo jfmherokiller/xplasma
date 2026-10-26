@@ -3,6 +3,7 @@
 
 #include "core/classic.h"
 #include "core/render.h"
+#include "core/window.h"
 
 #include <QCache>
 #include <QHash>
@@ -84,6 +85,7 @@ private:
     QFont sysFont(QStringView name, const QFont &fallback) const;
 
     QRect xpTitleBarRect(const QStyleOptionTitleBar *bar, SubControl sub, const QWidget *widget) const;
+    xpl::DecorationLayout titleBarLayout() const;
     void drawTitleBar(const QStyleOptionTitleBar *bar, QPainter *painter, const QWidget *widget) const;
     void drawMdiControls(const QStyleOptionComplex *option, QPainter *painter, const QWidget *widget) const;
     void drawClassicTitleBar(const QStyleOptionTitleBar *bar, QPainter *painter, const QWidget *widget) const;

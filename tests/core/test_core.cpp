@@ -516,14 +516,38 @@ int main(int, char **argv)
     // art in proportion, rounded half up (measured on XP: Luna, Aero Vista;
     // Aero 7.5's 28x17 at 25 is WackyIdeas' 37).
     {
+        CHECK(styleButtonSize(25, QSize(21, 21)) == QSize(21, 21));
+        CHECK(styleButtonSize(25, QSize(24, 12)) == QSize(46, 21));
+        CHECK(styleButtonSize(25, QSize(28, 17)) == QSize(37, 21));
+        CHECK(styleButtonSize(25, QSize()) == QSize(21, 21));
+        CHECK(styleButtonSize(35, QSize(21, 21)) == QSize(31, 31));
+    }
+    // ... and the layout as data: XP's by default, a style's (or xplasmarc's)
+    // XPlasma properties over it; names a build doesn't know passed over.
+    if (QFileInfo::exists(luna)) {
+        const auto base = Theme::load(luna);
         NonClientMetrics m;
         m.captionHeight = 25;
-        CHECK(decorationLayout(m, false, QSize(21, 21)).button == QSize(21, 21));
-        CHECK(decorationLayout(m, false, QSize(24, 12)).button == QSize(46, 21));
-        CHECK(decorationLayout(m, false, QSize(28, 17)).button == QSize(37, 21));
-        CHECK(decorationLayout(m, false, QSize()).button == QSize(21, 21));
-        m.captionHeight = 35;
-        CHECK(decorationLayout(m, false, QSize(21, 21)).button == QSize(31, 31));
+        const Renderer plain(base);
+        const DecorationLayout xp = decorationLayout(m, &plain);
+        CHECK(xp.button == QSize(21, 21) && xp.buttonGap == 2 && xp.inset == QPoint(2, 2) && xp.iconSize == 16);
+        CHECK(xp.right == (QList<CaptionButton>{CaptionButton::Help, CaptionButton::Minimize, CaptionButton::Maximize, CaptionButton::Close}));
+        CHECK(xp.left == QList<CaptionButton>{CaptionButton::Menu} && xp.titleAlign == Qt::AlignLeft && xp.clipped.isEmpty());
+        Adjustments adj;
+        adj.overrides.set(QStringLiteral("window"), QStringLiteral("xplasmabuttonsleft"), QStringLiteral("close, min, max"));
+        adj.overrides.set(QStringLiteral("window"), QStringLiteral("xplasmabuttonsright"), QStringLiteral("shade, menu"));
+        adj.overrides.set(QStringLiteral("window"), QStringLiteral("xplasmabuttongap"), QStringLiteral("0"));
+        adj.overrides.set(QStringLiteral("window"), QStringLiteral("xplasmabuttoninset"), QStringLiteral("3, 1"));
+        adj.overrides.set(QStringLiteral("window.caption"), QStringLiteral("contentalignment"), QStringLiteral("Center"));
+        adj.overrides.set(QStringLiteral("window.closebutton"), QStringLiteral("xplasmasize"), QStringLiteral("40, 18"));
+        adj.overrides.set(QStringLiteral("window.closebutton"), QStringLiteral("xplasmaclipglyph"), QStringLiteral("true"));
+        const Renderer tweaked(Theme::adjusted(base, adj));
+        const DecorationLayout t = decorationLayout(m, &tweaked);
+        CHECK(t.left == (QList<CaptionButton>{CaptionButton::Close, CaptionButton::Minimize, CaptionButton::Maximize}));
+        CHECK(t.right == QList<CaptionButton>{CaptionButton::Menu});
+        CHECK(t.buttonGap == 0 && t.inset == QPoint(3, 1) && t.titleAlign == Qt::AlignHCenter);
+        CHECK(t.size(CaptionButton::Close) == QSize(40, 18) && t.size(CaptionButton::Minimize) == QSize(21, 21));
+        CHECK(t.clips(CaptionButton::Close) && !t.clips(CaptionButton::Minimize));
     }
 
     QTextStream(stdout) << (failures ? "FAILED " : "ok ") << failures << " failure(s)\n";

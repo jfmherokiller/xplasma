@@ -1652,6 +1652,18 @@ static QRect titleBarWhole(const QStyleOptionTitleBar *bar, const QWidget *widge
     return bar->rect;
 }
 
+// The decoration's layout (core/window.h), so the sample shows what the
+// title bars will: a visual style's buttons as wide as its close button's
+// art in proportion (Luna's 21x21, Aero Vista's 46x21), 2px apart;
+// Classic's SM_CXSIZE - 2 wide, min and max touching.
+xpl::DecorationLayout XPlasmaStyle::titleBarLayout() const
+{
+    xpl::NonClientMetrics m;
+    m.captionWidth = sysMetric(u"captionbarwidth", classic() ? 18 : 25);
+    m.captionHeight = sysMetric(u"captionbarheight", classic() ? 18 : 25);
+    return xpl::decorationLayout(m, classic() ? nullptr : m_renderer.get());
+}
+
 // XP's caption layout (measured, Luna Silver MDI child): buttons
 // SM_CXSIZE - 4 square, 2px below the top frame and 2px apart, the close
 // button 2px in from the right frame; the icon 16px, 2px in from the left
@@ -1662,55 +1674,64 @@ QRect XPlasmaStyle::xpTitleBarRect(const QStyleOptionTitleBar *bar, SubControl s
     const QRect whole = titleBarWhole(bar, widget, fw);
     const int top = whole.top() + (whole == bar->rect ? 0 : fw);
     const int caption = whole.bottom() + 1 - top;
-    // (A visual style's: SM_CYSIZE - 4 tall, as wide as the close button's
-    // art in proportion -- Luna's 21x21, Aero Vista's 46x21 -- 2px apart.
-    // Classic: SM_CXSIZE - 2 wide; min and max touching, the close button
-    // 2px apart.)
-    QSize size;
-    if (classic()) {
-        size = QSize(sysMetric(u"captionbarwidth", 18) - 2, sysMetric(u"captionbarheight", 18) - 4);
-    } else {
-        xpl::NonClientMetrics m;
-        m.captionHeight = sysMetric(u"captionbarheight", 25);
-        const QSize art = m_renderer->stateImage(inContext({QStringLiteral("window"), 18, 1, {}})).size();
-        size = xpl::decorationLayout(m, false, art).button;
-    }
+    const xpl::DecorationLayout l = titleBarLayout();
+    using xpl::CaptionButton;
     const Qt::WindowFlags flags = bar->titleBarFlags;
     const bool minimized = bar->titleBarState & Qt::WindowMinimized, maximized = bar->titleBarState & Qt::WindowMaximized;
-    auto slot = [&](int n) {
-        const int gaps = classic() ? (n > 0 ? 2 : 0) : n * 2;
-        return QRect(whole.right() - fw - 2 - size.width() + 1 - n * size.width() - gaps, top + 2, size.width(), size.height());
+    // Which of Qt's sub-controls a button is here, if it shows at all.
+    const auto control = [&](CaptionButton b) -> SubControl {
+        switch (b) {
+        case CaptionButton::Menu: return (flags & Qt::WindowSystemMenuHint) ? SC_TitleBarSysMenu : SC_None;
+        case CaptionButton::Close: return (flags & Qt::WindowSystemMenuHint) ? SC_TitleBarCloseButton : SC_None;
+        case CaptionButton::Help: return (flags & Qt::WindowContextHelpButtonHint) ? SC_TitleBarContextHelpButton : SC_None;
+        case CaptionButton::Maximize:
+        case CaptionButton::Restore:
+            if (!(flags & Qt::WindowMaximizeButtonHint))
+                return SC_None;
+            return maximized ? SC_TitleBarNormalButton : SC_TitleBarMaxButton;
+        case CaptionButton::Minimize:
+            if (!(flags & Qt::WindowMinimizeButtonHint))
+                return SC_None;
+            return minimized ? SC_TitleBarNormalButton : SC_TitleBarMinButton;
+        }
+        return SC_None;
     };
-    const bool hasClose = flags & Qt::WindowSystemMenuHint;
-    const bool hasMax = (flags & Qt::WindowMaximizeButtonHint) && !maximized;
-    const bool hasNormal = ((flags & Qt::WindowMinimizeButtonHint) && minimized) || ((flags & Qt::WindowMaximizeButtonHint) && maximized);
-    const bool hasMin = (flags & Qt::WindowMinimizeButtonHint) && !minimized;
-    int n = hasClose ? 1 : 0;
-    const int maxSlot = (hasMax || (hasNormal && maximized)) ? n++ : -1;
-    const int minSlot = (hasMin || (hasNormal && minimized)) ? n++ : -1;
-    const int helpSlot = (flags & Qt::WindowContextHelpButtonHint) ? n++ : -1;
-    switch (sub) {
-    case SC_TitleBarCloseButton:
-        return hasClose ? slot(0) : QRect();
-    case SC_TitleBarMaxButton:
-        return hasMax ? slot(maxSlot) : QRect();
-    case SC_TitleBarNormalButton:
-        return hasNormal ? slot(maximized ? maxSlot : minSlot) : QRect();
-    case SC_TitleBarMinButton:
-        return hasMin ? slot(minSlot) : QRect();
-    case SC_TitleBarContextHelpButton:
-        return helpSlot >= 0 ? slot(helpSlot) : QRect();
-    case SC_TitleBarSysMenu:
-        return (flags & Qt::WindowSystemMenuHint) ? QRect(whole.left() + fw + 2, top + (caption - 16) / 2, 16, 16) : QRect();
-    case SC_TitleBarLabel: {
-        const int gap = classic() ? 2 : 4;
-        const int left = whole.left() + fw + ((flags & Qt::WindowSystemMenuHint) ? 2 + 16 + gap : gap);
-        const int right = n ? slot(n - 1).left() - 2 : whole.right() - fw;
-        return QRect(left, top, qMax(0, right - left), caption);
+    const auto place = [&](CaptionButton b, int x) {
+        const QSize size = l.size(b);
+        // (The icon centred in the caption, the buttons from the inset.)
+        const int y = b == CaptionButton::Menu ? top + (caption - l.iconSize) / 2 : top + l.inset.y();
+        return QRect(QPoint(x, y), b == CaptionButton::Menu ? QSize(l.iconSize, l.iconSize) : size);
+    };
+    const auto gapAfter = [&](CaptionButton b) { return (classic() && b != CaptionButton::Close) ? 0 : l.buttonGap; };
+    int x = whole.left() + fw + l.inset.x();
+    int leftEnd = x - l.titleGap;
+    for (CaptionButton b : l.left) {
+        const SubControl sc = control(b);
+        if (sc == SC_None)
+            continue;
+        if (sc == sub)
+            return place(b, x);
+        x += l.size(b).width();
+        leftEnd = x;
+        x += gapAfter(b);
     }
-    default:
-        return QRect();
+    x = whole.right() + 1 - fw - l.inset.x();
+    int rightStart = x + l.titleEnd;
+    for (auto it = l.right.crbegin(); it != l.right.crend(); ++it) {
+        const SubControl sc = control(*it);
+        if (sc == SC_None)
+            continue;
+        x -= l.size(*it).width();
+        if (sc == sub)
+            return place(*it, x);
+        rightStart = x;
+        x -= gapAfter(*it);
     }
+    if (sub == SC_TitleBarLabel) {
+        const int left = leftEnd + l.titleGap;
+        return QRect(left, top, qMax(0, rightStart - l.titleEnd - left), caption);
+    }
+    return QRect();
 }
 
 
@@ -1724,6 +1745,7 @@ void XPlasmaStyle::drawTitleBar(const QStyleOptionTitleBar *bar, QPainter *paint
 
     // The buttons (WP_*BUTTON), normal/hot/pushed/disabled, an inactive
     // window's four frames after them.
+    const xpl::DecorationLayout layout = titleBarLayout();
     const struct { SubControl sub; int part; } buttons[] = {
         {SC_TitleBarCloseButton, 18}, {SC_TitleBarMaxButton, 17}, {SC_TitleBarNormalButton, 21},
         {SC_TitleBarMinButton, 15}, {SC_TitleBarContextHelpButton, 23},
@@ -1745,6 +1767,13 @@ void XPlasmaStyle::drawTitleBar(const QStyleOptionTitleBar *bar, QPainter *paint
         const PartRef ref = inContext({QStringLiteral("window"), b.part, state, {}});
         if (!hasPart(ref))
             continue;
+        bool clip = false;   // (the look may cut it at the button)
+        for (int c : std::as_const(layout.clipped))
+            clip = clip || xpl::captionButtonPart(xpl::CaptionButton(c)) == b.part;
+        if (clip) {
+            drawPart(painter, ref, r);
+            continue;
+        }
         const qreal dpr = painter->device() ? painter->device()->devicePixelRatioF() : 1.0;
         QPoint origin;
         QImage image = m_renderer->overflowing(ref, (QSizeF(r.size()) * dpr).toSize(), &origin, qRound(96 * dpr));
@@ -1764,6 +1793,10 @@ void XPlasmaStyle::drawTitleBar(const QStyleOptionTitleBar *bar, QPainter *paint
         painter->setFont(font);
         const QString text = QFontMetrics(font).elidedText(bar->text, Qt::ElideRight, label.width());
         const PartRef caption{QStringLiteral("window"), 1, active ? 1 : 2, {}};
+        // (Where the caption's ContentAlignment puts it, as the decoration.)
+        const QString align = m_renderer->property(inContext(caption), u"contentalignment").value_or(QString()).toLower();
+        const int flags = (align == QLatin1String("center") ? Qt::AlignHCenter : align == QLatin1String("right") ? Qt::AlignRight : Qt::AlignLeft)
+                          | Qt::AlignVCenter | Qt::TextSingleLine;
         const QString shadow = m_renderer->property(inContext(caption), u"textshadowtype").value_or(QString());
         if (shadow.compare(QLatin1String("single"), Qt::CaseInsensitive) == 0) {
             QPoint offset(1, 1);
@@ -1771,10 +1804,10 @@ void XPlasmaStyle::drawTitleBar(const QStyleOptionTitleBar *bar, QPainter *paint
             if (xy.size() == 2)
                 offset = QPoint(xy[0].trimmed().toInt(), xy[1].trimmed().toInt());
             painter->setPen(themeColour(caption, u"textshadowcolor", Qt::gray));
-            painter->drawText(label.translated(offset), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, text);
+            painter->drawText(label.translated(offset), flags, text);
         }
         painter->setPen(active ? sysColour(u"captiontext", Qt::black) : sysColour(u"inactivecaptiontext", Qt::gray));
-        painter->drawText(label, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, text);
+        painter->drawText(label, flags, text);
         painter->restore();
     }
 }

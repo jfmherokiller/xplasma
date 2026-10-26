@@ -81,32 +81,78 @@ void Decoration::updateLayout()
     update();
 }
 
+Button *Decoration::buttonFor(CaptionButton b) const
+{
+    switch (b) {
+    case CaptionButton::Menu: return m_menu;
+    case CaptionButton::Help: return m_help;
+    case CaptionButton::Minimize: return m_minimize;
+    case CaptionButton::Maximize:
+    case CaptionButton::Restore: return m_maximize;
+    case CaptionButton::Close: return m_close;
+    }
+    return nullptr;
+}
+
 // XP's buttons: the window icon 2px in from the left edge; Help (where the
 // window has it), minimize, maximize and close 2px in from the right, 2px
 // apart (Classic: minimize and maximize touching, 2px before close), all
-// 2px below the frame. A window with neither a minimize nor a maximize box
-// -- a dialog -- shows only Close (and Help); with either, both show, the
-// other disabled. KWin's buttons XP had none of (keep above, all desktops,
-// shade) aren't there.
+// 2px below the frame -- unless the look lays them out otherwise
+// (core/window.h). A window with neither a minimize nor a maximize box -- a
+// dialog -- shows only Close (and Help); with either, both show, the other
+// disabled. KWin's buttons XP had none of (keep above, all desktops, shade)
+// aren't there.
 void Decoration::updateButtons()
 {
     const DecorationLayout &l = m_look->layout;
-    const bool maximized = window()->isMaximized();
-    const int edge = (maximized ? 0 : l.frame) + 2;
-    const QSizeF button(l.button);
-    m_menu->setGeometry(QRectF(edge, edge, 16, button.height()));
+    const int frame = window()->isMaximized() ? 0 : l.frame;
     const bool boxes = window()->isMinimizeable() || window()->isMaximizeable();
-    m_minimize->setVisible(boxes);
-    m_maximize->setVisible(boxes);
-    m_help->setVisible(window()->providesContextHelp());
-    qreal x = size().width() - edge;
-    for (Button *b : {m_close, m_maximize, m_minimize, m_help}) {
-        if (!b->isVisible())
+    const auto wanted = [&](CaptionButton b) {
+        switch (b) {
+        case CaptionButton::Help: return window()->providesContextHelp();
+        case CaptionButton::Minimize:
+        case CaptionButton::Maximize:
+        case CaptionButton::Restore: return boxes;
+        default: return true;
+        }
+    };
+    const auto sizeOf = [&](CaptionButton b) {
+        return QSizeF(l.size(b == CaptionButton::Maximize && window()->isMaximized() && l.sizes.contains(int(CaptionButton::Restore))
+                                 ? CaptionButton::Restore
+                                 : b));
+    };
+    // (Classic: only close stands apart.)
+    const auto gapAfter = [&](CaptionButton b) { return (m_look->classic() && b != CaptionButton::Close) ? 0 : l.buttonGap; };
+    for (Button *b : {m_menu, m_help, m_minimize, m_maximize, m_close})
+        b->setVisible(false);
+    m_paintOrder.clear();
+    // (Where each side's buttons end, for the title; with none, the title
+    // starts and ends at the inset.)
+    qreal x = frame + l.inset.x();
+    m_leftEnd = x - l.titleGap;
+    for (CaptionButton b : l.left) {
+        if (!wanted(b))
             continue;
-        x -= button.width();
-        b->setGeometry(QRectF(QPointF(x, edge), button));
-        // (the gap before the next one left)
-        x -= (m_look->classic() && b != m_close) ? 0 : l.buttonGap;
+        Button *button = buttonFor(b);
+        button->setGeometry(QRectF(QPointF(x, frame + l.inset.y()), sizeOf(b)));
+        button->setVisible(true);
+        m_paintOrder.append(button);
+        x += sizeOf(b).width();
+        m_leftEnd = x;
+        x += gapAfter(b);
+    }
+    x = size().width() - frame - l.inset.x();
+    m_rightStart = x + l.titleEnd;
+    for (auto it = l.right.crbegin(); it != l.right.crend(); ++it) {
+        if (!wanted(*it))
+            continue;
+        Button *button = buttonFor(*it);
+        x -= sizeOf(*it).width();
+        button->setGeometry(QRectF(QPointF(x, frame + l.inset.y()), sizeOf(*it)));
+        button->setVisible(true);
+        m_paintOrder.append(button);
+        m_rightStart = x;
+        x -= gapAfter(*it);
     }
 }
 
@@ -115,12 +161,9 @@ void Decoration::updateButtons()
 QRect Decoration::titleRect() const
 {
     const DecorationLayout &l = m_look->layout;
-    const int left = int(m_menu->geometry().right()) + (m_look->classic() ? 2 : 4);
-    qreal right = size().width() - (window()->isMaximized() ? 0 : l.frame) - 2;
-    for (Button *b : {m_help, m_minimize, m_maximize, m_close})
-        if (b->isVisible())
-            right = qMin(right, b->geometry().left());
-    return QRect(left, int(m_menu->geometry().top()), qMax(0, int(right) - 2 - left), l.button.height());
+    const int top = (window()->isMaximized() ? 0 : l.frame) + l.inset.y();
+    const int left = int(m_leftEnd) + l.titleGap;
+    return QRect(left, top, qMax(0, int(m_rightStart) - l.titleEnd - left), l.button.height());
 }
 
 void Decoration::paint(QPainter *painter, const QRectF &repaintArea)
@@ -133,9 +176,9 @@ void Decoration::paint(QPainter *painter, const QRectF &repaintArea)
     else
         paintStyle(painter);
     paintTitle(painter);
-    // Close first, then leftwards: where a glyph reaches past its button
-    // (Aero Vista's), the next button paints over it, as on XP.
-    for (Button *b : {m_menu, m_close, m_maximize, m_minimize, m_help})
+    // Outermost first -- close, then leftwards: where a glyph reaches past
+    // its button (Aero Vista's), the next button paints over it, as on XP.
+    for (Button *b : std::as_const(m_paintOrder))
         b->paint(painter, repaintArea);
     painter->restore();
 }
@@ -207,7 +250,7 @@ void Decoration::paintTitle(QPainter *painter) const
     const QFont font = settings()->font();
     painter->setFont(font);
     const QString text = painter->fontMetrics().elidedText(window()->caption(), Qt::ElideRight, rect.width());
-    const int flags = Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine;
+    const int flags = int(m_look->layout.titleAlign) | Qt::AlignVCenter | Qt::TextSingleLine;
     if (const TextShadow shadow = textShadow(*m_look, active); shadow.colour.isValid()) {
         painter->setPen(shadow.colour);
         painter->drawText(rect.translated(shadow.offset), flags, text);

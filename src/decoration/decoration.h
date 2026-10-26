@@ -34,7 +34,12 @@ private:
     void paintClassic(QPainter *painter) const;
     void paintTitle(QPainter *painter) const;
 
+    Button *buttonFor(CaptionButton b) const;
+
     std::shared_ptr<const Look> m_look;
+    QList<Button *> m_paintOrder;   // outermost first on each side
+    qreal m_leftEnd = 0;            // the left buttons' right edge
+    qreal m_rightStart = 0;         // the right buttons' left edge
     Button *m_menu = nullptr;
     Button *m_help = nullptr;
     Button *m_minimize = nullptr;
