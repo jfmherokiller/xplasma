@@ -109,6 +109,14 @@ FocusScope {
         property bool bold: false
         property int pinnedIndex: -1       // its place among the pinned, if it's one
         property bool draggable: false
+        // A long name runs onto a second line rather than being cut short,
+        // as XP's places do after its Explorer update (XP Live's "Moje
+        // bieżące dokumenty"), where there's no description under it. The
+        // row grows by what the second line adds. (Not yet in the program
+        // list: its height and drop slots count fixed rows.)
+        property bool wrapping: false
+        readonly property bool wraps: wrapping && !(entryData.description)
+        readonly property real extraHeight: title.lineCount > 1 ? title.height - title.height / title.lineCount : 0
         opacity: menu.dragEntry === entry ? 0.5 : 1
         readonly property bool hovered: hover.containsMouse
         readonly property bool isRecentFiles: entryData.action === "recent-documents"
@@ -157,8 +165,11 @@ FocusScope {
             width: Math.max(0, parent.width - x - 4)
             anchors.verticalCenter: parent.verticalCenter
             Label {
+                id: title
                 width: parent.width
                 text: entry.entryData.label
+                wrapMode: entry.wraps ? Text.Wrap : Text.NoWrap
+                maximumLineCount: entry.wraps ? 2 : 1
                 font.bold: entry.bold
                 color: entry.highlighted ? menu.xpColors.highlightText : entry.textColor
             }
@@ -489,7 +500,8 @@ FocusScope {
                         delegate: Entry {
                             required property var modelData
                             width: group.width
-                            height: menu.provisional.placesRowHeight
+                            wrapping: true
+                            height: menu.provisional.placesRowHeight + extraHeight
                             textColor: menu.xpColors.placesText
                             bold: group.index === 0
                             entryData: modelData
