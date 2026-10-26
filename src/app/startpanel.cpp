@@ -302,6 +302,25 @@ QJsonObject writeStartPanel(const Look &look, const QString &directory, QString 
     if (!missing.isEmpty())
         return fail(QStringLiteral("%1 is missing Start panel art: %2").arg(look.name, missing.join(QStringLiteral(", "))));
 
+    // The user picture's frame, drawn by uxtheme's rules at the size XP
+    // gives it -- the 48x48 picture box and UserPicture's ContentMargins
+    // round it (docs/start-menu-avatar.md) -- so the plasmoid needn't
+    // stretch the art itself: XP Live's 1x1 with 6 / 10 margins is all but
+    // nothing on XP, and garbage stretched by Qt.
+    {
+        const PartRef picture{QStringLiteral("startpanel"), schema::partId(u"startpanel", u"userpicture"), 1, {}};
+        // (Its own ContentMargins, as the plasmoid reads them -- none is 0.)
+        QMargins m;
+        parseMargins(r.property(picture, u"contentmargins").value_or(QString()), &m);
+        const QSize size(48 + m.left() + m.right(), 48 + m.top() + m.bottom());
+        QJsonObject spec = parts.value(QStringLiteral("userpicture")).toObject();
+        if (size.width() > 0 && size.height() > 0
+            && r.background(picture, size).convertToFormat(QImage::Format_ARGB32).save(dir.filePath(QStringLiteral("userpicture-frame.png")))) {
+            spec.insert(QStringLiteral("frame"), QString(base + QLatin1String("userpicture-frame.png")));
+            parts.insert(QStringLiteral("userpicture"), spec);
+        }
+    }
+
     // All Programs' flyouts: StartMenu::Toolbar's background.
     const PartRef submenu{QStringLiteral("toolbar"), 0, 0, QStringLiteral("startmenu")};
     const QImage submenuImage = r.stateImage(submenu);
@@ -381,8 +400,9 @@ QJsonObject writeStartPanel(const Look &look, const QString &directory, QString 
         {QStringLiteral("provisional"), QJsonObject{{QStringLiteral("pinnedRowHeight"), 38}, {QStringLiteral("recentRowHeight"), 38},
                                                     {QStringLiteral("moreExtraHeight"), 14}, {QStringLiteral("moreTopGap"), 2},
                                                     {QStringLiteral("moreBottomExtra"), 6}, {QStringLiteral("placesRowHeight"), 30},
-                                                    {QStringLiteral("separatorGap"), 8}, {QStringLiteral("userPictureX"), 7},
-                                                    {QStringLiteral("userPictureY"), 4}, {QStringLiteral("userNameGap"), 8}}},
+                                                    {QStringLiteral("separatorGap"), 8}}},
+        // (The user picture isn't provisional any more: the plasmoid places
+        // it by XP's measured rule, from the pane and UserPicture's margins.)
     };
     QSaveFile out(dir.filePath(QStringLiteral("theme.json")));
     if (!out.open(QIODevice::WriteOnly) || out.write(QJsonDocument(result).toJson()) < 0 || !out.commit())

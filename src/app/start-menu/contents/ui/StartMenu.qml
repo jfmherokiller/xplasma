@@ -246,22 +246,55 @@ FocusScope {
         width: parent.width - menu.frameInset[0] - menu.frameInset[1]
         height: menu.metrics.headerHeight
         spec: menu.parts.userpane
-        Image {
+        // The picture as XP places it (measured, docs/start-menu-avatar.md):
+        // a 48x48 box with UserPicture's frame round it, its ContentMargins
+        // wide (Luna's 8, 6, 8, 6: a 62x62 frame), as far in from the pane's
+        // left as from its top -- centred in the pane's height. Fan styles'
+        // margins move the picture with it: XP Live's 258 / 20 put it in
+        // the glass on the right. The account picture is fitted in the box,
+        // not cropped. (Classic's Start menu keeps its own measured place.)
+        Item {
             id: pictureFrame
-            x: menu.provisional.userPictureX
-            y: menu.provisional.userPictureY
-            width: menu.parts.userpicture.width
-            height: menu.parts.userpicture.height
-            source: menu.parts.userpicture.url
-            smooth: false
+            readonly property var margins: menu.parts.userpicture.content
+            readonly property bool measured: menu.provisional.userPictureX === undefined
+            readonly property int frameWidth: 48 + margins[0] + margins[1]
+            readonly property int frameHeight: 48 + margins[2] + margins[3]
+            readonly property int inset: Math.trunc((header.height - frameHeight) / 2)
+            x: measured ? inset : menu.provisional.userPictureX
+            y: measured ? inset : menu.provisional.userPictureY
+            width: measured ? frameWidth : menu.parts.userpicture.width
+            height: measured ? frameHeight : menu.parts.userpicture.height
+            // (Drawn at its size by the app, as uxtheme draws it; not where
+            // it would only be the picture's own box.)
             Image {
-                x: menu.parts.userpicture.content[0]
-                y: menu.parts.userpicture.content[2]
-                width: parent.width - x - menu.parts.userpicture.content[1]
-                height: parent.height - y - menu.parts.userpicture.content[3]
-                source: menu.userPicture
-                fillMode: Image.PreserveAspectCrop
+                anchors.fill: parent
+                visible: pictureFrame.measured && menu.parts.userpicture.frame !== undefined
+                         && !(pictureFrame.frameWidth === 48 && pictureFrame.frameHeight === 48)
+                source: visible ? menu.parts.userpicture.frame : ""
                 smooth: false
+            }
+            Art {
+                anchors.fill: parent
+                spec: menu.parts.userpicture
+                visible: !pictureFrame.measured
+            }
+            Image {
+                id: picture
+                x: pictureFrame.margins[0]
+                y: pictureFrame.margins[2]
+                width: pictureFrame.measured ? 48 : parent.width - x - pictureFrame.margins[1]
+                height: pictureFrame.measured ? 48 : parent.height - y - pictureFrame.margins[3]
+                source: menu.userPicture
+                fillMode: pictureFrame.measured ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+                smooth: false
+                // XP's picture opens User Accounts to pick another; KDE's
+                // Users page is where that is now.
+                Accessible.role: Accessible.Button
+                Accessible.name: "Change your picture"
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: menu.requested({kcm: "kcm_users"})
+                }
             }
         }
         Label {
@@ -274,7 +307,8 @@ FocusScope {
         }
         Label {
             id: userLabel
-            x: pictureFrame.x + pictureFrame.width + menu.provisional.userNameGap
+            // (XP: two SM_CYEDGEs past the frame.)
+            x: pictureFrame.x + pictureFrame.width + (pictureFrame.measured ? 4 : menu.provisional.userNameGap)
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width - x - 10
             text: menu.userName
