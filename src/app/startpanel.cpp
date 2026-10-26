@@ -274,14 +274,17 @@ QJsonObject writeStartPanel(const Look &look, const QString &directory, QString 
             } else {
                 spec.insert(QStringLiteral("pane"), QJsonValue());
             }
-            // The footer's three buttons are one strip of squares.
+            // The footer's three buttons are one strip in thirds, as XP's
+            // Explorer cuts it: squares in Luna, wider in fan styles (Aero
+            // Vista's are 57 x 24).
             if (QLatin1String(name) == QLatin1String("logoffbuttons")) {
-                if (image.width() != 3 * image.height())
+                if (image.width() % 3 != 0 || image.width() < 3)
                     return fail(QStringLiteral("%1: an unexpected Log Off / Turn Off button strip").arg(look.name));
+                const int w = image.width() / 3;
                 static const char *const buttons[] = {"undock", "logoff", "shutdown"};
                 for (int i = 0; i < 3; ++i) {
                     const QString file = QStringLiteral("button-%1%2.png").arg(QLatin1String(buttons[i]), hot ? QStringLiteral("-hot") : QString());
-                    image.copy(i * image.height(), 0, image.height(), image.height()).convertToFormat(QImage::Format_ARGB32).save(dir.filePath(file));
+                    image.copy(i * w, 0, w, image.height()).convertToFormat(QImage::Format_ARGB32).save(dir.filePath(file));
                     spec.insert(QLatin1String(buttons[i]), QString(base + file));
                 }
             }
