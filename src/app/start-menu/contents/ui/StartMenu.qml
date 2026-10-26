@@ -546,8 +546,13 @@ FocusScope {
                         width: parent.width
                         height: visible ? menu.parts.placeslistseparator.height + menu.provisional.separatorGap : 0
                         visible: group.index < menu.placeGroups.length - 1
+                        // An item of the list: centred in its content area
+                        // and cut at it, as XP Live's shows on XP (its 162px
+                        // line seen from the pane's edge to 120, where the
+                        // content area ends).
+                        clip: true
                         Image {
-                            x: (places.width - width) / 2 - places.spec.content[0]
+                            x: (parent.width - width) / 2
                             anchors.verticalCenter: parent.verticalCenter
                             source: menu.parts.placeslistseparator.url
                             smooth: false
