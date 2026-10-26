@@ -290,10 +290,10 @@ QString soundFile(const QString &sound, QString *error)
         if (sound.compare(QLatin1String(m.name), Qt::CaseInsensitive) != 0)
             continue;
         const QString file = QLatin1String(m.file);
-        // (systemFile keeps what it takes off the media in extracted())
+        // (systemFile keeps what it takes off the media: keptFile)
         if (!media::systemFile(file, error))
             return QString();
-        return paths::extracted() + QLatin1Char('/') + file;
+        return media::keptFile(file);
     }
     if (error)
         *error = QStringLiteral("There is no sound %1 in Windows XP.").arg(sound);

@@ -15,7 +15,7 @@ sys.path.insert(0, str(HERE))
 import synth  # noqa: E402
 
 # The official styles, where setup imported them (XPLASMA_CORPUS overrides).
-CORPUS = Path(os.environ.get("XPLASMA_CORPUS") or Path.home() / ".local/share/xplasma/assets/themes")
+CORPUS = Path(os.environ.get("XPLASMA_CORPUS") or Path.home() / ".local/share/xplasma/Windows/Themes")
 OFFICIAL = [CORPUS / "Luna" / "luna.msstyles", CORPUS / "Royale" / "Royale.msstyles"]
 
 

@@ -434,13 +434,17 @@ Library Library::scan(const QStringList &roots)
     Library lib;
     QSet<QString> seen;
     QStringList styleFiles, themeFiles;
-    for (const QString &root : QStringList{paths::themes()} + roots) {
+    // (Windows' own, then the user's: saved themes and fan styles.)
+    const QString colorSchemes = QDir(paths::schemes()).absolutePath() + QLatin1Char('/');
+    for (const QString &root : QStringList{paths::themes(), paths::userThemes()} + roots) {
         QDirIterator it(root, {QStringLiteral("*.msstyles"), QStringLiteral("*.theme")}, QDir::Files,
                         QDirIterator::Subdirectories | QDirIterator::FollowSymlinks);
         while (it.hasNext()) {
             const QString file = it.next();
             if (file.contains(QLatin1String("/__MACOSX/")))
                 continue;   // resource forks from Mac zips, not styles
+            if (QFileInfo(file).absoluteFilePath().startsWith(colorSchemes))
+                continue;   // (saved Classic schemes: the Appearance tab's, not themes)
             const QString real = QFileInfo(file).canonicalFilePath();
             if (seen.contains(real))
                 continue;
@@ -733,7 +737,7 @@ namespace presets {
 namespace {
 QString savedDir()
 {
-    return paths::themes() + QLatin1String("/Saved");
+    return paths::userThemes();
 }
 
 QString slug(const QString &name)

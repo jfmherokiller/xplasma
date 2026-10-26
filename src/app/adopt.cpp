@@ -29,7 +29,8 @@ QStringList adoptLegacy()
         log << QStringLiteral("couldn't move xp2plasma's %1 from %2").arg(what, from);
         return false;
     };
-    move(paths::legacyData() + QLatin1String("/assets"), paths::assets(), QStringLiteral("asset library"));
+    move(paths::legacyData() + QLatin1String("/assets/themes"), paths::themes(), QStringLiteral("theme library"));
+    move(paths::legacyData() + QLatin1String("/assets/wallpapers"), paths::wallpapers(), QStringLiteral("wallpapers"));
     if (move(paths::legacyData() + QLatin1String("/schemes"), paths::schemes(), QStringLiteral("saved schemes"))) {
         // xp2plasma kept them as JSON in schemes/user/; XPlasma's are .theme
         // files. (The JSON stays, for the Python app until it's retired.)

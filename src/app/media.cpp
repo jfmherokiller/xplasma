@@ -66,9 +66,19 @@ std::optional<QByteArray> fromMedia(const QString &media, const QString &member,
 
 } // namespace
 
+QString keptFile(const QString &name)
+{
+    const QString lower = name.toLower();
+    if (lower.endsWith(QLatin1String(".cur")) || lower.endsWith(QLatin1String(".ani")))
+        return paths::windowsCursors() + QLatin1Char('/') + lower;
+    if (lower.endsWith(QLatin1String(".wav")))
+        return paths::windowsSounds() + QLatin1Char('/') + lower;
+    return paths::extracted() + QLatin1Char('/') + lower;
+}
+
 std::optional<QByteArray> systemFile(const QString &name, QString *error)
 {
-    const QString cached = paths::extracted() + QLatin1Char('/') + name.toLower();
+    const QString cached = keptFile(name);
     if (QFile f(cached); f.open(QIODevice::ReadOnly))
         return f.readAll();
 
@@ -87,7 +97,7 @@ std::optional<QByteArray> systemFile(const QString &name, QString *error)
         if (!bytes)
             return std::nullopt;
     }
-    QDir().mkpath(paths::extracted());
+    QDir().mkpath(QFileInfo(cached).absolutePath());
     QSaveFile out(cached);
     if (out.open(QIODevice::WriteOnly) && out.write(*bytes) == bytes->size())
         out.commit();   // (a cache: failing to keep it isn't failing)

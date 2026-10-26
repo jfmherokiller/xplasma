@@ -65,7 +65,7 @@ void deleteScheme(State &state, const QString &name);
 // ...), by the names XP showed them under, sorted as its list was.
 QStringList mediaSounds();
 // A scheme's sound as a file to play: a media sound taken off the media
-// (kept in paths::extracted()), or the path it is; empty with *error.
+// (kept in paths::windowsSounds()), or the path it is; empty with *error.
 QString soundFile(const QString &sound, QString *error = nullptr);
 
 // The theme, into `dir` (its index.theme and stereo/*.wav).

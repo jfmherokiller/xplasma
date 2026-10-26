@@ -113,7 +113,7 @@ def compare(xp_dir: Path, qt_dir: Path) -> list[tuple[str, int, int]]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("outdir")
-    ap.add_argument("--styles", default=os.path.expanduser("~/.local/share/xplasma/assets/themes"))
+    ap.add_argument("--styles", default=os.path.expanduser("~/.local/share/xplasma/Windows/Themes"))
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--cached", action="store_true")
     ap.add_argument("--qt", default="6")

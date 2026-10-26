@@ -289,7 +289,7 @@ QString iconThemeKey(const QString &inherit, const QColor &trayGlyphs, const QHa
     // XP's media: the files taken from it, or the media itself.
     addFile(State::load().media);
     for (const QString &file : iconSourceFiles())
-        addFile(paths::extracted() + QLatin1Char('/') + file.toLower());
+        addFile(media::keptFile(file));
     return QString::fromLatin1(hash.result().toHex());
 }
 

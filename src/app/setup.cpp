@@ -5,6 +5,7 @@
 #include "app/forks.h"
 #include "app/host.h"
 #include "app/inf.h"
+#include "app/media.h"
 #include "app/paths.h"
 #include "app/project.h"
 #include "app/state.h"
@@ -232,6 +233,30 @@ bool doImport(const QString &path, Imported &n, WallpaperImport &wp, const Progr
     return true;
 }
 
+// Every .theme XPlasma looks at -- Windows' and the user's -- with each path
+// (or path prefix) `moved` names replaced by its new one, in order.
+void rewriteThemeFiles(const QList<std::pair<QString, QString>> &moved)
+{
+    if (moved.isEmpty())
+        return;
+    for (const QString &root : {paths::themes(), paths::userThemes()}) {
+        QDirIterator it(root, {QStringLiteral("*.theme")}, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString theme = it.next();
+            QFile f(theme);
+            if (!f.open(QIODevice::ReadOnly))
+                continue;
+            QByteArray text = f.readAll();
+            f.close();
+            const QByteArray before = text;
+            for (const auto &[from, to] : moved)
+                text.replace(from.toUtf8(), to.toUtf8());
+            if (text != before)
+                write(theme, text);
+        }
+    }
+}
+
 // An older XPlasma imported wallpapers by their 8.3 names, and some that
 // aren't wallpapers: those go, or become XP's names, and the desktop and
 // saved themes that name them follow.
@@ -260,20 +285,7 @@ void tidyWallpapers(const WallpaperImport &wp, const Progress &say)
         return;
     say(QStringLiteral("Wallpapers: %1 renamed as XP named them, %2 that XP didn't list removed.").arg(moved.size()).arg(removed));
     // Saved themes name their files outright.
-    QDirIterator it(paths::themes(), {QStringLiteral("*.theme")}, QDir::Files, QDirIterator::Subdirectories);
-    while (it.hasNext()) {
-        const QString theme = it.next();
-        QFile f(theme);
-        if (!f.open(QIODevice::ReadOnly))
-            continue;
-        QByteArray text = f.readAll();
-        f.close();
-        const QByteArray before = text;
-        for (auto m = moved.cbegin(); m != moved.cend(); ++m)
-            text.replace(m.key().toUtf8(), m.value().toUtf8());
-        if (text != before)
-            write(theme, text);
-    }
+    rewriteThemeFiles(QList<std::pair<QString, QString>>(moved.keyValueBegin(), moved.keyValueEnd()));
     // The desktop, when it shows one of them.
     QFile layout(paths::config() + QLatin1String("/plasma-org.kde.plasma.desktop-appletsrc"));
     const QByteArray desktop = layout.open(QIODevice::ReadOnly) ? layout.readAll() : QByteArray();
@@ -555,25 +567,90 @@ void tidyPacks(const Progress &progress)
         }
     if (changed)
         state.save();
-    QDirIterator it(paths::themes(), {QStringLiteral("*.theme")}, QDir::Files, QDirIterator::Subdirectories);
-    while (it.hasNext()) {
-        const QString theme = it.next();
-        QFile f(theme);
-        if (!f.open(QIODevice::ReadOnly))
-            continue;
-        QByteArray text = f.readAll();
-        f.close();
-        const QByteArray before = text;
-        for (auto m = moved.cbegin(); m != moved.cend(); ++m)
-            text.replace(m.key().toUtf8(), m.value().toUtf8());
-        if (text != before)
-            write(theme, text);
+    rewriteThemeFiles(QList<std::pair<QString, QString>>(moved.keyValueBegin(), moved.keyValueEnd()));
+}
+
+void moveToWindowsLayout(const Progress &progress)
+{
+    const Progress say = progress ? progress : [](const QString &) {};
+    const QString assets = paths::assets(), data = paths::data();
+    QList<std::pair<QString, QString>> prefixes;   // old absolute path prefix -> new, most specific first
+    // One entry (file or folder) to its new place, unless something's there.
+    auto moveEntry = [&](const QString &from, const QString &to) {
+        if (!QFileInfo::exists(from) || QFileInfo(from).isSymLink())
+            return false;
+        if (QFileInfo::exists(to)) {
+            say(QStringLiteral("Library: %1 left where it is (%2 is in the way)").arg(from, to));
+            return false;
+        }
+        QDir().mkpath(QFileInfo(to).absolutePath());
+        if (!QDir().rename(from, to) && !QFile::rename(from, to)) {
+            say(QStringLiteral("Library: couldn't move %1 to %2").arg(from, to));
+            return false;
+        }
+        return true;
+    };
+    // Each entry of a folder into another, then the folder itself goes if empty.
+    auto moveContents = [&](const QString &from, const QString &to) {
+        if (!QFileInfo(from).isDir() || QFileInfo(from).isSymLink())
+            return;
+        for (const QString &e : QDir(from).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden))
+            moveEntry(from + QLatin1Char('/') + e, to + QLatin1Char('/') + e);
+        QDir().rmdir(from);
+        prefixes.append({from + QLatin1Char('/'), to + QLatin1Char('/')});
+    };
+    // A whole folder to its new place; left behind, a link to it, for what
+    // the running desktop still names in there (its wallpaper, until the
+    // next apply).
+    auto moveFolder = [&](const QString &from, const QString &to) {
+        if (!QFileInfo(from).isDir() || QFileInfo(from).isSymLink())
+            return;
+        if (QFileInfo::exists(to))
+            moveContents(from, to);
+        else if (moveEntry(from, to))
+            prefixes.append({from + QLatin1Char('/'), to + QLatin1Char('/')});
+        if (!QFileInfo::exists(from))
+            QFile::link(to, from);
+    };
+
+    // The user's own first, out of what Setup took out of Windows.
+    moveContents(assets + QLatin1String("/themes/Saved"), paths::userThemes());
+    moveContents(data + QLatin1String("/schemes"), paths::schemes());
+    moveFolder(assets + QLatin1String("/themes"), paths::themes());
+    moveFolder(assets + QLatin1String("/wallpapers"), paths::wallpapers());
+    // XP's pointers and sounds, taken off the media, where they're looked for now.
+    const QDir extracted(paths::extracted());
+    for (const QString &f : extracted.entryList(QDir::Files)) {
+        const QString to = media::keptFile(f);
+        if (QFileInfo(to).absolutePath() != extracted.absolutePath() && moveEntry(extracted.filePath(f), to))
+            prefixes.append({extracted.filePath(f), to});
     }
+    if (prefixes.isEmpty())
+        return;
+    say(QStringLiteral("Library: moved to %1 and %2").arg(paths::windowsFiles(), paths::userFiles()));
+
+    // What names them by absolute path: the applied look, and themes.
+    auto rewrite = [&](QString text) {
+        for (const auto &[from, to] : std::as_const(prefixes))
+            text.replace(from, to);
+        return text;
+    };
+    State state = State::load();
+    const State before = state;
+    state.style = rewrite(state.style);
+    state.themeFile = rewrite(state.themeFile);
+    if (state.style != before.style || state.themeFile != before.themeFile)
+        state.save();
+    rewriteThemeFiles(prefixes);
 }
 
 void migrate(int from, const Progress &progress)
 {
     const Progress say = progress ? progress : [](const QString &) {};
+    // (Release 6's layout, before every other step: those after release 1
+    // find their files where they are now.)
+    if (from < 6)
+        moveToWindowsLayout(say);
     // Each release's, with the release that first lays things out its way.
     const std::pair<int, void (*)(const Progress &)> releases[] = {
         {2, [](const Progress &p) { tidyPacks(p); }},

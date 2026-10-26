@@ -186,7 +186,7 @@ $ ./install.sh native [PREFIX]   # PREFIX defaults to ~/.local
 $ xplasma setup --download-media         # or --media PATH/TO/XP.iso (or its I386 folder)
 $ xplasma check                          # whether this desktop can take the XP look (--json for Setup)
 $ xplasma list                           # the styles, themes and Classic schemes it found
-$ xplasma apply ~/.local/share/xplasma/assets/themes/Luna/Luna.theme
+$ xplasma apply ~/.local/share/xplasma/Windows/Themes/Luna/Luna.theme
 $ xplasma apply 'classic:Windows Standard'   # LOOK: a .msstyles[:VARIANT_INI], a .theme, or classic:SCHEME
 $ xplasma reset                          # back to Plasma's own look
 $ xplasma-edit                           # XPlasma Properties: Themes, Desktop, Appearance, Pointers, Sounds (also in the app menu)

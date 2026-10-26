@@ -583,7 +583,7 @@ private Q_SLOTS:
         p.desktop.fill = 3;
         QString path, error;
         QVERIFY2(presets::save(p, &path, &error), qPrintable(error));
-        QCOMPARE(path, paths::themes() + QLatin1String("/Saved/My-Classic.theme"));
+        QCOMPARE(path, paths::userThemes() + QLatin1String("/My-Classic.theme"));
         QVERIFY(presets::owned(path));
         const ThemeBundle b = Library::bundle(path);
         QCOMPARE(b.label, QStringLiteral("My Classic"));
@@ -2158,7 +2158,7 @@ private Q_SLOTS:
         writeFile(dir + QLatin1String("/stoneh.jpg"), "old");
         writeFile(dir + QLatin1String("/setup_w.bmp"), "old");
         writeFile(dir + QLatin1String("/mine.jpg"), "mine");
-        const QString preset = paths::themes() + QLatin1String("/Saved/Old.theme");
+        const QString preset = paths::userThemes() + QLatin1String("/Old.theme");
         writeFile(preset, ("[Control Panel\\Desktop]\r\nWallpaper=" + dir + "/stoneh.jpg\r\n").toUtf8());
         QString error;
         QVERIFY2(setup::importMedia(m_realIso, nullptr, {}, nullptr, &error), qPrintable(error));
@@ -2512,41 +2512,58 @@ private Q_SLOTS:
 
     void migrate()
     {
-        // The packs as release 1 unpacked them -- the Media Center
-        // style in Royale/, Royale in Royale Noir/ -- and the look and a saved
-        // theme naming the latter.
-        const QString themes = paths::themes();
-        const QString oldPath = themes + QLatin1String("/Royale Noir/Royale Noir.msstyles");
-        const QString newPath = themes + QLatin1String("/Royale/Royale.msstyles");
-        writeFile(themes + QLatin1String("/Royale/Royale.msstyles"), "MZ-media-center");
-        writeFile(oldPath, "MZ-royale-noir");
-        writeFile(themes + QLatin1String("/Royale Noir/Shell/Metallic/Shellstyle.dll"), "MZ-shell");
-        writeFile(themes + QLatin1String("/Saved/mine.theme"),
-                  "[VisualStyles]\nPath=" + oldPath.toUtf8() + "\nColorStyle=Metallic\n");
+        // Release 1's library, as release 5 still kept it (data()/assets):
+        // the packs as release 1 unpacked them -- the Media Center style in
+        // Royale/, Royale in Royale Noir/ -- the look and a saved theme naming
+        // the latter, a wallpaper, a saved Classic scheme, and what was taken
+        // off the media.
+        const QString old = paths::assets() + QLatin1String("/themes");
+        writeFile(old + QLatin1String("/Royale/Royale.msstyles"), "MZ-media-center");
+        writeFile(old + QLatin1String("/Royale Noir/Royale Noir.msstyles"), "MZ-royale-noir");
+        writeFile(old + QLatin1String("/Royale Noir/Shell/Metallic/Shellstyle.dll"), "MZ-shell");
+        writeFile(old + QLatin1String("/Saved/mine.theme"),
+                  "[VisualStyles]\nPath=" + old.toUtf8() + "/Royale Noir/Royale Noir.msstyles\nColorStyle=Metallic\n");
+        writeFile(paths::assets() + QLatin1String("/wallpapers/bliss.jpg"), "bliss");
+        writeFile(paths::data() + QLatin1String("/schemes/Rose 2.theme"), "[x]");
+        writeFile(paths::extracted() + QLatin1String("/arrow_m.cur"), "cur");
+        writeFile(paths::extracted() + QLatin1String("/start.wav"), "wav");
+        writeFile(paths::extracted() + QLatin1String("/explorer.exe"), "MZ");
         State state = State::load();
         state.appliedKind = QStringLiteral("style");
-        state.style = oldPath;
+        state.style = old + QLatin1String("/Royale Noir/Royale Noir.msstyles");
         state.variant = QStringLiteral("NORMALDARKROYALE_INI");
         QVERIFY(state.save());
 
-        // Replacing release 2 or later, release 2's migration isn't run.
+        // Replacing release 6 or later: nothing runs.
         QStringList said;
-        setup::migrate(2, [&](const QString &line) { said << line; });
+        setup::migrate(6, [&](const QString &line) { said << line; });
         QVERIFY(said.isEmpty());
-        QCOMPARE(readFile(newPath), QByteArray("MZ-media-center"));
-        QVERIFY(QFileInfo::exists(oldPath));
+        QVERIFY(QFileInfo::exists(old + QLatin1String("/Royale Noir")));
 
-        // Replacing release 1: the packs and what names them move.
+        // Replacing release 1: release 6's layout, then release 2's packs.
+        const QString themes = paths::themes();
+        const QString newPath = themes + QLatin1String("/Royale/Royale.msstyles");
         setup::migrate(1, [&](const QString &line) { said << line; });
         QCOMPARE(readFile(newPath), QByteArray("MZ-royale-noir"));
         QCOMPARE(readFile(themes + QLatin1String("/Royale/Shell/Metallic/Shellstyle.dll")), QByteArray("MZ-shell"));
         QVERIFY(!QFileInfo::exists(themes + QLatin1String("/Royale Noir")));
         QCOMPARE(State::load().style, newPath);
         QCOMPARE(State::load().variant, QStringLiteral("NORMALDARKROYALE_INI"));
-        const QByteArray saved = readFile(themes + QLatin1String("/Saved/mine.theme"));
+        // The user's own, out of what Setup took out of Windows.
+        QVERIFY(paths::userThemes().startsWith(paths::home() + QLatin1String("/Documents/")));
+        const QByteArray saved = readFile(paths::userThemes() + QLatin1String("/mine.theme"));
         const QByteArray line = QByteArray("Path=") + newPath.toUtf8() + '\n';
-        QVERIFY(saved.contains(line) && !saved.contains("Royale Noir"));
-        QCOMPARE(said.size(), 1);
+        QVERIFY2(saved.contains(line) && !saved.contains("Royale Noir"), saved.constData());
+        QVERIFY(!QFileInfo::exists(themes + QLatin1String("/Saved")));
+        QCOMPARE(readFile(paths::schemes() + QLatin1String("/Rose 2.theme")), QByteArray("[x]"));
+        QCOMPARE(readFile(paths::wallpapers() + QLatin1String("/bliss.jpg")), QByteArray("bliss"));
+        QCOMPARE(readFile(paths::windowsCursors() + QLatin1String("/arrow_m.cur")), QByteArray("cur"));
+        QCOMPARE(readFile(paths::windowsSounds() + QLatin1String("/start.wav")), QByteArray("wav"));
+        QCOMPARE(readFile(paths::extracted() + QLatin1String("/explorer.exe")), QByteArray("MZ"));
+        // (Links where the folders were: the desktop's wallpaper still names one.)
+        QVERIFY(QFileInfo(paths::assets() + QLatin1String("/wallpapers")).isSymLink());
+        QCOMPARE(readFile(paths::assets() + QLatin1String("/wallpapers/bliss.jpg")), QByteArray("bliss"));
+        QCOMPARE(said.size(), 2);
 
         // Again (or from 0, nothing installed): nothing left to do.
         said.clear();
@@ -2670,7 +2687,7 @@ private Q_SLOTS:
         const QStringList log = adoptLegacy();
         QVERIFY(QFileInfo::exists(paths::themes() + QLatin1String("/Luna/luna.msstyles")));
         // ...with a link left where it was, for what still points there.
-        QVERIFY(QFileInfo(paths::legacyData() + QLatin1String("/assets")).isSymLink());
+        QVERIFY(QFileInfo(paths::legacyData() + QLatin1String("/assets/themes")).isSymLink());
         QVERIFY(QFileInfo::exists(paths::legacyData() + QLatin1String("/assets/themes/Luna/luna.msstyles")));
         QVERIFY(QFileInfo::exists(paths::legacyData() + QLatin1String("/schemes/user/mine.json")));
         QVERIFY(QFileInfo::exists(paths::schemes() + QLatin1String("/keep.theme")));

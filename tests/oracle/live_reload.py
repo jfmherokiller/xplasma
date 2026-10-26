@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-THEMES = Path(os.path.expanduser("~/.local/share/xplasma/assets/themes"))
+THEMES = Path(os.path.expanduser("~/.local/share/xplasma/Windows/Themes"))
 STEPS = [(THEMES / "Luna/luna.msstyles", "NORMALMETALLIC_INI"), (THEMES / "Royale/Royale.msstyles", "NORMALROYALE_INI"),
          (THEMES / "Windows Classic.theme", "")]
 

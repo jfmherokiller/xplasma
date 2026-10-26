@@ -80,6 +80,13 @@ QList<Download> downloads();
 // again, there's nothing left to do. (migrate() is what runs it.)
 void tidyPacks(const Progress &progress = {});
 
+// Release 6's layout: data()/assets (themes, wallpapers) and what's been
+// taken off the media into data()/Windows (Themes, Wallpapers, Cursors,
+// Sounds); saved themes and Classic schemes into the user's own
+// (paths::userFiles()). Links are left where the folders were; the applied
+// look and themes naming moved files follow. Run again, nothing to do.
+void moveToWindowsLayout(const Progress &progress = {});
+
 // What release `from` of XPlasma left on disk, brought up to this one's: each
 // later release's migration, in order. Only where both releases are known --
 // Setup and install.sh, about to replace `from` (0: none installed; every

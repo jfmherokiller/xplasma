@@ -16,11 +16,25 @@ QString home();
 
 // XPlasma's own files.
 QString data();          // ~/.local/share/xplasma
-QString assets();        // data()/assets: the imported library
-QString themes();        //   .../themes: .msstyles and .theme files
-QString wallpapers();    //   .../wallpapers
+// What Setup takes out of Windows XP and Microsoft's packs: Remove's "delete
+// what XPlasma took out" clears it, Repair puts it back.
+QString windowsFiles();  // data()/Windows
+QString themes();        //   .../Themes: Microsoft's .msstyles and .theme files
+QString wallpapers();    //   .../Wallpapers
+QString windowsCursors();//   .../Cursors
+QString windowsSounds(); //   .../Sounds
+QString assets();        // data()/assets: release 5's library, before Windows/ (migrated)
 QString xpFonts();       // ~/.local/share/fonts/xp: XP's fonts, from its media
-QString schemes();       // data()/schemes: saved Classic schemes (.theme)
+// The user's own, kept where their documents are (and backed up): saved
+// themes, fan styles, wallpapers, pointer and sound schemes. Never removed.
+// (XDG_DOCUMENTS_DIR as ~/.config/user-dirs.dirs has it, else ~/Documents.)
+QString documents();
+QString userFiles();     // documents()/XPlasma Files
+QString userThemes();    //   .../Themes: saved .theme files, fan styles a folder each
+QString userWallpapers();//   .../Wallpapers
+QString userCursors();   //   .../Cursors: pointer schemes, a folder each with XP's install.inf
+QString userSounds();    //   .../Sounds
+QString schemes();       // userThemes()/Color Schemes: saved Classic schemes (.theme)
 QString extracted();     // data()/extracted: files taken out of XP's media once (the Start flag...)
 QString statePath();     // data()/state.json
 QString staging();       // data()/staging: a look's packages, written once, then

@@ -18,6 +18,10 @@ namespace xpl::media {
 // A file of an installed XP ("explorer.exe"), from the extracted cache or
 // the media: I386/<NAME> or its CAB-compressed I386/<NAM>_, expanded.
 std::optional<QByteArray> systemFile(const QString &name, QString *error = nullptr);
+// Where systemFile keeps a file once taken out: pointers (.cur, .ani) in
+// paths::windowsCursors(), sounds (.wav) in paths::windowsSounds(), the rest
+// in paths::extracted(). (Lower-case names, as the media has them.)
+QString keptFile(const QString &name);
 
 // A bitmap resource of such a file, decoded (alpha kept).
 std::optional<QImage> bitmap(const QString &file, int id, QString *error = nullptr);

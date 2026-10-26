@@ -417,7 +417,7 @@ int main(int, char **argv)
 
     // A tinted style (Luna, where Setup imported it): colours moved, fonts
     // not, the Start and Close buttons' art kept, colour keys exact.
-    const QString luna = QDir::homePath() + QLatin1String("/.local/share/xplasma/assets/themes/Luna/luna.msstyles");
+    const QString luna = QDir::homePath() + QLatin1String("/.local/share/xplasma/Windows/Themes/Luna/luna.msstyles");
     if (const auto base = QFileInfo::exists(luna) ? Theme::load(luna, QStringLiteral("NORMALBLUE_INI")) : nullptr) {
         Tint turn;
         turn.hue = 120;
