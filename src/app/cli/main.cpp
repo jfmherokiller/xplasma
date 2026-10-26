@@ -20,6 +20,7 @@
 //   xplasma build LOOK [--out DIR]
 //                              generate the Plasma packages for a look without
 //                              applying them (DIR: ~/.cache/xplasma/build)
+//   xplasma export THEME OUT   a .theme and what it uses as a .themepack
 //
 // A LOOK is a .msstyles (optionally :VARIANT_INI), a .theme, or
 // classic:SCHEME -- or its name in `list` ("Windows XP", "Silver", "Brick").
@@ -43,6 +44,7 @@
 #include "app/setup.h"
 #include "app/sounds.h"
 #include "app/state.h"
+#include "app/themepack.h"
 #include "app/xptext.h"
 #include "core/themefile.h"
 
@@ -544,7 +546,7 @@ int main(int argc, char **argv)
     parser.setApplicationDescription(QStringLiteral("Windows XP visual styles for KDE Plasma."));
     parser.addHelpOption();
     parser.addVersionOption();
-    parser.addPositionalArgument(QStringLiteral("command"), QStringLiteral("list | check | apply LOOK | widgets LOOK | pointers [SCHEME] | sounds [SCHEME|off] | reset | setup | build LOOK"));
+    parser.addPositionalArgument(QStringLiteral("command"), QStringLiteral("list | check | apply LOOK | widgets LOOK | pointers [SCHEME] | sounds [SCHEME|off] | reset | setup | build LOOK | export THEME OUT"));
     parser.addOption(QCommandLineOption(QStringLiteral("media"), QStringLiteral("XP's install media (an ISO, or a folder with I386)."), QStringLiteral("PATH")));
     for (const char *name : {"no-widgets", "no-taskbar", "no-icons", "no-sounds", "no-wallpaper", "download-media", "no-packs", "all-packs", "no-shadow"})
         parser.addOption(QCommandLineOption(QString::fromLatin1(name)));
@@ -585,6 +587,14 @@ int main(int argc, char **argv)
         return soundSchemes(args.value(1), parser.value(outOption));
     if (command == QLatin1String("build") && args.size() == 2)
         return build(args.at(1), parser.value(outOption));
+    if (command == QLatin1String("export") && args.size() == 3) {
+        QString error;
+        if (!themepack::write(args.at(1), args.at(2), &error)) {
+            err() << "xplasma: " << error << Qt::endl;
+            return 1;
+        }
+        return 0;
+    }
     if (command == QLatin1String("check-forks") && args.size() == 1)
         return checkForks();
     if (command == QLatin1String("migrate") && args.size() == 2) {
