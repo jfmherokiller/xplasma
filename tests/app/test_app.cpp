@@ -2672,6 +2672,11 @@ private Q_SLOTS:
         writeFile(old + QLatin1String("/Saved/mine.theme"),
                   "[VisualStyles]\nPath=" + old.toUtf8() + "/Royale Noir/Royale Noir.msstyles\nColorStyle=Metallic\n");
         writeFile(paths::assets() + QLatin1String("/wallpapers/bliss.jpg"), "bliss");
+        writeFile(old + QLatin1String("/Watercolor/Watercolor.msstyles"), "MZ-fan");   // (a fan style the user added)
+        // Luna, already put in Windows/ afresh (by a Setup that ran before this):
+        // the old copy only takes room.
+        writeFile(old + QLatin1String("/Luna/luna.msstyles"), "MZ-old-luna");
+        writeFile(paths::themes() + QLatin1String("/Luna/luna.msstyles"), "MZ-luna");
         writeFile(paths::data() + QLatin1String("/schemes/Rose 2.theme"), "[x]");
         writeFile(paths::extracted() + QLatin1String("/arrow_m.cur"), "cur");
         writeFile(paths::extracted() + QLatin1String("/start.wav"), "wav");
@@ -2704,6 +2709,9 @@ private Q_SLOTS:
         QVERIFY2(saved.contains(line) && !saved.contains("Royale Noir"), saved.constData());
         QVERIFY(!QFileInfo::exists(themes + QLatin1String("/Saved")));
         QCOMPARE(readFile(paths::schemes() + QLatin1String("/Rose 2.theme")), QByteArray("[x]"));
+        QCOMPARE(readFile(paths::userThemes() + QLatin1String("/Watercolor/Watercolor.msstyles")), QByteArray("MZ-fan"));
+        QCOMPARE(readFile(paths::themes() + QLatin1String("/Luna/luna.msstyles")), QByteArray("MZ-luna"));
+        QVERIFY(QFileInfo(paths::assets() + QLatin1String("/themes")).isSymLink());
         QCOMPARE(readFile(paths::wallpapers() + QLatin1String("/bliss.jpg")), QByteArray("bliss"));
         QCOMPARE(readFile(paths::windowsCursors() + QLatin1String("/arrow_m.cur")), QByteArray("cur"));
         QCOMPARE(readFile(paths::windowsSounds() + QLatin1String("/start.wav")), QByteArray("wav"));

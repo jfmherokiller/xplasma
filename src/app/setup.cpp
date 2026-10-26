@@ -599,25 +599,59 @@ void moveToWindowsLayout(const Progress &progress)
         QDir().rmdir(from);
         prefixes.append({from + QLatin1Char('/'), to + QLatin1Char('/')});
     };
-    // A whole folder to its new place; left behind, a link to it, for what
-    // the running desktop still names in there (its wallpaper, until the
-    // next apply).
-    auto moveFolder = [&](const QString &from, const QString &to) {
-        if (!QFileInfo(from).isDir() || QFileInfo(from).isSymLink())
-            return;
-        if (QFileInfo::exists(to))
-            moveContents(from, to);
-        else if (moveEntry(from, to))
-            prefixes.append({from + QLatin1Char('/'), to + QLatin1Char('/')});
-        if (!QFileInfo::exists(from))
-            QFile::link(to, from);
-    };
 
     // The user's own first, out of what Setup took out of Windows.
     moveContents(assets + QLatin1String("/themes/Saved"), paths::userThemes());
     moveContents(data + QLatin1String("/schemes"), paths::schemes());
-    moveFolder(assets + QLatin1String("/themes"), paths::themes());
-    moveFolder(assets + QLatin1String("/wallpapers"), paths::wallpapers());
+    // Then the library, entry by entry: what Setup puts there (XP's own, and
+    // the official packs' folders) to Windows/ -- dropped where Setup has
+    // already put it there afresh -- and anything else, a fan style the user
+    // added, to their own.
+    QSet<QString> windowsOwn{QStringLiteral("luna"), QStringLiteral("media"), QStringLiteral("windows classic.theme")};
+    for (const Download &d : downloads()) {
+        for (const auto &[from, to] : d.rename)
+            windowsOwn << from.toLower() << to.toLower();
+        for (const QString &left : d.leaveOut)
+            windowsOwn << left.toLower();
+        // (what the pack unpacks, when it's still in the downloads cache)
+        if (d.media || d.file.startsWith(QLatin1Char('*')))
+            continue;
+        if (const auto entries = archive::list(paths::downloads() + QLatin1Char('/') + d.file))
+            for (const archive::Entry &e : *entries)
+                windowsOwn << e.path.section(QLatin1Char('/'), 0, 0).toLower();
+    }
+    windowsOwn << QStringLiteral("royale") << QStringLiteral("zune") << QStringLiteral("embedded");
+    const QString oldThemes = assets + QLatin1String("/themes");
+    if (QFileInfo(oldThemes).isDir() && !QFileInfo(oldThemes).isSymLink()) {
+        for (const QString &e : QDir(oldThemes).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden)) {
+            const QString from = oldThemes + QLatin1Char('/') + e;
+            const bool windows = windowsOwn.contains(e.toLower());
+            const QString to = (windows ? paths::themes() : paths::userThemes()) + QLatin1Char('/') + e;
+            if (windows && QFileInfo::exists(to)) {
+                // (Setup's fresh copy stands; the old one only takes room)
+                QFileInfo(from).isDir() ? QDir(from).removeRecursively() : QFile::remove(from);
+            } else if (!moveEntry(from, to)) {
+                continue;
+            }
+            prefixes.append({from + (QFileInfo(to).isDir() ? QStringLiteral("/") : QString()), to + (QFileInfo(to).isDir() ? QStringLiteral("/") : QString())});
+        }
+        if (QDir().rmdir(oldThemes))
+            QFile::link(paths::themes(), oldThemes);
+    }
+    // Wallpapers are all Windows' (the user's own were never copied in).
+    const QString oldWallpapers = assets + QLatin1String("/wallpapers");
+    if (QFileInfo(oldWallpapers).isDir() && !QFileInfo(oldWallpapers).isSymLink()) {
+        for (const QString &e : QDir(oldWallpapers).entryList(QDir::Files | QDir::Hidden)) {
+            const QString from = oldWallpapers + QLatin1Char('/') + e, to = paths::wallpapers() + QLatin1Char('/') + e;
+            if (QFileInfo::exists(to))
+                QFile::remove(from);
+            else
+                moveEntry(from, to);
+        }
+        prefixes.append({oldWallpapers + QLatin1Char('/'), paths::wallpapers() + QLatin1Char('/')});
+        if (QDir().rmdir(oldWallpapers))
+            QFile::link(paths::wallpapers(), oldWallpapers);
+    }
     // XP's pointers and sounds, taken off the media, where they're looked for now.
     const QDir extracted(paths::extracted());
     for (const QString &f : extracted.entryList(QDir::Files)) {
