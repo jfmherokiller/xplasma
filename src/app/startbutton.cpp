@@ -174,25 +174,10 @@ std::optional<StartButtonArt> styleButton(const Look &look, QImage flag, const Q
     StartButtonArt art;
     QImage *out[] = {&art.normal, &art.hover, &art.pressed};
 
-    // A style that draws its own flag and label into the button's art puts
-    // the content margins so Explorer's lands off the button (XPBlack 2:
-    // 55, -20, 30, -50 on a 30px button): the art at its own size, nothing
-    // drawn over it -- stretched to fit a label, its own lettering warped.
-    if (const QImage own = r.stateImage(normal); !own.isNull()) {
-        const QRect native(QPoint(), own.size());
-        if (!native.intersects(native.marginsRemoved(cm))) {
-            for (int state = 1; state <= 3; ++state) {
-                QImage img(own.width(), kTaskbarHeight, QImage::Format_ARGB32_Premultiplied);
-                img.fill(Qt::transparent);
-                QPainter p(&img);
-                p.drawImage(0, 0, r.stateImage({normal.cls, normal.part, state, normal.sub}));
-                p.end();
-                *out[state - 1] = img;
-            }
-            return art;
-        }
-    }
-
+    // (The same for a style whose margins put the flag and label off the
+    // button, its art drawing its own: XP Live Bluerise's -34 / 48 orb is
+    // centred in a 42px button, as on XP; XPBlack 2's 90px pill is stretched
+    // to 100 by Franklin Gothic's "start", as XP's rule makes it.)
     const int textWidth = gdiTextWidth(font, label) + 2;
     const QSize size(cm.left() + frame.width() + textWidth + cm.right(), kTaskbarHeight + 2);
     const QRect content = QRect(QPoint(), size).marginsRemoved(cm);
