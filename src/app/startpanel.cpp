@@ -311,11 +311,16 @@ QJsonObject writeStartPanel(const Look &look, const QString &directory, QString 
                                                             {QStringLiteral("sizing"), numbers(r.property(submenu, u"sizingmargins").value_or(QStringLiteral("0 0 0 0")))}});
     }
     // A measured Luna correction: the blue footer's fixed ends are 48 / 48
-    // around a 1px stretch, not the INI's 49 / 47. (Not imposed elsewhere.)
+    // around a 1px stretch, not the INI's 49 / 47. (Not imposed elsewhere:
+    // fan styles reuse the file name -- Aero Vista's is a 10x10 with 3 / 3
+    // -- so it's Luna's art and margins, not the name, that ask for it.)
     QJsonObject logoff = parts.value(QStringLiteral("logoff")).toObject();
+    const QJsonArray logoffSizing = logoff.value(QStringLiteral("sizing")).toArray();
     if (logoff.value(QStringLiteral("source")).toString().replace(QLatin1Char('\\'), QLatin1Char('/')).toLower()
-        == QLatin1String("blue/startpanellogoffbackground.bmp")) {
-        QJsonArray sizing = logoff.value(QStringLiteral("sizing")).toArray();
+            == QLatin1String("blue/startpanellogoffbackground.bmp")
+        && logoff.value(QStringLiteral("width")).toInt() == 97 && logoffSizing.size() == 4
+        && logoffSizing.at(0).toInt() == 49 && logoffSizing.at(1).toInt() == 47) {
+        QJsonArray sizing = logoffSizing;
         sizing[0] = 48;
         sizing[1] = 48;
         logoff.insert(QStringLiteral("sizing"), sizing);
@@ -350,6 +355,14 @@ QJsonObject writeStartPanel(const Look &look, const QString &directory, QString 
     auto pane = [&](const char *part, int index) {
         return parts.value(QLatin1String(part)).toObject().value(QStringLiteral("pane")).toArray().at(index).toInt();
     };
+    // As wide as the user pane (and the Log Off pane under it), the places
+    // taking what the programs leave -- as theme authors size XP's panel:
+    // Luna's 380 = 190 + 190, Aero Vista's 340 = 210 + 130.
+    int width = pane("userpane", 0);
+    if (width <= 0)
+        width = pane("logoff", 0);
+    if (width <= pane("proglist", 0))
+        width = 380;
     QJsonObject result{
         {QStringLiteral("source"), look.stylePath},
         {QStringLiteral("variant"), look.variant},
@@ -359,7 +372,7 @@ QJsonObject writeStartPanel(const Look &look, const QString &directory, QString 
         {QStringLiteral("userFont"), font(prop("userpane", "font", QStringLiteral("Tahoma, 14")))},
         {QStringLiteral("moreFont"), font(prop("moreprograms", "font", QStringLiteral("Tahoma, 8, Bold")))},
         {QStringLiteral("userShadowOffset"), numbers(prop("userpane", "textshadowoffset", QStringLiteral("0 0")))},
-        {QStringLiteral("layout"), QJsonObject{{QStringLiteral("width"), 380}, {QStringLiteral("height"), 478},
+        {QStringLiteral("layout"), QJsonObject{{QStringLiteral("width"), width}, {QStringLiteral("height"), 478},
                                                {QStringLiteral("headerHeight"), pane("userpane", 1)},
                                                {QStringLiteral("footerHeight"), pane("logoff", 1)},
                                                {QStringLiteral("leftWidth"), pane("proglist", 0)},
