@@ -438,6 +438,16 @@ QWidget *DisplayProperties::pointersTab()
     auto *schemeRow = new QVBoxLayout(schemeBox);
     m_pointerScheme = new QComboBox;
     schemeRow->addWidget(m_pointerScheme);
+    // (XP's: under the scheme, on the right.)
+    auto *schemeButtons = new QHBoxLayout;
+    m_pointerSaveAs = new QPushButton(QStringLiteral("Sa&ve As..."));
+    m_pointerDelete = new QPushButton(QStringLiteral("&Delete"));
+    schemeButtons->addStretch(1);
+    schemeButtons->addWidget(m_pointerSaveAs);
+    schemeButtons->addWidget(m_pointerDelete);
+    schemeRow->addLayout(schemeButtons);
+    connect(m_pointerSaveAs, &QPushButton::clicked, this, &DisplayProperties::savePointerScheme);
+    connect(m_pointerDelete, &QPushButton::clicked, this, &DisplayProperties::deletePointerScheme);
     top->addWidget(schemeBox, 1);
     m_pointerPreview = new QLabel;
     m_pointerPreview->setFrameStyle(QFrame::StyledPanel | QFrame::Sunken);
@@ -559,6 +569,8 @@ void DisplayProperties::showPointers()
         m_pointerShadowBox->setEnabled(false);
         m_pointerDefault->setEnabled(false);
         m_pointerBrowse->setEnabled(false);
+        m_pointerSaveAs->setEnabled(false);
+        m_pointerDelete->setEnabled(false);
         return;
     }
     for (int role = 0; role < pointers::RoleCount; ++role) {
@@ -569,6 +581,8 @@ void DisplayProperties::showPointers()
         m_pointerList->addItem(item);
     }
     m_pointerList->setEnabled(m_pointers.has_value());
+    m_pointerSaveAs->setEnabled(m_pointers.has_value());
+    m_pointerDelete->setEnabled(m_pointers && !m_pointers->folder.isEmpty());   // (the user's own only)
     m_pointerShadowBox->setEnabled(m_pointers.has_value());
     m_pointerDefault->setEnabled(m_pointers.has_value());
     m_pointerBrowse->setEnabled(m_pointers.has_value());
@@ -592,6 +606,61 @@ void DisplayProperties::previewPointer()
     m_pointerPreview->setPixmap(QPixmap::fromImage(f.image));
     if (frames.size() > 1)
         m_pointerTimer->start(qMax(16, f.delayMs));
+}
+
+void DisplayProperties::savePointerScheme()
+{
+    if (!m_pointers)
+        return;
+    // XP's Save Scheme dialog.
+    bool ok = false;
+    const QString suggested = m_pointers->name == QLatin1String(pointers::kDefaultScheme) ? QString() : m_pointers->name;
+    const QString name = QInputDialog::getText(this, QStringLiteral("Save Scheme"), QStringLiteral("Save this cursor scheme as:"),
+                                               QLineEdit::Normal, suggested, &ok)
+                             .trimmed();
+    if (!ok || name.isEmpty())
+        return;
+    const bool exists = QFileInfo::exists(pointers::savedSchemeFolder(name));
+    if (exists && QMessageBox::warning(this, QStringLiteral("Save Scheme"),
+                                       QStringLiteral("%1 already exists.\nDo you want to replace it?").arg(name),
+                                       QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+                      != QMessageBox::Yes)
+        return;
+    QString error;
+    const auto saved = pointers::saveScheme(*m_pointers, name, exists, &error);
+    if (!saved) {
+        QMessageBox::warning(this, QStringLiteral("Save Scheme"), error);
+        return;
+    }
+    m_pointerSchemes = pointers::schemes();
+    m_pointers = *saved;
+    fillPointerSchemes();
+    showPointers();
+    pointersChanged();
+}
+
+void DisplayProperties::deletePointerScheme()
+{
+    if (!m_pointers || m_pointers->folder.isEmpty())
+        return;
+    if (QMessageBox::question(this, QStringLiteral("Delete Scheme"),
+                              QStringLiteral("Are you sure you want to delete the scheme '%1'?").arg(m_pointers->name))
+        != QMessageBox::Yes)
+        return;
+    QString error;
+    if (!pointers::deleteScheme(*m_pointers, &error)) {
+        QMessageBox::warning(this, QStringLiteral("Delete Scheme"), error);
+        return;
+    }
+    // (What's chosen stays as it is, a scheme of its own no longer: its
+    // pointers were in the folder, so it's back to the applied ones or none.)
+    m_pointerSchemes = pointers::schemes();
+    m_pointers = m_appliedPointers && m_appliedPointers->first.folder != m_pointers->folder
+                     ? std::optional(m_appliedPointers->first)
+                     : std::nullopt;
+    fillPointerSchemes();
+    showPointers();
+    pointersChanged();
 }
 
 void DisplayProperties::pointersChanged()

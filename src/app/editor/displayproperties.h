@@ -88,6 +88,10 @@ private:
     void fillPointerSchemes();
     void showPointers();
     void previewPointer();
+    // The scheme as it's set (its customised roles too) saved as the user's
+    // own, asking before one is replaced; a saved one deleted.
+    void savePointerScheme();
+    void deletePointerScheme();
     void pointersChanged();
     bool pointersDiffer() const;
     QList<CursorFrame> pointerFrames(int role);
@@ -139,7 +143,7 @@ private:
     QListWidget *m_pointerList;
     QLabel *m_pointerPreview;
     QCheckBox *m_pointerShadowBox, *m_pointerOutlineBox;
-    QPushButton *m_pointerDefault, *m_pointerBrowse;
+    QPushButton *m_pointerDefault, *m_pointerBrowse, *m_pointerSaveAs, *m_pointerDelete;
     QTimer *m_pointerTimer;
     // Sounds
     SoundsTab *m_sounds;

@@ -142,13 +142,17 @@ QStringList xcursorNames(int role)
 
 QJsonObject Scheme::toJson() const
 {
-    return {{QStringLiteral("name"), name}, {QStringLiteral("files"), QJsonArray::fromStringList(files)}};
+    QJsonObject json{{QStringLiteral("name"), name}, {QStringLiteral("files"), QJsonArray::fromStringList(files)}};
+    if (!folder.isEmpty())
+        json.insert(QStringLiteral("folder"), folder);
+    return json;
 }
 
 Scheme Scheme::fromJson(const QJsonObject &json)
 {
     Scheme s;
     s.name = json.value(QLatin1String("name")).toString();
+    s.folder = json.value(QLatin1String("folder")).toString();
     for (const QJsonValue &v : json.value(QLatin1String("files")).toArray())
         s.files.append(v.toString());
     while (s.files.size() < RoleCount)
@@ -166,41 +170,213 @@ Scheme defaultScheme()
     return s;
 }
 
+namespace {
+
+// HKLM (or, as cursor packs have it, HKCU),"...\Control Panel\Cursors\Schemes",
+// "<name>",,"<file>,<file>,..." in an INF: each scheme's name and file names
+// (the last part of each path), in XP's registry order -- the roles' (Link
+// Select, which XP added later, last and often missing).
+QList<Scheme> schemesIn(const Inf &inf)
+{
+    QList<Scheme> out;
+    for (const QString &section : inf.sectionNames())
+        for (const QString &line : inf.lines(section)) {
+            if (!line.startsWith(QLatin1String("HKLM"), Qt::CaseInsensitive) && !line.startsWith(QLatin1String("HKCU"), Qt::CaseInsensitive))
+                continue;
+            const QStringList f = inf.fields(line);
+            if (f.size() < 5 || !f.at(1).endsWith(QLatin1String("Cursors\\Schemes"), Qt::CaseInsensitive))
+                continue;
+            Scheme s;
+            s.name = f.at(2).trimmed();
+            QString value = f.mid(4).join(QLatin1Char(','));
+            value.remove(QLatin1Char('"'));
+            for (const QString &file : value.split(QLatin1Char(',')))
+                s.files.append(file.trimmed().section(QLatin1Char('\\'), -1).toLower());
+            while (s.files.size() < RoleCount)
+                s.files.append(QString());
+            s.files = s.files.mid(0, RoleCount);
+            if (!s.name.isEmpty())
+                out.append(s);
+        }
+    return out;
+}
+
+bool fail(QString *error, const QString &message)
+{
+    if (error)
+        *error = message;
+    return false;
+}
+
+// A name as a folder's: no separators, nothing hidden.
+QString folderName(const QString &name)
+{
+    // (Quotes go, as from the name INFs carry: the folder of a scheme saved
+    // again under the name it shows is the same folder.)
+    QString out = QString(name).remove(QLatin1Char('"')).trimmed();
+    for (QChar &c : out)
+        if (c == QLatin1Char('/') || c == QLatin1Char('\\') || c.category() == QChar::Other_Control)
+            c = QLatin1Char('-');
+    while (out.startsWith(QLatin1Char('.')))
+        out.remove(0, 1);
+    return out.isEmpty() ? QStringLiteral("Scheme") : out;
+}
+
+} // namespace
+
 QList<Scheme> schemes(QString *error)
 {
-    // HKLM,"...\Control Panel\Cursors\Schemes","<name>",,"<file>,<file>,..."
-    // in XP's setup INFs, the files in XP's registry order (the roles', less
-    // Link Select, which XP added without a scheme entry).
     QMap<QString, Scheme> found;
     found.insert(QLatin1String(kDefaultScheme), defaultScheme());
     for (const char *name : {"optional.inf", "accessor.inf"}) {
         const auto bytes = media::systemFile(QLatin1String(name), error);
         if (!bytes)
             continue;
-        const Inf inf = Inf::parse(*bytes);
-        for (const QString &section : inf.sectionNames())
-            for (const QString &line : inf.lines(section)) {
-                if (!line.startsWith(QLatin1String("HKLM"), Qt::CaseInsensitive))
-                    continue;
-                const QStringList f = inf.fields(line);
-                if (f.size() < 5 || !f.at(1).endsWith(QLatin1String("Cursors\\Schemes"), Qt::CaseInsensitive))
-                    continue;
-                Scheme s;
-                s.name = f.at(2).trimmed();
-                QString value = f.mid(4).join(QLatin1Char(','));
-                value.remove(QLatin1Char('"'));
-                for (const QString &file : value.split(QLatin1Char(',')))
-                    s.files.append(file.trimmed().section(QLatin1Char('\\'), -1).toLower());
-                while (s.files.size() < RoleCount)
-                    s.files.append(QString());
-                s.files = s.files.mid(0, RoleCount);
-                if (!s.name.isEmpty())
-                    found.insert(s.name, s);
-            }
+        for (const Scheme &s : schemesIn(Inf::parse(*bytes)))
+            found.insert(s.name, s);
     }
     if (found.size() == 1 && !user32(nullptr))
         return {};   // (no XP media at all)
-    return found.values();
+    return found.values() + userSchemes();
+}
+
+QList<Scheme> userSchemes()
+{
+    QList<Scheme> out;
+    const QDir root(paths::userCursors());
+    for (const QString &dirName : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase)) {
+        const QDir dir(root.filePath(dirName));
+        // (Its files by lower-case name: INFs name them any which way.)
+        QHash<QString, QString> files;
+        for (const QString &f : dir.entryList(QDir::Files))
+            files.insert(f.toLower(), dir.filePath(f));
+        for (const QString &infName : dir.entryList({QStringLiteral("*.inf"), QStringLiteral("*.INF")}, QDir::Files)) {
+            QFile f(dir.filePath(infName));
+            if (!f.open(QIODevice::ReadOnly))
+                continue;
+            for (Scheme s : schemesIn(Inf::parse(f.readAll()))) {
+                for (QString &file : s.files)
+                    file = file.isEmpty() ? QString() : files.value(file);   // (one it hasn't got: Windows Default's)
+                s.folder = dirName;
+                out.append(s);
+            }
+        }
+    }
+    return out;
+}
+
+QString savedSchemeFolder(const QString &name)
+{
+    return paths::userCursors() + QLatin1Char('/') + folderName(name);
+}
+
+std::optional<Scheme> saveScheme(const Scheme &scheme, const QString &name, bool replace, QString *error)
+{
+    const QString dir = savedSchemeFolder(name);
+    const QString display = QString(name).remove(QLatin1Char('"')).trimmed();
+    if (display.isEmpty()) {
+        fail(error, QStringLiteral("a scheme needs a name"));
+        return std::nullopt;
+    }
+    if (QFileInfo::exists(dir) && !replace) {
+        fail(error, QStringLiteral("%1 already exists").arg(dir));
+        return std::nullopt;
+    }
+    // Built beside it, then put in its place: a scheme saved over itself
+    // reads its own files while they're copied.
+    const QString staging = dir + QLatin1String(".xplasma-new");
+    QDir(staging).removeRecursively();
+    QDir().mkpath(staging);
+    Scheme saved;
+    saved.name = display;
+    saved.folder = QFileInfo(dir).fileName();
+    QStringList names, copied;
+    QHash<QString, QString> sources;   // a role's file -> its name in the folder
+    for (int role = 0; role < RoleCount; ++role) {
+        const QString file = scheme.files.value(role);
+        if (file.isEmpty()) {
+            names << QString();
+            saved.files << QString();
+            continue;
+        }
+        std::optional<QByteArray> bytes;
+        if (QDir::isAbsolutePath(file)) {
+            QFile f(file);
+            if (f.open(QIODevice::ReadOnly))
+                bytes = f.readAll();
+        } else {
+            bytes = media::systemFile(file, error);
+        }
+        if (!bytes) {
+            QDir(staging).removeRecursively();
+            fail(error, QStringLiteral("can't read %1").arg(file));
+            return std::nullopt;
+        }
+        // Its own name (lower-case, as XP's); one file for roles sharing it,
+        // another's of the same name told apart ("2-arrow.cur").
+        QString base = sources.value(file);
+        if (base.isEmpty()) {
+            base = QFileInfo(file).fileName().toLower();
+            for (int n = 2; copied.contains(base); ++n)
+                base = QStringLiteral("%1-%2").arg(n).arg(QFileInfo(file).fileName().toLower());
+            if (!write(staging + QLatin1Char('/') + base, *bytes)) {
+                QDir(staging).removeRecursively();
+                fail(error, QStringLiteral("can't write %1").arg(staging + QLatin1Char('/') + base));
+                return std::nullopt;
+            }
+            copied << base;
+            sources.insert(file, base);
+        }
+        names << base;
+        saved.files << dir + QLatin1Char('/') + base;
+    }
+    // XP's cursor-pack INF: right-click > Install on XP copies the files to
+    // %WINDIR%\Cursors\<name> and adds the scheme.
+    QStringList paths;
+    for (const QString &n : std::as_const(names))
+        paths << (n.isEmpty() ? QString() : QStringLiteral("%10%\\%CUR_DIR%\\") + n);
+    QString inf;
+    inf += QStringLiteral("; %1 -- a cursor scheme, saved by XPlasma Properties.\r\n"
+                          "; On Windows XP: right-click this file, Install.\r\n\r\n").arg(display);
+    inf += QStringLiteral("[Version]\r\nsignature=\"$CHICAGO$\"\r\n\r\n");
+    inf += QStringLiteral("[DefaultInstall]\r\nCopyFiles = Scheme.Cur\r\nAddReg = Scheme.Reg\r\n\r\n");
+    inf += QStringLiteral("[DestinationDirs]\r\nScheme.Cur = 10,\"%CUR_DIR%\"\r\n\r\n");
+    inf += QStringLiteral("[Scheme.Reg]\r\nHKCU,\"Control Panel\\Cursors\\Schemes\",\"%SCHEME_NAME%\",,\"%1\"\r\n\r\n")
+               .arg(paths.join(QLatin1Char(',')));
+    inf += QStringLiteral("[Scheme.Cur]\r\n") + copied.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n\r\n");
+    inf += QStringLiteral("[Strings]\r\nCUR_DIR = \"Cursors\\%1\"\r\nSCHEME_NAME = \"%2\"\r\n")
+               .arg(QFileInfo(dir).fileName(), display);
+    if (!write(staging + QLatin1String("/install.inf"), inf.toUtf8())) {
+        QDir(staging).removeRecursively();
+        fail(error, QStringLiteral("can't write %1/install.inf").arg(staging));
+        return std::nullopt;
+    }
+    const QString old = dir + QLatin1String(".xplasma-old");
+    QDir(old).removeRecursively();
+    if (QFileInfo::exists(dir) && !QDir().rename(dir, old)) {
+        QDir(staging).removeRecursively();
+        fail(error, QStringLiteral("can't replace %1").arg(dir));
+        return std::nullopt;
+    }
+    if (!QDir().rename(staging, dir)) {
+        QDir().rename(old, dir);
+        fail(error, QStringLiteral("can't save %1").arg(dir));
+        return std::nullopt;
+    }
+    QDir(old).removeRecursively();
+    return saved;
+}
+
+bool deleteScheme(const Scheme &scheme, QString *error)
+{
+    if (scheme.folder.isEmpty())
+        return fail(error, QStringLiteral("%1 is one of Windows' schemes").arg(scheme.name));
+    const QFileInfo dir(paths::userCursors() + QLatin1Char('/') + scheme.folder);
+    if (dir.isSymLink() || !dir.isDir() || dir.absolutePath() != QDir(paths::userCursors()).absolutePath())
+        return fail(error, QStringLiteral("%1 isn't a saved scheme").arg(dir.filePath()));
+    if (!QDir(dir.filePath()).removeRecursively())
+        return fail(error, QStringLiteral("can't delete %1").arg(dir.filePath()));
+    return true;
 }
 
 QList<CursorFrame> frames(const Scheme &scheme, int role, QString *error)

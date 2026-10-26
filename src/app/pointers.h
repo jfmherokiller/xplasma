@@ -38,6 +38,7 @@ struct Scheme
 {
     QString name;
     QStringList files;   // RoleCount entries: an XP cursor's file name, an absolute path, or empty (Windows Default)
+    QString folder;      // the user's own (paths::userCursors()/<folder>); empty for XP's
 
     QJsonObject toJson() const;
     static Scheme fromJson(const QJsonObject &json);
@@ -47,9 +48,25 @@ struct Scheme
 inline constexpr const char *kDefaultScheme = "Windows Default";
 inline constexpr const char *kThemeId = "xplasma-pointers";
 
-// XP's schemes, by name (Windows Default among them); empty without XP media.
+// XP's schemes, by name (Windows Default among them), then the user's own;
+// empty without XP media.
 QList<Scheme> schemes(QString *error = nullptr);
 Scheme defaultScheme();
+
+// The user's own, each a folder of paths::userCursors() as XP's cursor packs
+// came: the .cur and .ani files and an INF whose AddReg names the scheme
+// (HKCU or HKLM,"Control Panel\Cursors\Schemes","<name>",,"<file>,..."), the
+// files found beside it. A pack from the web, dropped in, is one too.
+QList<Scheme> userSchemes();
+// `scheme` as one of those: its cursors copied in (XP's taken off the
+// media) and an install.inf written that XP itself could install. Replaces
+// one of that name only if told to. The scheme as saved (its files the
+// copies), or none with *error.
+std::optional<Scheme> saveScheme(const Scheme &scheme, const QString &name, bool replace = false, QString *error = nullptr);
+// Where a scheme of that name is saved (whether or not it is yet).
+QString savedSchemeFolder(const QString &name);
+// One of the user's own gone (its folder); XP's can't be.
+bool deleteScheme(const Scheme &scheme, QString *error = nullptr);
 
 // A role's cursor in a scheme (Windows Default's where it names none).
 QList<CursorFrame> frames(const Scheme &scheme, int role, QString *error = nullptr);

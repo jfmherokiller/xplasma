@@ -1325,6 +1325,63 @@ private Q_SLOTS:
         QVERIFY(!QFileInfo::exists(flatpak::overrideFile()));
     }
 
+    void pointerSchemesSaved()
+    {
+        // Saved as XP's cursor packs come: the files and an install.inf, in
+        // the user's own folder; read back, and replaced only when told to.
+        writeFile(paths::home() + QLatin1String("/in/Arrow.cur"), "arrow");
+        writeFile(paths::home() + QLatin1String("/in/wait.ani"), "wait");
+        writeFile(paths::home() + QLatin1String("/other/arrow.cur"), "other arrow");
+        pointers::Scheme s = pointers::defaultScheme();
+        s.files[pointers::Arrow] = paths::home() + QLatin1String("/in/Arrow.cur");
+        s.files[pointers::Help] = paths::home() + QLatin1String("/in/Arrow.cur");   // (one file, two roles)
+        s.files[pointers::Wait] = paths::home() + QLatin1String("/in/wait.ani");
+        s.files[pointers::Hand] = paths::home() + QLatin1String("/other/arrow.cur");   // (another of the same name)
+        QString error;
+        const auto saved = pointers::saveScheme(s, QStringLiteral("My \"Pointers\""), false, &error);
+        QVERIFY2(saved, qPrintable(error));
+        const QString dir = paths::userCursors() + QLatin1String("/My Pointers");
+        QCOMPARE(pointers::savedSchemeFolder(QStringLiteral("My \"Pointers\"")), dir);
+        QCOMPARE(QDir(dir).entryList(QDir::Files, QDir::Name),
+                 (QStringList{QStringLiteral("2-arrow.cur"), QStringLiteral("arrow.cur"), QStringLiteral("install.inf"), QStringLiteral("wait.ani")}));
+        const QByteArray inf = readFile(dir + QLatin1String("/install.inf"));
+        QVERIFY(inf.contains("HKCU,\"Control Panel\\Cursors\\Schemes\",\"%SCHEME_NAME%\",,\"%10%\\%CUR_DIR%\\arrow.cur,%10%\\%CUR_DIR%\\arrow.cur,,%10%\\%CUR_DIR%\\wait.ani,"));
+        QVERIFY(!pointers::saveScheme(s, QStringLiteral("My \"Pointers\""), false, &error));
+        QVERIFY(error.contains(QLatin1String("exists")));
+
+        // A pack from the web, dropped in: its own INF's way of naming things.
+        writeFile(paths::userCursors() + QLatin1String("/Pack/POINTER.CUR"), "pack arrow");
+        writeFile(paths::userCursors() + QLatin1String("/Pack/Install.INF"),
+                  "[Scheme.Reg]\r\nHKCU,\"Control Panel\\Cursors\\Schemes\",\"%SCHEME_NAME%\",,\"%10%\\%CUR_DIR%\\%pointer%,,,,\"\r\n"
+                  "[Strings]\r\nCUR_DIR = \"Cursors\\Pack\"\r\nSCHEME_NAME = \"Shiny Pack\"\r\npointer = \"pointer.cur\"\r\n");
+        const QList<pointers::Scheme> mine = pointers::userSchemes();
+        QCOMPARE(mine.size(), 2);
+        const pointers::Scheme &a = mine.at(0), &b = mine.at(1);
+        QCOMPARE(a.name, QStringLiteral("My Pointers"));
+        QCOMPARE(a.folder, QStringLiteral("My Pointers"));
+        QCOMPARE(readFile(a.files[pointers::Arrow]), QByteArray("arrow"));
+        QCOMPARE(a.files[pointers::Help], a.files[pointers::Arrow]);
+        QCOMPARE(readFile(a.files[pointers::Hand]), QByteArray("other arrow"));
+        QVERIFY(a.files[pointers::IBeam].isEmpty());   // (Windows Default's)
+        QCOMPARE(a.files, saved->files);
+        QCOMPARE(b.name, QStringLiteral("Shiny Pack"));
+        QCOMPARE(readFile(b.files[pointers::Arrow]), QByteArray("pack arrow"));
+
+        // Saved over itself (its files its own): still all there.
+        QVERIFY2(pointers::saveScheme(a, a.name, true, &error), qPrintable(error));
+        QCOMPARE(readFile(pointers::userSchemes().at(0).files[pointers::Wait]), QByteArray("wait"));
+        QVERIFY(!QFileInfo::exists(dir + QLatin1String(".xplasma-new")) && !QFileInfo::exists(dir + QLatin1String(".xplasma-old")));
+
+        // Deleted: the user's own only.
+        QVERIFY(!pointers::deleteScheme(pointers::defaultScheme(), &error));
+        QVERIFY(pointers::deleteScheme(a, &error));
+        QVERIFY(!QFileInfo::exists(dir));
+        QStringList left;
+        for (const pointers::Scheme &x : pointers::userSchemes())
+            left << x.folder + QLatin1Char(':') + x.name;
+        QCOMPARE(left.join(QLatin1Char('|')), QStringLiteral("Pack:Shiny Pack"));
+    }
+
     void startButtonExtrasApplied()
     {
         // Extras... applied alone: the button redrawn with the user's label
