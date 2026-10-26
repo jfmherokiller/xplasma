@@ -17,12 +17,16 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QFileInfo>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QMessageBox>
 #include <QStandardPaths>
 #include <QTextStream>
+#include <QTimer>
 #include <QWidget>
+
+#include <functional>
 
 namespace {
 
@@ -34,37 +38,43 @@ QString instanceName(const QString &which)
     return QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + QLatin1String("/xplasma-edit-") + which;
 }
 
-bool raiseRunning(const QString &which)
+// (After the token, a line for each file it's to open.)
+bool raiseRunning(const QString &which, const QStringList &files = {})
 {
     QLocalSocket socket;
     socket.connectToServer(instanceName(which));
     if (!socket.waitForConnected(500))
         return false;
     socket.write(qgetenv("XDG_ACTIVATION_TOKEN") + '\n');
+    for (const QString &f : files)
+        socket.write(QFileInfo(f).absoluteFilePath().toUtf8() + '\n');
     socket.waitForBytesWritten(500);
     socket.disconnectFromServer();
     return true;
 }
 
-void serveInstance(const QString &which, QWidget *window)
+void serveInstance(const QString &which, QWidget *window, const std::function<void(const QString &)> &open = {})
 {
     auto *server = new QLocalServer(window);
     if (!server->listen(instanceName(which))) {
         QLocalServer::removeServer(instanceName(which));   // (left by one that crashed)
         server->listen(instanceName(which));
     }
-    QObject::connect(server, &QLocalServer::newConnection, window, [server, window] {
+    QObject::connect(server, &QLocalServer::newConnection, window, [server, window, open] {
         QLocalSocket *peer = server->nextPendingConnection();
         QObject::connect(peer, &QLocalSocket::disconnected, peer, &QObject::deleteLater);
-        QObject::connect(peer, &QLocalSocket::readyRead, window, [peer, window] {
-            if (!peer->canReadLine())
-                return;
-            const QByteArray token = peer->readLine().trimmed();
+        // (Read when it's all sent: the token, then any files.)
+        QObject::connect(peer, &QLocalSocket::disconnected, window, [peer, window, open] {
+            const QList<QByteArray> lines = peer->readAll().split('\n');
+            const QByteArray token = lines.value(0).trimmed();
             if (!token.isEmpty())
                 qputenv("XDG_ACTIVATION_TOKEN", token);   // (Qt's Wayland activation takes it from here)
             window->showNormal();
             window->raise();
             window->activateWindow();
+            for (const QByteArray &line : lines.mid(1))
+                if (!line.trimmed().isEmpty() && open)
+                    open(QString::fromUtf8(line.trimmed()));
         });
     });
 }
@@ -107,6 +117,7 @@ int main(int argc, char **argv)
     parser.addOption(checkUpdates);
     const QCommandLineOption now(QStringLiteral("now"), QStringLiteral("With --check-updates: check even if checked today."));
     parser.addOption(now);
+    parser.addPositionalArgument(QStringLiteral("themepack"), QStringLiteral("Theme packs to add to your themes."), QStringLiteral("[themepack...]"));
     parser.process(app);
     if (parser.isSet(checkUpdates) && parser.isSet(screenshots))
         return xpl::editor::saveUpdateScreenshot(parser.value(screenshots)) ? 0 : 1;
@@ -139,16 +150,20 @@ int main(int argc, char **argv)
         return 1;
     for (const QString &line : xpl::adoptLegacy())
         QTextStream(stderr) << line << '\n';
-    if (!parser.isSet(screenshots) && raiseRunning(QStringLiteral("display")))
+    // (Theme packs to open, as Dolphin hands them over.)
+    const QStringList packs = parser.positionalArguments();
+    if (!parser.isSet(screenshots) && raiseRunning(QStringLiteral("display"), packs))
         return 0;
     xpl::editor::DisplayProperties dialog;
     if (parser.isSet(screenshots))
         return dialog.saveScreenshots(parser.value(screenshots)) ? 0 : 1;
     if (parser.isSet(soundsOption))
         dialog.showTab(QStringLiteral("Sounds"));
-    serveInstance(QStringLiteral("display"), &dialog);
+    serveInstance(QStringLiteral("display"), &dialog, [&dialog](const QString &pack) { dialog.openThemePack(pack); });
     dialog.show();
     if (parser.isSet(reapplyOption))
         dialog.reapply();
+    for (const QString &pack : packs)
+        QTimer::singleShot(0, &dialog, [&dialog, pack] { dialog.openThemePack(QFileInfo(pack).absoluteFilePath()); });
     return app.exec();
 }

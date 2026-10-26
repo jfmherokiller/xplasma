@@ -415,6 +415,24 @@ ThemeBundle Library::bundle(const ThemeFile &file, const QString &path)
         b.adjust.tint = TintSpec::parse(file.value(u"XPlasma", u"Tint")).value_or(TintSpec());
         b.adjust.overrides = Overrides::parse(file.value(u"XPlasma", u"Overrides")).value_or(Overrides());
     }
+    // Pointers: XP's own as their file names (taken off the media when
+    // drawn), anything else found as files (a pack's beside it).
+    const QString cursors = QStringLiteral("Control Panel\\Cursors");
+    if (file.sections().contains(cursors, Qt::CaseInsensitive)) {
+        b.cursorScheme = file.value(cursors, u"DefaultValue");
+        for (const QString &key : presets::cursorKeys()) {
+            const QString value = file.value(cursors, key).trimmed();
+            const QString name = QString(value).replace(QLatin1Char('/'), QLatin1Char('\\')).section(QLatin1Char('\\'), -1).toLower();
+            if (value.isEmpty())
+                b.cursors << QString();
+            else if (value.contains(QLatin1String("%SystemRoot%"), Qt::CaseInsensitive) || value.contains(QLatin1String("%WINDIR%"), Qt::CaseInsensitive))
+                b.cursors << name;
+            else if (const QString found = resolveAsset(path, value, {paths::userCursors()}); !found.isEmpty())
+                b.cursors << found;
+            else
+                b.cursors << name;   // (perhaps XP's, by name alone)
+        }
+    }
     return b;
 }
 
@@ -796,6 +814,19 @@ bool save(const Preset &preset, QString *path, QString *error, bool replace)
         else
             file.setValue(u"XPlasma", key, value);
     }
+    // Its pointers, as XP's own .theme files name them: XP's cursors under
+    // %SystemRoot%\cursors, anything else by its path.
+    if (!preset.cursors.isEmpty()) {
+        const QString section = QStringLiteral("Control Panel\\Cursors");
+        file.removeSection(section);
+        const QStringList keys = cursorKeys();
+        for (int i = 0; i < keys.size(); ++i) {
+            const QString f = preset.cursors.value(i);
+            file.setValue(section, keys.at(i),
+                          f.isEmpty() ? QString() : QDir::isAbsolutePath(f) ? f : QStringLiteral("%SystemRoot%\\cursors\\") + f);
+        }
+        file.setValue(section, u"DefaultValue", preset.cursorScheme);
+    }
     const Desktop &d = preset.desktop;
     file.setValue(u"Control Panel\\Colors", u"Background",
                   QStringLiteral("%1 %2 %3").arg(d.colour.red()).arg(d.colour.green()).arg(d.colour.blue()));
@@ -822,6 +853,14 @@ bool save(const Preset &preset, QString *path, QString *error, bool replace)
     return true;
 }
 
+QStringList cursorKeys()
+{
+    return {QStringLiteral("Arrow"),    QStringLiteral("Help"),     QStringLiteral("AppStarting"), QStringLiteral("Wait"),
+            QStringLiteral("Crosshair"), QStringLiteral("IBeam"),    QStringLiteral("NWPen"),       QStringLiteral("No"),
+            QStringLiteral("SizeNS"),   QStringLiteral("SizeWE"),   QStringLiteral("SizeNWSE"),    QStringLiteral("SizeNESW"),
+            QStringLiteral("SizeAll"),  QStringLiteral("UpArrow"),  QStringLiteral("Hand")};
+}
+
 QString savedPath(const QString &name)
 {
     return savedDir() + QLatin1Char('/') + slug(name) + QLatin1String(".theme");
@@ -829,8 +868,11 @@ QString savedPath(const QString &name)
 
 bool owned(const QString &path)
 {
+    // (Saved here, or a pack opened into a folder of its own here.)
     const QFileInfo fi(path);
-    if (fi.isSymLink() || fi.absolutePath() != QDir(savedDir()).absolutePath()
+    const QString saved = QDir(savedDir()).absolutePath();
+    const bool inPack = QFileInfo(fi.absolutePath()).absolutePath() == saved;
+    if (fi.isSymLink() || (fi.absolutePath() != saved && !inPack)
         || fi.suffix().compare(QLatin1String("theme"), Qt::CaseInsensitive) != 0)
         return false;
     const auto file = ThemeFile::load(path);

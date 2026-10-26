@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/archive.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -463,6 +464,83 @@ std::optional<QByteArray> expandCabinet(const QByteArray &cab, QString *error)
     if (!file)
         return std::nullopt;
     return file->second;
+}
+
+std::optional<QByteArray> writeCabinet(const QList<std::pair<QString, QByteArray>> &files, QString *error)
+{
+    // [MS-CAB]: a CFHEADER, one CFFOLDER (stored, typeCompress 0), a CFFILE
+    // per file, then the folder's bytes -- every file's, one after another --
+    // in CFDATA blocks of at most 32 KiB, checksums left 0 (none).
+    constexpr qint64 kBlock = 32768;
+    if (files.size() > 0xffff) {
+        fail(error, QStringLiteral("a cabinet holds at most 65535 files"));
+        return std::nullopt;
+    }
+    QByteArray names;   // the CFFILE entries
+    QByteArray folderBytes;
+    const QDateTime now = QDateTime::currentDateTime();
+    const quint16 dosDate = quint16(((now.date().year() - 1980) << 9) | (now.date().month() << 5) | now.date().day());
+    const quint16 dosTime = quint16((now.time().hour() << 11) | (now.time().minute() << 5) | (now.time().second() / 2));
+    auto u16 = [](QByteArray &b, quint16 v) {
+        const quint16 le = qToLittleEndian(v);
+        b.append(reinterpret_cast<const char *>(&le), 2);
+    };
+    auto u32 = [](QByteArray &b, quint32 v) {
+        const quint32 le = qToLittleEndian(v);
+        b.append(reinterpret_cast<const char *>(&le), 4);
+    };
+    for (const auto &[path, bytes] : files) {
+        if (folderBytes.size() + bytes.size() > 0x7fffffffLL) {
+            fail(error, QStringLiteral("a cabinet holds at most 2 GB"));
+            return std::nullopt;
+        }
+        const QByteArray name = QString(path).replace(QLatin1Char('/'), QLatin1Char('\\')).toUtf8();
+        bool ascii = true;
+        for (const char c : name)
+            ascii &= uchar(c) < 0x80;
+        u32(names, quint32(bytes.size()));         // cbFile
+        u32(names, quint32(folderBytes.size()));   // uoffFolderStart
+        u16(names, 0);                             // iFolder
+        u16(names, dosDate);
+        u16(names, dosTime);
+        u16(names, quint16(0x20 | (ascii ? 0 : 0x80)));   // _A_ARCH, and _A_NAME_IS_UTF
+        names.append(name).append('\0');
+        folderBytes.append(bytes);
+    }
+    const int blocks = int((folderBytes.size() + kBlock - 1) / kBlock);
+    if (blocks > 0xffff) {
+        fail(error, QStringLiteral("too much for one cabinet folder"));
+        return std::nullopt;
+    }
+    constexpr int kHeader = 36, kFolder = 8;
+    const quint32 filesAt = kHeader + kFolder;
+    const quint32 dataAt = filesAt + quint32(names.size());
+    const quint32 total = dataAt + quint32(blocks) * 8 + quint32(folderBytes.size());
+    QByteArray out;
+    out.append("MSCF", 4);
+    u32(out, 0);
+    u32(out, total);       // cbCabinet
+    u32(out, 0);
+    u32(out, filesAt);     // coffFiles
+    u32(out, 0);
+    out.append(char(3)).append(char(1));   // version 1.3
+    u16(out, 1);                           // cFolders
+    u16(out, quint16(files.size()));       // cFiles
+    u16(out, 0);                           // flags
+    u16(out, 0x5850);                      // setID ("PX")
+    u16(out, 0);                           // iCabinet
+    u32(out, dataAt);                      // CFFOLDER: coffCabStart
+    u16(out, quint16(blocks));             //           cCFData
+    u16(out, 0);                           //           typeCompress: none
+    out.append(names);
+    for (qint64 at = 0; at < folderBytes.size(); at += kBlock) {
+        const qint64 n = qMin(kBlock, folderBytes.size() - at);
+        u32(out, 0);                       // csum: none
+        u16(out, quint16(n));              // cbData
+        u16(out, quint16(n));              // cbUncomp
+        out.append(folderBytes.constData() + at, n);
+    }
+    return out;
 }
 
 } // namespace xpl::archive

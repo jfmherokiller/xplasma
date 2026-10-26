@@ -11,6 +11,7 @@
 #include "app/paths.h"
 #include "app/session.h"
 #include "app/state.h"
+#include "app/themepack.h"
 #include "core/config.h"
 #include "core/themefile.h"
 
@@ -321,17 +322,29 @@ QWidget *DisplayProperties::themesTab()
     blurb->setWordWrap(true);
     layout->addWidget(blurb);
     layout->addWidget(new QLabel(QStringLiteral("Theme:")));
-    auto *row = new QHBoxLayout;
+    // The theme on a row of its own, its buttons under it (the user's
+    // layout: room for Export beside XP's two).
     m_themes = new QComboBox;
     m_themes->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_themes->setMinimumContentsLength(1);
-    row->addWidget(m_themes, 1);
+    layout->addWidget(m_themes);
+    auto *row = new QHBoxLayout;
     auto *saveAsButton = new QPushButton(QStringLiteral("Save As..."));
     m_delete = new QPushButton(QStringLiteral("Delete"));
     m_delete->setEnabled(false);   // (a theme of the user's own shown: showBundle)
+    m_export = new QPushButton(QStringLiteral("Export"));
+    m_export->setToolTip(QStringLiteral("Save this theme as one file, with its background and pointers, to share."));
+    m_export->setEnabled(false);   // (a theme chosen: showBundle)
+    auto *openButton = new QPushButton(QStringLiteral("Open..."));
+    openButton->setToolTip(QStringLiteral("Add a theme pack (.themepack) to your themes."));
     row->addWidget(saveAsButton);
     row->addWidget(m_delete);
+    row->addWidget(m_export);
+    row->addStretch(1);
+    row->addWidget(openButton);
     layout->addLayout(row);
+    connect(m_export, &QPushButton::clicked, this, &DisplayProperties::exportTheme);
+    connect(openButton, &QPushButton::clicked, this, [this] { openThemePack(QString()); });
     layout->addWidget(new QLabel(QStringLiteral("Sample:")));
     m_themeSample = sampleBox(preview::kThemesSize);
     layout->addWidget(m_themeSample, 0, Qt::AlignHCenter);
@@ -870,8 +883,24 @@ void DisplayProperties::showBundle(const ThemeBundle &b)
         if (m_position->itemData(i).toInt() == b.fill.value_or(0))
             m_position->setCurrentIndex(i);
     m_desktopColour->setColour(colours.colour(u"Background"));
+    // Its pointers, when it names them (as XP's own themes do).
+    if (!b.cursors.isEmpty() && !m_pointerSchemes.isEmpty()) {
+        pointers::Scheme s;
+        s.name = b.cursorScheme.isEmpty() ? b.label : b.cursorScheme;
+        s.files = b.cursors;
+        while (s.files.size() < pointers::RoleCount)
+            s.files << QString();
+        // (One of the user's own, if it's that one: then it can be deleted.)
+        for (const pointers::Scheme &known : std::as_const(m_pointerSchemes))
+            if (known == s)
+                s.folder = known.folder;
+        m_pointers = s;
+        fillPointerSchemes();
+        showPointers();
+    }
     m_loading = false;
     m_delete->setEnabled(presets::owned(b.path));
+    m_export->setEnabled(b.path.endsWith(QLatin1String(".theme"), Qt::CaseInsensitive));
     renderThemes();
     renderDesktop();
     renderAppearance();
@@ -992,6 +1021,11 @@ void DisplayProperties::saveAs()
     }
     const Wallpaper w = wallpaper();
     p.desktop = presets::Desktop{w.image, w.fill.value_or(2), w.colour};
+    // Its pointers, as the Pointers tab has them (none chosen: none named).
+    if (m_pointers) {
+        p.cursorScheme = m_pointers->name;
+        p.cursors = m_pointers->files;
+    }
     if (m_themeFile.endsWith(QLatin1String(".theme"), Qt::CaseInsensitive))
         p.base = m_themeFile;
     // Already saved under that name: replaced only if the user says so.
@@ -1011,7 +1045,62 @@ void DisplayProperties::saveAs()
     m_themes->setCurrentIndex(m_themes->findData(path));
     m_themeFile = path;
     m_delete->setEnabled(true);
+    m_export->setEnabled(true);
     updateApply();
+}
+
+void DisplayProperties::exportTheme()
+{
+    const QString path = m_themes->currentData().toString();
+    if (path.isEmpty())
+        return;
+    // (A theme changed since it was chosen goes as it's saved: Save As first.)
+    const QString suggested = QDir(paths::documents()).filePath(m_themes->currentText() + QLatin1String(themepack::kSuffix));
+    QString out = QFileDialog::getSaveFileName(this, QStringLiteral("Export Theme"), suggested,
+                                               QStringLiteral("Theme packs (*.themepack)"));
+    if (out.isEmpty())
+        return;
+    if (!out.endsWith(QLatin1String(themepack::kSuffix), Qt::CaseInsensitive))
+        out += QLatin1String(themepack::kSuffix);
+    QString error;
+    if (!themepack::write(path, out, &error))
+        QMessageBox::warning(this, QStringLiteral("Export Theme"), error);
+}
+
+void DisplayProperties::openThemePack(const QString &given)
+{
+    QString pack = given;
+    if (pack.isEmpty())
+        pack = QFileDialog::getOpenFileName(this, QStringLiteral("Open Theme"), paths::documents(),
+                                            QStringLiteral("Theme packs (*.themepack *.deskthemepack)"));
+    if (pack.isEmpty())
+        return;
+    QString error;
+    const auto name = themepack::name(pack, &error);
+    if (!name) {
+        QMessageBox::warning(this, QStringLiteral("Open Theme"), error);
+        return;
+    }
+    const bool exists = QFileInfo::exists(themepack::installFolder(*name));
+    if (exists && QMessageBox::warning(this, QStringLiteral("Open Theme"),
+                                       QStringLiteral("%1 already exists.\nDo you want to replace it?").arg(*name),
+                                       QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+                      != QMessageBox::Yes)
+        return;
+    const auto installed = themepack::install(pack, exists, &error);
+    if (!installed) {
+        QMessageBox::warning(this, QStringLiteral("Open Theme"), error);
+        return;
+    }
+    // In the list (its style too, a fan style it carries), and chosen
+    // (Apply puts it on).
+    loadLibrary();
+    fillStyles();
+    m_tabs->setCurrentIndex(0);
+    if (const int i = m_themes->findData(*installed); i >= 0) {
+        m_themes->setCurrentIndex(i);
+        themePicked(i);
+    }
 }
 
 void DisplayProperties::deleteTheme()
@@ -1025,7 +1114,12 @@ void DisplayProperties::deleteTheme()
     if (QMessageBox::question(this, QStringLiteral("Delete"), QStringLiteral("Delete the saved theme \"%1\"?").arg(m_themes->currentText()))
         != QMessageBox::Yes)
         return;
-    QFile::remove(path);
+    // (A pack opened here is a folder of its own: it goes whole.)
+    const QFileInfo theme(path);
+    if (QDir(theme.absolutePath()) != QDir(paths::userThemes()))
+        QDir(theme.absolutePath()).removeRecursively();
+    else
+        QFile::remove(path);
     m_library = Library::scan();
     fillThemes();
     // (None chosen, rather than whichever is first: what's set stays as it
@@ -1033,6 +1127,7 @@ void DisplayProperties::deleteTheme()
     m_themes->setCurrentIndex(-1);
     m_themeFile.clear();
     m_delete->setEnabled(false);
+    m_export->setEnabled(false);
     renderThemes();
     updateApply();
 }

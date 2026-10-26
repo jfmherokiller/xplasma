@@ -67,6 +67,12 @@ for desktop in "$from"/share/applications/*.desktop; do
   sed "s|^Exec=xplasma-|Exec=$prefix/bin/xplasma-|" "$desktop" > "$prefix/share/applications/${desktop##*/}"
 done
 command -v update-desktop-database >/dev/null && update-desktop-database -q "$prefix/share/applications" || true
+# The .themepack file type, so XPlasma Properties opens them.
+if [ -f "$from/share/mime/packages/fyi.hotsocket.xplasma.themepack.xml" ]; then
+  mkdir -p "$prefix/share/mime/packages"
+  cp "$from/share/mime/packages/fyi.hotsocket.xplasma.themepack.xml" "$prefix/share/mime/packages/"
+  command -v update-mime-database >/dev/null && update-mime-database "$prefix/share/mime" || true
+fi
 # What runs at login: the update check (XP's globe when a newer XPlasma is
 # out), and XP's text kept to the display's scale.
 mkdir -p "$HOME/.config/autostart"

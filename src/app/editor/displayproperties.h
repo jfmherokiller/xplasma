@@ -76,6 +76,13 @@ private:
     void openAdvanced();
     void openExtras();
     void saveAs();
+    // The chosen theme as a .themepack (themepack.h), to share; a pack
+    // opened into the user's themes (asked for one when `pack` is empty),
+    // and chosen.
+    void exportTheme();
+public:
+    void openThemePack(const QString &pack);
+private:
     void deleteTheme();
     bool apply();
     void updateApply();
@@ -127,7 +134,7 @@ private:
     QPushButton *m_apply;
     // Themes
     QComboBox *m_themes;
-    QPushButton *m_delete;
+    QPushButton *m_delete, *m_export;
     QLabel *m_themeSample;
     // Desktop
     QLabel *m_desktopSample;

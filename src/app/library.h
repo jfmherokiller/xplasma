@@ -85,6 +85,11 @@ struct ThemeBundle
     QString wallpaper;      // found, or empty
     std::optional<int> fill;   // Plasma's FillMode for its WallpaperStyle, if it says
     Adjustments adjust;        // XPlasma's own, for its style ([XPlasma] Tint=, Overrides=)
+    // Its pointers ([Control Panel\Cursors]), if it names any: the scheme's
+    // name and a file per role in pointers::Role order -- an XP cursor's file
+    // name, an absolute path, or empty (Windows Default's).
+    QString cursorScheme;
+    QStringList cursors;
     bool classic() const { return style.isEmpty() && styleMissing.isEmpty(); }
     QJsonObject toJson() const;
 };
@@ -163,7 +168,13 @@ struct Preset
     Desktop desktop;
     QString base;            // a .theme to start from (its icons, sounds...), optional
     Adjustments adjust;      // a visual style's (Advanced): [XPlasma] Tint= and Overrides=
+    // Pointers, as ThemeBundle's (empty `cursors`: none named, the base's kept).
+    QString cursorScheme;
+    QStringList cursors;
 };
+
+// [Control Panel\Cursors]'s keys, in pointers::Role order.
+QStringList cursorKeys();
 
 // paths::userThemes()/<name>.theme; replaces a file there only if told to.
 bool save(const Preset &preset, QString *path = nullptr, QString *error = nullptr, bool replace = false);

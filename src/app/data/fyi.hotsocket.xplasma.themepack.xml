@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Windows theme packs: a cabinet of a .theme and what it uses. XPlasma
+     Properties opens them into the user's themes. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-windows-themepack">
+    <sub-class-of type="application/vnd.ms-cab-compressed"/>
+    <comment>Windows theme pack</comment>
+    <icon name="preferences-desktop-theme"/>
+    <glob pattern="*.themepack"/>
+    <glob pattern="*.deskthemepack"/>
+  </mime-type>
+</mime-info>

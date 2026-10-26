@@ -51,4 +51,9 @@ std::optional<QByteArray> expandCabinet(const QByteArray &cab, QString *error = 
 // ...and the name it had ("bliss.jpg" out of BLISS.JP_).
 std::optional<std::pair<QString, QByteArray>> expandCabinetFile(const QByteArray &cab, QString *error = nullptr);
 
+// A Microsoft cabinet of `files` (each its path in it, '/'-separated, and its
+// bytes), stored rather than compressed -- what Windows' own .themepack
+// files are, and what every CAB reader takes. Up to 65535 files.
+std::optional<QByteArray> writeCabinet(const QList<std::pair<QString, QByteArray>> &files, QString *error = nullptr);
+
 } // namespace xpl::archive

@@ -74,9 +74,19 @@ const char *const kAutostart[] = {"fyi.hotsocket.xplasma.updates.desktop", "fyi.
 // Desktop entries earlier XPlasmas installed, gone since: removed on install.
 const char *const kRetiredEntries[] = {"fyi.hotsocket.xplasma.sounds.desktop"};   // (now XPlasma Properties' Sounds tab)
 
+// The .themepack file type (shared-mime-info), so XPlasma Properties opens them.
+const char *const kMimePackage = "share/mime/packages/fyi.hotsocket.xplasma.themepack.xml";
+
 QString autostartDir()
 {
     return paths::config() + QLatin1String("/autostart");
+}
+
+// The prefix's MIME database rebuilt, from what's in its packages/.
+void updateMime(const QString &prefix)
+{
+    if (const QString tool = QStandardPaths::findExecutable(QStringLiteral("update-mime-database")); !tool.isEmpty())
+        QProcess::execute(tool, {prefix + QLatin1String("/share/mime")});
 }
 
 } // namespace
@@ -124,7 +134,8 @@ QStringList installedPaths()
     out << QStringLiteral("lib/xplasma") << QStringLiteral("share/applications/fyi.hotsocket.xplasma.desktop")
         << QStringLiteral("share/applications/fyi.hotsocket.xplasma.datetime.desktop")
         << QStringLiteral("share/applications/fyi.hotsocket.xplasma.power.desktop")
-        << QStringLiteral("share/applications/fyi.hotsocket.xplasma.service.desktop") << QStringLiteral("share/licenses/xplasma");
+        << QStringLiteral("share/applications/fyi.hotsocket.xplasma.service.desktop") << QStringLiteral("share/licenses/xplasma")
+        << QLatin1String(kMimePackage);
     for (const char *name : kRetiredEntries)
         out << QLatin1String("share/applications/") + QLatin1String(name);
     return out;
@@ -190,6 +201,12 @@ bool installFiles(const QString &package, const QString &prefix, const Progress 
     // (and what runs at login: the update check, the text's scale)
     if (!entries(package + QLatin1String("/share/xplasma/autostart"), autostartDir()))
         return false;
+    // (.themepack files: XPlasma Properties opens them)
+    if (const QString rel = QLatin1Char('/') + QLatin1String(kMimePackage); QFileInfo::exists(package + rel)) {
+        if (!copyFile(package + rel, prefix + rel, error))
+            return false;
+        updateMime(prefix);
+    }
     if (const QString tool = QStandardPaths::findExecutable(QStringLiteral("update-desktop-database")); !tool.isEmpty())
         QProcess::execute(tool, {QStringLiteral("-q"), apps});
     State state = State::load();
@@ -217,6 +234,7 @@ void removeFiles(const QString &prefix, bool extracted, bool downloads, const Pr
     }
     if (const QString tool = QStandardPaths::findExecutable(QStringLiteral("update-desktop-database")); !tool.isEmpty())
         QProcess::execute(tool, {QStringLiteral("-q"), prefix + QLatin1String("/share/applications")});
+    updateMime(prefix);
     if (downloads) {
         say(QStringLiteral("Removing the downloaded Windows XP CD image and theme packs"));
         QDir(paths::downloads()).removeRecursively();

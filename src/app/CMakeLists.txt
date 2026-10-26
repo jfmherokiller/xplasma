@@ -32,6 +32,7 @@ add_library(xplasma-app STATIC
   archive.cpp
   hivedef.cpp
   library.cpp
+  themepack.cpp
   look.cpp
   package.cpp
   forksources.cpp
@@ -156,6 +157,7 @@ install(FILES data/fyi.hotsocket.xplasma.desktop data/fyi.hotsocket.xplasma.date
               data/fyi.hotsocket.xplasma.power.desktop data/fyi.hotsocket.xplasma.service.desktop DESTINATION share/applications)
 # (run at login: installed into ~/.config/autostart by Setup and install.sh)
 install(FILES data/fyi.hotsocket.xplasma.updates.desktop data/fyi.hotsocket.xplasma.text.desktop DESTINATION share/xplasma/autostart)
+install(FILES data/fyi.hotsocket.xplasma.themepack.xml DESTINATION share/mime/packages)
 # (the licence and the third-party notices, with the programs)
 install(FILES ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/THIRD-PARTY-NOTICES DESTINATION share/licenses/xplasma)
 

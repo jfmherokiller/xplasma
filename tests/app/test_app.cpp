@@ -34,6 +34,7 @@
 #include "app/paths.h"
 #include "app/qttarget.h"
 #include "app/state.h"
+#include "app/themepack.h"
 #include "app/xptext.h"
 #include "core/config.h"
 #include "core/themefile.h"
@@ -1323,6 +1324,96 @@ private Q_SLOTS:
         QVERIFY(!state.settings.contains(QStringLiteral("previousGtkTheme")));
         QVERIFY(!QFileInfo::exists(flatpak::gtkExtensionRoot(gtk::themeName(*luna))));
         QVERIFY(!QFileInfo::exists(flatpak::overrideFile()));
+    }
+
+    void cabinetsWritten()
+    {
+        // Stored cabinets, read back by libarchive (as Windows would):
+        // across 32 KiB blocks, folders, and a name beyond ASCII.
+        QByteArray big(100000, 'x');
+        for (int i = 0; i < big.size(); ++i)
+            big[i] = char(i * 7);
+        const QList<std::pair<QString, QByteArray>> files{{QStringLiteral("Name.theme"), "[Theme]\r\n"},
+                                                          {QStringLiteral("DesktopBackground/big.bin"), big},
+                                                          {QStringLiteral("Cursors/Ünïcode.cur"), "cur"},
+                                                          {QStringLiteral("empty.txt"), QByteArray()}};
+        QString error;
+        const auto cab = xpl::archive::writeCabinet(files, &error);
+        QVERIFY2(cab, qPrintable(error));
+        QVERIFY(cab->startsWith("MSCF"));
+        const QString file = paths::home() + QLatin1String("/test.cab");
+        writeFile(file, *cab);
+        const auto entries = xpl::archive::list(file, &error);
+        QVERIFY2(entries, qPrintable(error));
+        QStringList names;
+        for (const xpl::archive::Entry &e : *entries)
+            names << e.path;
+        QCOMPARE(names, (QStringList{QStringLiteral("Name.theme"), QStringLiteral("DesktopBackground/big.bin"),
+                                     QStringLiteral("Cursors/Ünïcode.cur"), QStringLiteral("empty.txt")}));
+        for (const auto &[path, bytes] : files)
+            QCOMPARE(xpl::archive::read(file, path, &error).value_or(QByteArray("unread")), bytes);
+    }
+
+    void themePacks()
+    {
+        // A theme with what it uses -- the user's own background, a fan
+        // style, pointers of their own and one of XP's -- packed, then opened
+        // back as a theme of its own folder.
+        const QString fan = paths::userThemes() + QLatin1String("/Fan");
+        writeFile(fan + QLatin1String("/Fan.msstyles"), "MZ-fan");
+        writeFile(fan + QLatin1String("/Shell/NormalColor/shellstyle.dll"), "MZ-shell");
+        writeFile(paths::home() + QLatin1String("/Pictures/sunset.png"), "sunset");
+        writeFile(paths::home() + QLatin1String("/in/arrow.cur"), "arrow");
+        presets::Preset p;
+        p.name = QStringLiteral("Evening Tide");
+        p.style = fan + QLatin1String("/Fan.msstyles");
+        p.desktop.wallpaper = paths::home() + QLatin1String("/Pictures/sunset.png");
+        p.cursorScheme = QStringLiteral("Tide Pointers");
+        p.cursors = QStringList(15, QString());
+        p.cursors[0] = paths::home() + QLatin1String("/in/arrow.cur");
+        p.cursors[1] = QStringLiteral("help_m.cur");   // (XP's)
+        QString theme, error;
+        QVERIFY2(presets::save(p, &theme, &error), qPrintable(error));
+        const ThemeBundle saved = Library::bundle(theme);
+        QCOMPARE(saved.cursorScheme, QStringLiteral("Tide Pointers"));
+        QCOMPARE(saved.cursors.value(0), p.cursors[0]);
+        QCOMPARE(saved.cursors.value(1), QStringLiteral("help_m.cur"));
+
+        const QString pack = paths::home() + QLatin1String("/Evening Tide.themepack");
+        QVERIFY2(themepack::write(theme, pack, &error), qPrintable(error));
+        const auto entries = xpl::archive::list(pack, &error);
+        QVERIFY2(entries, qPrintable(error));
+        QStringList names;
+        for (const xpl::archive::Entry &e : *entries)
+            names << e.path;
+        names.sort();
+        QCOMPARE(names, (QStringList{QStringLiteral("Cursors/arrow.cur"), QStringLiteral("DesktopBackground/sunset.png"),
+                                     QStringLiteral("Evening Tide.theme"), QStringLiteral("VisualStyles/Fan/Fan.msstyles"),
+                                     QStringLiteral("VisualStyles/Fan/Shell/NormalColor/shellstyle.dll")}));
+        const ThemeFile packed = ThemeFile::fromBytes(*xpl::archive::read(pack, QStringLiteral("Evening Tide.theme")));
+        QCOMPARE(packed.value(u"Control Panel\\Desktop", u"Wallpaper"), QStringLiteral("%ThemeDir%DesktopBackground\\sunset.png"));
+        QCOMPARE(packed.value(u"VisualStyles", u"Path"), QStringLiteral("%ThemeDir%VisualStyles\\Fan\\Fan.msstyles"));
+        QCOMPARE(packed.value(u"Control Panel\\Cursors", u"Arrow"), QStringLiteral("%ThemeDir%Cursors\\arrow.cur"));
+        QCOMPARE(packed.value(u"Control Panel\\Cursors", u"Help"), QStringLiteral("%SystemRoot%\\cursors\\help_m.cur"));
+        QVERIFY(!packed.contains(u"XPlasma", u"Saved"));
+
+        // Opened: a folder of its own, its .theme finding its files there.
+        QCOMPARE(themepack::name(pack).value_or(QString()), QStringLiteral("Evening Tide"));
+        QFile::remove(theme);
+        const auto installed = themepack::install(pack, false, &error);
+        QVERIFY2(installed, qPrintable(error));
+        const QString folder = paths::userThemes() + QLatin1String("/Evening Tide");
+        QCOMPARE(*installed, folder + QLatin1String("/Evening Tide.theme"));
+        QVERIFY(presets::owned(*installed));
+        const ThemeBundle b = Library::bundle(*installed);
+        QCOMPARE(b.label, QStringLiteral("Evening Tide"));
+        QCOMPARE(b.wallpaper, folder + QLatin1String("/DesktopBackground/sunset.png"));
+        QCOMPARE(b.style, folder + QLatin1String("/VisualStyles/Fan/Fan.msstyles"));
+        QCOMPARE(b.cursors.value(0), folder + QLatin1String("/Cursors/arrow.cur"));
+        QCOMPARE(b.cursors.value(1), QStringLiteral("help_m.cur"));
+        QVERIFY(!themepack::install(pack, false, &error));
+        QVERIFY(error.contains(QLatin1String("exists")));
+        QVERIFY2(themepack::install(pack, true, &error), qPrintable(error));
     }
 
     void pointerSchemesSaved()
