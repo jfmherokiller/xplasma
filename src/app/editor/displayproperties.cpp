@@ -127,7 +127,11 @@ class PointerRowDelegate : public QStyledItemDelegate
 {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
-    static constexpr int kRowHeight = 34, kCursorBox = 32, kTextIndent = 5, kRightGap = 4;
+    // (The column is a 32px pointer and the outline's pixel either side, kept
+    // whether the outline's on or not: toggling it neither scales the
+    // pointers nor moves them.)
+    static constexpr int kRowHeight = 34, kCursorBox = 34, kTextIndent = 5, kRightGap = 3;
+    static constexpr int kPadRole = Qt::UserRole + 1;   // pixels added up and left of the pointer (the outline's)
 
     void paint(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const override
     {
@@ -149,11 +153,16 @@ public:
                                        selected ? QPalette::HighlightedText : QPalette::Text));
         p->drawText(text, Qt::AlignLeft | Qt::AlignVCenter, index.data(Qt::DisplayRole).toString());
         if (!cursor.isNull()) {
-            // At its own size, centred in the column (a bigger one, scaled down).
+            // At its own size, the pointer's own pixels in the same place
+            // whatever's added round them: the outline grows a pixel up and
+            // left (kPadRole), the shadow down and right. (Only a pointer far
+            // too big for a row is scaled.)
+            const int pad = index.data(kPadRole).toInt();
             QImage shown = cursor;
-            if (shown.width() > kCursorBox || shown.height() > kCursorBox)
+            if (shown.width() > 2 * kCursorBox || shown.height() > 2 * kCursorBox)
                 shown = shown.scaled(kCursorBox, kCursorBox, Qt::KeepAspectRatio, Qt::FastTransformation);
-            p->drawImage(box.left() + (kCursorBox - shown.width()) / 2, box.top() + (kCursorBox - shown.height()) / 2, shown);
+            p->setClipRect(option.rect);
+            p->drawImage(box.left() + 1 - pad, box.top() + 1 - pad, shown);
         }
         p->restore();
     }
@@ -592,8 +601,10 @@ void DisplayProperties::showPointers()
     for (int role = 0; role < pointers::RoleCount; ++role) {
         const QList<CursorFrame> frames = pointerFrames(role);
         auto *item = new QListWidgetItem(pointers::roleName(role));
-        if (!frames.isEmpty())
+        if (!frames.isEmpty()) {
             item->setData(Qt::DecorationRole, frames.first().image);   // (drawn by PointerRowDelegate)
+            item->setData(PointerRowDelegate::kPadRole, m_pointerOutline ? 1 : 0);
+        }
         m_pointerList->addItem(item);
     }
     m_pointerList->setEnabled(m_pointers.has_value());
@@ -619,7 +630,16 @@ void DisplayProperties::previewPointer()
         return;
     }
     const CursorFrame &f = frames.at(m_previewFrame % frames.size());
-    m_pointerPreview->setPixmap(QPixmap::fromImage(f.image));
+    // (The outline's pixel kept round it when it's off, so the pointer
+    // doesn't shift as it's toggled.)
+    QImage shown = f.image;
+    if (!m_pointerOutline) {
+        shown = QImage(f.image.size() + QSize(2, 2), QImage::Format_ARGB32_Premultiplied);
+        shown.fill(Qt::transparent);
+        QPainter p(&shown);
+        p.drawImage(1, 1, f.image);
+    }
+    m_pointerPreview->setPixmap(QPixmap::fromImage(shown));
     if (frames.size() > 1)
         m_pointerTimer->start(qMax(16, f.delayMs));
 }
