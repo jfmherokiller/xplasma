@@ -316,7 +316,7 @@ int pointerSchemes(const QString &name, bool shadow, const QString &out)
 int soundSchemes(const QString &name, const QString &out)
 {
     State state = State::load();
-    const QList<sounds::Scheme> all = sounds::builtinSchemes() + sounds::savedSchemes(state);
+    const QList<sounds::Scheme> all = sounds::builtinSchemes() + sounds::savedSchemes();
     if (name.isEmpty()) {
         for (const sounds::Scheme &s : all)
             say(s.name);

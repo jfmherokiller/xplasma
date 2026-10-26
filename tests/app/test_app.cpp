@@ -1372,12 +1372,19 @@ private Q_SLOTS:
         p.cursors = QStringList(15, QString());
         p.cursors[0] = paths::home() + QLatin1String("/in/arrow.cur");
         p.cursors[1] = QStringLiteral("help_m.cur");   // (XP's)
+        writeFile(paths::home() + QLatin1String("/in/boop.wav"), "RIFF-boop");
+        p.soundScheme = QStringLiteral("Tide Sounds");
+        p.sounds = {{QStringLiteral(".Default\\SystemAsterisk"), paths::home() + QLatin1String("/in/boop.wav")},
+                    {QStringLiteral(".Default\\SystemStart"), QStringLiteral("Windows XP Startup.wav")},   // (XP's)
+                    {QStringLiteral("Explorer\\EmptyRecycleBin"), QString()}};                          // (quiet)
         QString theme, error;
         QVERIFY2(presets::save(p, &theme, &error), qPrintable(error));
         const ThemeBundle saved = Library::bundle(theme);
         QCOMPARE(saved.cursorScheme, QStringLiteral("Tide Pointers"));
         QCOMPARE(saved.cursors.value(0), p.cursors[0]);
         QCOMPARE(saved.cursors.value(1), QStringLiteral("help_m.cur"));
+        QCOMPARE(saved.soundScheme, QStringLiteral("Tide Sounds"));
+        QCOMPARE(saved.sounds, p.sounds);
 
         const QString pack = paths::home() + QLatin1String("/Evening Tide.themepack");
         QVERIFY2(themepack::write(theme, pack, &error), qPrintable(error));
@@ -1388,7 +1395,8 @@ private Q_SLOTS:
             names << e.path;
         names.sort();
         QCOMPARE(names, (QStringList{QStringLiteral("Cursors/arrow.cur"), QStringLiteral("DesktopBackground/sunset.png"),
-                                     QStringLiteral("Evening Tide.theme"), QStringLiteral("VisualStyles/Fan/Fan.msstyles"),
+                                     QStringLiteral("Evening Tide.theme"), QStringLiteral("Sounds/boop.wav"),
+                                     QStringLiteral("VisualStyles/Fan/Fan.msstyles"),
                                      QStringLiteral("VisualStyles/Fan/Shell/NormalColor/shellstyle.dll")}));
         const ThemeFile packed = ThemeFile::fromBytes(*xpl::archive::read(pack, QStringLiteral("Evening Tide.theme")));
         QCOMPARE(packed.value(u"Control Panel\\Desktop", u"Wallpaper"), QStringLiteral("%ThemeDir%DesktopBackground\\sunset.png"));
@@ -1411,6 +1419,10 @@ private Q_SLOTS:
         QCOMPARE(b.style, folder + QLatin1String("/VisualStyles/Fan/Fan.msstyles"));
         QCOMPARE(b.cursors.value(0), folder + QLatin1String("/Cursors/arrow.cur"));
         QCOMPARE(b.cursors.value(1), QStringLiteral("help_m.cur"));
+        QCOMPARE(b.sounds.value(QStringLiteral(".Default\\SystemAsterisk")), folder + QLatin1String("/Sounds/boop.wav"));
+        QCOMPARE(b.sounds.value(QStringLiteral(".Default\\SystemStart")), QStringLiteral("Windows XP Startup.wav"));
+        QVERIFY(b.sounds.contains(QStringLiteral("Explorer\\EmptyRecycleBin")) && b.sounds.value(QStringLiteral("Explorer\\EmptyRecycleBin")).isEmpty());
+        QCOMPARE(b.soundScheme, QStringLiteral("Tide Sounds"));
         QVERIFY(!themepack::install(pack, false, &error));
         QVERIFY(error.contains(QLatin1String("exists")));
         QVERIFY2(themepack::install(pack, true, &error), qPrintable(error));
@@ -2520,11 +2532,47 @@ private Q_SLOTS:
             QVERIFY2(sounds::mediaSounds().contains(sound), qPrintable(sound));
         QCOMPARE(sounds::Scheme::fromJson(xp.toJson()), xp);
         QVERIFY(sounds::wantedWithLook(State()));   // (a fresh desktop: yes)
-        State saved;
-        sounds::saveScheme(saved, sounds::Scheme{QStringLiteral("Mine"), {{QStringLiteral(".Default"), QStringLiteral("chord.wav")}}});
-        QCOMPARE(sounds::savedSchemes(saved).size(), 1);
-        sounds::deleteScheme(saved, QStringLiteral("Mine"));
-        QVERIFY(sounds::savedSchemes(saved).isEmpty());
+        {
+            // Saved as XP's sound packs come: the .wav files and an
+            // install.inf, in the user's own folder; read back; deleted.
+            writeFile(paths::home() + QLatin1String("/in/boop.wav"), "RIFF-boop");
+            const sounds::Scheme mine{QStringLiteral("Mine"),
+                                      {{QStringLiteral(".Default"), paths::home() + QLatin1String("/in/boop.wav")},
+                                       {QStringLiteral("SystemAsterisk"), paths::home() + QLatin1String("/in/boop.wav")},
+                                       {QStringLiteral("EmptyRecycleBin"), paths::home() + QLatin1String("/in/boop.wav")}},
+                                      {}};
+            QString error;
+            const auto saved = sounds::saveScheme(mine, false, &error);
+            QVERIFY2(saved, qPrintable(error));
+            const QString dir = paths::userSounds() + QLatin1String("/Mine");
+            QCOMPARE(QDir(dir).entryList(QDir::Files, QDir::Name), (QStringList{QStringLiteral("boop.wav"), QStringLiteral("install.inf")}));
+            const QByteArray inf = readFile(dir + QLatin1String("/install.inf"));
+            QVERIFY(inf.contains("HKCU,\"AppEvents\\Schemes\\Names\\XPlasma_Mine\",,,\"Mine\""));
+            QVERIFY(inf.contains("HKCU,\"AppEvents\\Schemes\\Apps\\Explorer\\EmptyRecycleBin\\XPlasma_Mine\",,,\"%10%\\%MEDIA_DIR%\\boop.wav\""));
+            QVERIFY(!sounds::saveScheme(mine, false, &error));
+            const QList<sounds::Scheme> back = sounds::savedSchemes();
+            QCOMPARE(back.size(), 1);
+            QCOMPARE(back.first().name, QStringLiteral("Mine"));
+            QCOMPARE(back.first().folder, QStringLiteral("Mine"));
+            QCOMPARE(back.first().sounds.size(), 3);
+            QCOMPARE(readFile(back.first().sounds.value(QStringLiteral("SystemAsterisk"))), QByteArray("RIFF-boop"));
+            QCOMPARE(back.first().sounds, saved->sounds);
+            QVERIFY(!sounds::deleteScheme(sounds::defaultScheme(), &error));
+            QVERIFY(sounds::deleteScheme(back.first(), &error));
+            QVERIFY(sounds::savedSchemes().isEmpty());
+
+            // Release 5's, kept in state: folders now.
+            State old;
+            QJsonObject kept;
+            kept.insert(QStringLiteral("Old One"), sounds::Scheme{QStringLiteral("Old One"),
+                                                                  {{QStringLiteral(".Default"), paths::home() + QLatin1String("/in/boop.wav")}},
+                                                                  {}}.toJson());
+            old.settings.insert(QStringLiteral("soundSchemes"), kept);
+            QCOMPARE(sounds::moveSavedSchemes(old).size(), 1);
+            QVERIFY(!old.settings.contains(QStringLiteral("soundSchemes")));
+            QCOMPARE(sounds::savedSchemes().size(), 1);
+            QVERIFY(sounds::deleteScheme(sounds::savedSchemes().first(), &error));
+        }
 
         // No Sounds: silence under every name (no other theme's stands in).
         const QString quiet = m_home.filePath(QStringLiteral("quiet"));

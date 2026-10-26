@@ -8,6 +8,7 @@
 #include "app/media.h"
 #include "app/paths.h"
 #include "app/project.h"
+#include "app/sounds.h"
 #include "app/state.h"
 #include "app/apply.h"
 #include "app/session.h"
@@ -683,8 +684,16 @@ void migrate(int from, const Progress &progress)
     const Progress say = progress ? progress : [](const QString &) {};
     // (Release 6's layout, before every other step: those after release 1
     // find their files where they are now.)
-    if (from < 6)
+    if (from < 6) {
         moveToWindowsLayout(say);
+        // (and saved sound schemes, kept in state: folders of their own)
+        State state = State::load();
+        const QStringList said = sounds::moveSavedSchemes(state);
+        if (!said.isEmpty())
+            state.save();
+        for (const QString &line : said)
+            say(line);
+    }
     // Each release's, with the release that first lays things out its way.
     const std::pair<int, void (*)(const Progress &)> releases[] = {
         {2, [](const Progress &p) { tidyPacks(p); }},

@@ -44,6 +44,9 @@ public:
     bool apply();
     // Windows Default shown, Asterisk picked (tests' screenshots).
     void showForScreenshot();
+    // The scheme shown; another shown (a theme's), as if picked.
+    sounds::Scheme scheme() const { return m_scheme; }
+    void showScheme(const sounds::Scheme &scheme);
 
 Q_SIGNALS:
     // What's shown changed (for the dialog's Apply).

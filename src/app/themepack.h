@@ -7,6 +7,7 @@
 //   <Name>.theme
 //   DesktopBackground/   its background
 //   Cursors/             its pointers
+//   Sounds/              its sounds
 //   VisualStyles/<dir>/  its visual style, when it's a fan style
 //
 // the .theme naming them as %ThemeDir%DesktopBackground\..., and what

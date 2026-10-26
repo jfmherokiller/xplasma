@@ -109,8 +109,11 @@ SoundsTab::SoundsTab(QWidget *parent)
 
     // What's applied -- or, the first time, XP's own, ready to apply (as the
     // first look applied would anyway); turned off, No Sounds.
-    const State state = State::load();
-    m_saved = sounds::savedSchemes(state);
+    State state = State::load();
+    // (Schemes an earlier XPlasma kept in its state: folders of their own now.)
+    if (!sounds::moveSavedSchemes(state).isEmpty())
+        state.save();
+    m_saved = sounds::savedSchemes();
     m_applied = sounds::applied(state);
     m_off = !m_applied && !sounds::wantedWithLook(state);
     m_scheme = m_applied ? *m_applied : m_off ? sounds::Scheme{QLatin1String(sounds::kNoSounds), {}} : sounds::defaultScheme();
@@ -484,18 +487,23 @@ void SoundsTab::saveAs()
         QMessageBox::warning(this, QStringLiteral("Save Scheme"), QStringLiteral("You cannot use the name %1 for a scheme. Type a different name.").arg(name));
         return;
     }
-    for (const sounds::Scheme &s : std::as_const(m_saved)) {
-        if (s.name == name
-            && QMessageBox::question(this, QStringLiteral("Save Scheme"),
-                                     QStringLiteral("A scheme named %1 already exists. Do you want to replace the existing scheme?").arg(name))
-                   != QMessageBox::Yes)
-            return;
+    const bool exists = QFileInfo::exists(sounds::savedSchemeFolder(name));
+    if (exists
+        && QMessageBox::question(this, QStringLiteral("Save Scheme"),
+                                 QStringLiteral("A scheme named %1 already exists. Do you want to replace the existing scheme?").arg(name))
+               != QMessageBox::Yes)
+        return;
+    sounds::Scheme scheme = m_scheme;
+    scheme.name = name;
+    QString error;
+    const auto saved = sounds::saveScheme(scheme, exists, &error);
+    if (!saved) {
+        QMessageBox::warning(this, QStringLiteral("Save Scheme"), error);
+        return;
     }
-    m_scheme.name = name;
-    State state = State::load();
-    sounds::saveScheme(state, m_scheme);
-    state.save();
-    m_saved = sounds::savedSchemes(state);
+    // (Its sounds now its folder's copies.)
+    m_scheme = *saved;
+    m_saved = sounds::savedSchemes();
     fillSchemes();
     updateApply();
 }
@@ -506,12 +514,37 @@ void SoundsTab::deleteScheme()
     if (QMessageBox::question(this, QStringLiteral("Delete"), QStringLiteral("Are you sure you want to remove the %1 sound scheme?").arg(name))
         != QMessageBox::Yes)
         return;
-    State state = State::load();
-    sounds::deleteScheme(state, name);
-    state.save();
-    m_saved = sounds::savedSchemes(state);
-    // (the sounds stay, as XP's did, now no scheme's but their own)
+    QString error;
+    const auto saved = named(name);   // (the list's: it knows its folder)
+    if (!saved || !sounds::deleteScheme(*saved, &error)) {
+        QMessageBox::warning(this, QStringLiteral("Delete"), error);
+        return;
+    }
+    m_saved = sounds::savedSchemes();
+    // (Its sounds were in its folder: what's applied back, else XP's own.)
+    m_scheme = m_applied && m_applied->name != saved->name ? *m_applied : sounds::defaultScheme();
     fillSchemes();
+    showEvents();
+    eventPicked();
+    updateApply();
+}
+
+void SoundsTab::showScheme(const sounds::Scheme &scheme)
+{
+    m_scheme = scheme;
+    // (One of the list's, if it's that one: its name, and its folder.)
+    for (const sounds::Scheme &s : allSchemes())
+        if (s.sounds == scheme.sounds) {
+            m_scheme = s;
+            break;
+        }
+    for (const QString &sound : std::as_const(m_scheme.sounds))
+        if (QFileInfo(sound).isAbsolute() && !m_browsed.contains(sound))
+            m_browsed << sound;
+    fillSchemes();
+    fillSounds();
+    showEvents();
+    eventPicked();
     updateApply();
 }
 

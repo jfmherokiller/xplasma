@@ -119,6 +119,15 @@ bool write(const QString &themePath, const QString &out, QString *error)
             return false;
         theme.setValue(cursorSection, keys.at(i), themeDir(*inPack));
     }
+    // Sounds: XP's by name, the user's packed.
+    for (auto it = b.sounds.cbegin(); it != b.sounds.cend(); ++it) {
+        if (it.value().isEmpty() || !QDir::isAbsolutePath(it.value()))
+            continue;   // (quiet, or XP's own: named as they were)
+        const auto inPack = pack(QStringLiteral("Sounds"), it.value());
+        if (!inPack)
+            return false;
+        theme.setValue(QStringLiteral("AppEvents\\Schemes\\Apps\\%1\\.Current").arg(it.key()), u"DefaultValue", themeDir(*inPack));
+    }
     theme.remove(u"XPlasma", u"Saved");   // (a theme of whoever opens it, once they do)
     files.prepend({fileName(b.label) + QLatin1String(".theme"), theme.toBytes()});
 

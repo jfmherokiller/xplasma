@@ -18,6 +18,7 @@
 #include <QColor>
 #include <QJsonObject>
 #include <QList>
+#include <QMap>
 #include <QString>
 #include <QStringList>
 
@@ -90,6 +91,12 @@ struct ThemeBundle
     // name, an absolute path, or empty (Windows Default's).
     QString cursorScheme;
     QStringList cursors;
+    // Its sounds ([AppEvents\Schemes\Apps\<app>\<event>\.Current]), if it
+    // names any: by "<app>\<event>" (".Default\SystemAsterisk"), each a media
+    // sound's name, an absolute path, or empty (none); the scheme's name
+    // ([XPlasma] SoundScheme=, else the theme's).
+    QString soundScheme;
+    QMap<QString, QString> sounds;
     bool classic() const { return style.isEmpty() && styleMissing.isEmpty(); }
     QJsonObject toJson() const;
 };
@@ -171,6 +178,9 @@ struct Preset
     // Pointers, as ThemeBundle's (empty `cursors`: none named, the base's kept).
     QString cursorScheme;
     QStringList cursors;
+    // Sounds, as ThemeBundle's (empty: none named, the base's kept).
+    QString soundScheme;
+    QMap<QString, QString> sounds;
 };
 
 // [Control Panel\Cursors]'s keys, in pointers::Role order.

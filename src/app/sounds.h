@@ -42,6 +42,7 @@ struct Scheme
 {
     QString name;
     QMap<QString, QString> sounds;   // event key -> a media sound ("Windows XP Ding.wav") or an absolute path; none absent
+    QString folder;                  // the user's own (paths::userSounds()/<folder>); empty for XP's
 
     QJsonObject toJson() const;
     static Scheme fromJson(const QJsonObject &json);
@@ -56,10 +57,25 @@ inline constexpr const char *kThemeId = "xplasma-sounds";
 // XP's two: Windows Default and No Sounds.
 QList<Scheme> builtinSchemes();
 Scheme defaultScheme();
-// Schemes the user saved (Save As...), by name.
-QList<Scheme> savedSchemes(const State &state);
-void saveScheme(State &state, const Scheme &scheme);
-void deleteScheme(State &state, const QString &name);
+// The user's own, each a folder of paths::userSounds() as XP's sound packs
+// came: the .wav files and an INF whose AddReg names the scheme and each
+// event's sound in XP's registry (HKCU,"AppEvents\Schemes\Names\<key>" and
+// "AppEvents\Schemes\Apps\<app>\<event>\<key>"), the files found beside it.
+// A pack from the web, dropped in, is one too.
+QList<Scheme> savedSchemes();
+// `scheme` as one of those, its sounds copied in (XP's taken off the media)
+// and an install.inf written that XP itself could install. Replaces one of
+// that name only if told to. The scheme as saved, or none with *error.
+std::optional<Scheme> saveScheme(const Scheme &scheme, bool replace = false, QString *error = nullptr);
+QString savedSchemeFolder(const QString &name);
+// One of the user's own gone (its folder); XP's can't be.
+bool deleteScheme(const Scheme &scheme, QString *error = nullptr);
+// Release 5 kept saved schemes in state (settings' "soundSchemes"): each
+// saved as a folder, and gone from there. What it said.
+QStringList moveSavedSchemes(State &state);
+// XP's key for an event's program in AppEvents\Schemes\Apps (".Default",
+// "Explorer").
+QString appKey(const Event &event);
 
 // The sounds in XP's WINDOWS\Media ("chimes.wav", "Windows XP Balloon.wav",
 // ...), by the names XP showed them under, sorted as its list was.

@@ -906,7 +906,8 @@ void DisplayProperties::showBundle(const ThemeBundle &b)
         if (m_position->itemData(i).toInt() == b.fill.value_or(0))
             m_position->setCurrentIndex(i);
     m_desktopColour->setColour(colours.colour(u"Background"));
-    // Its pointers, when it names them (as XP's own themes do).
+    // Its pointers and sounds, when it names them, as XP's themes do (XP's
+    // own: Windows Default's): a theme chosen is all of it.
     if (!b.cursors.isEmpty() && !m_pointerSchemes.isEmpty()) {
         pointers::Scheme s;
         s.name = b.cursorScheme.isEmpty() ? b.label : b.cursorScheme;
@@ -920,6 +921,14 @@ void DisplayProperties::showBundle(const ThemeBundle &b)
         m_pointers = s;
         fillPointerSchemes();
         showPointers();
+    }
+    if (!b.sounds.isEmpty()) {
+        sounds::Scheme s;
+        s.name = b.soundScheme;
+        for (const sounds::Event &e : sounds::events())
+            if (const QString sound = b.sounds.value(sounds::appKey(e) + QLatin1Char('\\') + e.key); !sound.isEmpty())
+                s.sounds.insert(e.key, sound);
+        m_sounds->showScheme(s);
     }
     m_loading = false;
     m_delete->setEnabled(presets::owned(b.path));
@@ -1049,6 +1058,11 @@ void DisplayProperties::saveAs()
         p.cursorScheme = m_pointers->name;
         p.cursors = m_pointers->files;
     }
+    // ...and its sounds, as the Sounds tab has them (each event, a quiet one empty).
+    const sounds::Scheme sound = m_sounds->scheme();
+    p.soundScheme = sound.name;
+    for (const sounds::Event &e : sounds::events())
+        p.sounds.insert(sounds::appKey(e) + QLatin1Char('\\') + e.key, sound.sounds.value(e.key));
     if (m_themeFile.endsWith(QLatin1String(".theme"), Qt::CaseInsensitive))
         p.base = m_themeFile;
     // Already saved under that name: replaced only if the user says so.

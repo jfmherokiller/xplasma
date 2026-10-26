@@ -437,6 +437,32 @@ ThemeBundle Library::bundle(const ThemeFile &file, const QString &path)
                 b.cursors << name;   // (perhaps XP's, by name alone)
         }
     }
+    // Sounds, likewise: XP's by name (WINDOWS\Media's), anything else as files.
+    const QString apps = QStringLiteral("AppEvents\\Schemes\\Apps\\");
+    for (const QString &section : file.sections()) {
+        const QStringList parts = section.split(QLatin1Char('\\'));
+        if (!section.startsWith(apps, Qt::CaseInsensitive) || parts.size() != 6
+            || parts.at(5).compare(QLatin1String(".Current"), Qt::CaseInsensitive) != 0)
+            continue;
+        const QString value = file.value(section, u"DefaultValue").trimmed();
+        const QString name = QString(value).replace(QLatin1Char('/'), QLatin1Char('\\')).section(QLatin1Char('\\'), -1);
+        QString sound;
+        if (value.isEmpty())
+            sound = QString();   // (quiet)
+        else if (value.contains(QLatin1String("%SystemRoot%"), Qt::CaseInsensitive) || value.contains(QLatin1String("%WINDIR%"), Qt::CaseInsensitive)
+                 || (!value.contains(QLatin1Char('\\')) && !value.contains(QLatin1Char('/'))))
+            sound = name;
+        else if (const QString found = resolveAsset(path, value, {paths::userSounds()}); !found.isEmpty())
+            sound = found;
+        else
+            sound = name;
+        b.sounds.insert(parts.at(3) + QLatin1Char('\\') + parts.at(4), sound);
+    }
+    if (!b.sounds.isEmpty()) {
+        b.soundScheme = file.value(u"XPlasma", u"SoundScheme");
+        if (b.soundScheme.isEmpty())
+            b.soundScheme = b.label;
+    }
     return b;
 }
 
@@ -830,6 +856,19 @@ bool save(const Preset &preset, QString *path, QString *error, bool replace)
                           f.isEmpty() ? QString() : QDir::isAbsolutePath(f) ? f : QStringLiteral("%SystemRoot%\\cursors\\") + f);
         }
         file.setValue(section, u"DefaultValue", preset.cursorScheme);
+    }
+    // Its sounds, as XP's own .theme files name them: XP's under
+    // %SystemRoot%\media, anything else by its path, none empty.
+    if (!preset.sounds.isEmpty()) {
+        for (const QString &s : file.sections())
+            if (s.startsWith(QLatin1String("AppEvents\\Schemes\\Apps\\"), Qt::CaseInsensitive))
+                file.removeSection(s);
+        for (auto it = preset.sounds.cbegin(); it != preset.sounds.cend(); ++it)
+            file.setValue(QStringLiteral("AppEvents\\Schemes\\Apps\\%1\\.Current").arg(it.key()), u"DefaultValue",
+                          it.value().isEmpty()                 ? QString()
+                          : QDir::isAbsolutePath(it.value()) ? it.value()
+                                                               : QStringLiteral("%SystemRoot%\\media\\") + it.value());
+        file.setValue(u"XPlasma", u"SoundScheme", preset.soundScheme);
     }
     const Desktop &d = preset.desktop;
     file.setValue(u"Control Panel\\Colors", u"Background",
