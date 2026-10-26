@@ -19,9 +19,11 @@ XP go in NOTES.md instead; the plan for the big phases is PLAN.md.
   bundles alongside.
 - **Apps' palette live** while Advanced edits a visual style's system
   colours (today it follows on Apply, with KDE's colour scheme).
-- **Cursor bundles** (the user's idea): plain archives of cursor files
-  (.cur/.ani) with specific names, one per pointer role, installed and
-  picked like a pointer scheme.
+- **Theme packs** (the user's idea, cursor bundles grown up): `.themepack`,
+  Windows 7's CAB of a `.theme` and what it uses, written by Export on the
+  Themes tab and opened by XPlasma (Windows' own packs too) into
+  `XPlasma Files/`. Pointer schemes are already kept as XP's cursor packs
+  (a folder: the cursors and an install.inf), so a pack carries one as is.
 - **Real rendering in the editor's previews** (`xplasma-render`).
 - **Plasma 6.5 builds**, if a distribution still ships 6.5.
 - **A Plasma 6.7 build for Qt 6.10**, if a distribution turns up with that pair.
