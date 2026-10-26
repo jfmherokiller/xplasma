@@ -657,7 +657,11 @@ void moveToWindowsLayout(const Progress &progress)
     const QDir extracted(paths::extracted());
     for (const QString &f : extracted.entryList(QDir::Files)) {
         const QString to = media::keptFile(f);
-        if (QFileInfo(to).absolutePath() != extracted.absolutePath() && moveEntry(extracted.filePath(f), to))
+        if (QFileInfo(to).absolutePath() == extracted.absolutePath())
+            continue;
+        if (QFileInfo::exists(to))
+            QFile::remove(extracted.filePath(f));   // (taken off the media again already: the old copy only takes room)
+        else if (moveEntry(extracted.filePath(f), to))
             prefixes.append({extracted.filePath(f), to});
     }
     if (prefixes.isEmpty())
