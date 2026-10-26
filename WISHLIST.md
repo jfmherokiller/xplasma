@@ -24,6 +24,12 @@ XP go in NOTES.md instead; the plan for the big phases is PLAN.md.
   Themes tab and opened by XPlasma (Windows' own packs too) into
   `XPlasma Files/`. Pointer schemes are already kept as XP's cursor packs
   (a folder: the cursors and an install.inf), so a pack carries one as is.
+- **Styler toolbar skins** (2026-10-26): TGTSoft Styler's skins for
+  Explorer's toolbars, which fan themes such as XP Live Bluerise were made
+  with (its reference shot's toolbar: arrow-shaped Back/Forward, skinned
+  Tree / Thumbnails / Tile buttons). Read from the user's files like the
+  styles, drawn by the Qt style on every app's toolbars, carried in a
+  `.themepack`. First step: look inside a skin that came with a theme.
 - **Real rendering in the editor's previews** (`xplasma-render`).
 - **Plasma 6.5 builds**, if a distribution still ships 6.5.
 - **A Plasma 6.7 build for Qt 6.10**, if a distribution turns up with that pair.
