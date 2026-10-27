@@ -196,9 +196,14 @@ struct SharedEdge
 {
     const char *sub, *cls, *part;
     const char *with;
+    bool byActivity = false;   // the neighbour's active or inactive state, as this frame's
 };
+// (A close button keeps its red -- a signal colour -- but some styles paint
+// the caption's colour round it in the same bitmap: ambient's blue.)
 constexpr SharedEdge kSharedEdges[] = {
     {"start", "button", "pushbutton", "taskbar.backgroundbottom"},
+    {"", "window", "closebutton", "window.caption", true},
+    {"", "window", "smallclosebutton", "window.smallcaption", true},
 };
 
 double hueGap(double a, double b)
@@ -214,12 +219,17 @@ void Theme::tintFrame(QImage &frame, QStringView sub, QStringView cls, QStringVi
 {
     const auto own = tinterFor(sub, cls, part, state);
     QString with = property(cls, part, state, u"xplasmasharededge", sub).value_or(QString()).trimmed().toLower();
+    bool byActivity = false;
     if (with.isEmpty())
         for (const SharedEdge &e : kSharedEdges)
-            if (sub == QLatin1String(e.sub) && cls == QLatin1String(e.cls) && part == QLatin1String(e.part))
+            if (sub == QLatin1String(e.sub) && cls == QLatin1String(e.cls) && part == QLatin1String(e.part)) {
                 with = QLatin1String(e.with);
+                byActivity = e.byActivity;
+            }
     const auto parsed = with.isEmpty() || with == QLatin1String("none") ? std::nullopt : TintSpec::parse(with + QLatin1String(": keep"));
-    const std::optional<TintRule> edge = parsed && parsed->rules.size() == 1 ? std::optional(parsed->rules.first()) : std::nullopt;
+    std::optional<TintRule> edge = parsed && parsed->rules.size() == 1 ? std::optional(parsed->rules.first()) : std::nullopt;
+    if (edge && byActivity && edge->state.isEmpty())
+        edge->state = state.startsWith(QLatin1String("inactive")) ? QStringLiteral("inactive") : QStringLiteral("active");
     const auto other = edge ? tinterFor(edge->sub, edge->cls, edge->part, edge->state) : nullptr;
     // Each part's own colour, as the style has it (untinted, as the art is).
     auto hint = [&](QStringView s, QStringView c, QStringView p, QStringView st) -> std::optional<Lch> {
@@ -256,7 +266,10 @@ void Theme::tintFrame(QImage &frame, QStringView sub, QStringView cls, QStringVi
             const double toOwn = hueGap(lch.h, ownHint->h), toOther = hueGap(lch.h, otherHint->h);
             // 0: the part's own colour; 1: the neighbour's; eased, so shades
             // of either stay wholly theirs and only what's between blends.
-            const double t = toOwn / (toOwn + toOther + 1e-9), w = t * t * (3 - 2 * t);
+            // (Snapped within a quarter of the way: the eased blend alone
+            // still moved Luna's close red by a unit.)
+            const double t = toOwn / (toOwn + toOther + 1e-9);
+            const double s = qBound(0.0, (t - 0.25) / 0.5, 1.0), w = s * s * (3 - 2 * s);
             const QRgb theirs = other->apply(c);
             auto mix = [w](int a, int b) { return qBound(0, qRound(a + (b - a) * w), 255); };
             row[x] = qRgba(mix(qRed(mine), qRed(theirs)), mix(qGreen(mine), qGreen(theirs)), mix(qBlue(mine), qBlue(theirs)),

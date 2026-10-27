@@ -246,7 +246,13 @@ Renderer::Frame Renderer::frame(const PartRef &ref, const QString &imageProperty
     // left exactly itself.
     if (!m_theme->tint().rules.isEmpty()) {
         const QString part = schema::partName(ref.cls, ref.part);
-        m_theme->tintFrame(crop, ref.sub.toLower(), ref.cls.toLower(), part, schema::stateName(ref.cls, part, ref.state),
+        // (A caption button's frames 5..8 are an inactive window's -- not
+        // states uxtheme names: "inactivenormal" and so on, here.)
+        QString state = schema::stateName(ref.cls, part, ref.state);
+        if (state.isEmpty() && ref.state > 4 && ref.state <= 8 && part.endsWith(QLatin1String("button"))
+            && ref.cls.compare(QLatin1String("window"), Qt::CaseInsensitive) == 0)
+            state = QLatin1String("inactive") + schema::stateName(ref.cls, part, ref.state - 4);
+        m_theme->tintFrame(crop, ref.sub.toLower(), ref.cls.toLower(), part, state,
                            keyed ? QSet<QRgb>{key & 0x00ffffffu} : QSet<QRgb>());
     }
     QImage frame(crop.size(), QImage::Format_ARGB32_Premultiplied);

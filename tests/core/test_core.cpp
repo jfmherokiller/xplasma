@@ -441,7 +441,21 @@ int main(int, char **argv)
         const PartRef close{QStringLiteral("window"), schema::partId(u"window", u"closebutton"), 1, {}};
         const PartRef push{QStringLiteral("button"), 1, 1, {}};
         auto frameOf = [](const std::shared_ptr<const Theme> &t, const PartRef &ref) { return Renderer(t).stateImage(ref); };
-        CHECK(!frameOf(base, close).isNull() && frameOf(tinted, close) == frameOf(base, close));
+        // The close button keeps its red, every opaque pixel of it; only its
+        // corners, the caption's blue let through, turn with the caption.
+        {
+            const QImage before = frameOf(base, close), after = frameOf(tinted, close);
+            bool redKept = !before.isNull() && before.size() == after.size(), cornersTurn = false;
+            for (int y = 0; redKept && y < before.height(); ++y)
+                for (int x = 0; x < before.width(); ++x) {
+                    if (qAlpha(before.pixel(x, y)) == 255)
+                        redKept = redKept && before.pixel(x, y) == after.pixel(x, y);
+                    else
+                        cornersTurn = cornersTurn || before.pixel(x, y) != after.pixel(x, y);
+                }
+            CHECK(redKept);
+            CHECK(cornersTurn);
+        }
         CHECK(!frameOf(base, caption).isNull() && frameOf(tinted, caption) != frameOf(base, caption));
         // The Start button's end, in the taskbar's blue, turns with the bar; its green doesn't.
         {
