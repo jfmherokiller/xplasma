@@ -61,7 +61,7 @@ with refharness's `frame`/`partat`. Full write-up: `docs/caption-buttons.md`.
 - **Paint order:** a modified Aero Vista that shifted close over max showed
   max painting over close. Close is first; only close-before-max confirmed.
 - **In XPlasma:** the decoration and the style's title bar follow all of
-  this (5dfcd78, e35c927). Predicted from the rule before it was measured,
+  this (c9eef26). Predicted from the rule before it was measured,
   Aero Vista's max and min glyphs landed where XP put them (W-91, W-127).
 
 ## Open
