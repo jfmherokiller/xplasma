@@ -249,13 +249,13 @@ QJsonObject writeStartPanel(const Look &look, const QString &directory, QString 
             if (hot && !ini.section({QString(), QStringLiteral("startpanel"), QLatin1String(name), QStringLiteral("hot")}))
                 continue;
             const PartRef ref{QStringLiteral("startpanel"), part, hot ? 2 : 1, {}};
-            const QImage image = r.stateImage(ref);
+            QImage image = r.stateImage(ref);
             if (image.isNull())
                 continue;
             const QString key = QLatin1String(name) + (hot ? QLatin1String("-hot") : QLatin1String(""));
             image.convertToFormat(QImage::Format_ARGB32).save(dir.filePath(key + QLatin1String(".png")));
             QJsonObject properties;
-            for (const char *p : {"textcolor", "font", "textshadowcolor", "textshadowoffset", "captiontext", "imagefile"})
+            for (const char *p : {"textcolor", "font", "textshadowcolor", "textshadowoffset", "textshadowtype", "captiontext", "imagefile"})
                 if (const auto v = r.property(ref, QString::fromLatin1(p)))
                     properties.insert(QLatin1String(p), *v);
             QJsonObject spec{{QStringLiteral("url"), QString(base + key + QLatin1String(".png"))},
@@ -274,12 +274,25 @@ QJsonObject writeStartPanel(const Look &look, const QString &directory, QString 
             } else {
                 spec.insert(QStringLiteral("pane"), QJsonValue());
             }
-            // The footer's three buttons are one strip in thirds, as XP's
-            // Explorer cuts it: squares in Luna, wider in fan styles (Aero
-            // Vista's are 57 x 24).
-            if (QLatin1String(name) == QLatin1String("logoffbuttons")) {
-                if (image.width() % 3 != 0 || image.width() < 3)
-                    return fail(QStringLiteral("%1: an unexpected Log Off / Turn Off button strip").arg(look.name));
+            // The footer's three buttons are one strip in whole thirds, as
+            // XP's Explorer cuts it: squares in Luna, wider in fan styles
+            // (Aero Vista's are 57 x 24). A strip too narrow for that --
+            // Mac Lion's 1x1, its buttons left to their words -- has no
+            // pictures.
+            if (QLatin1String(name) == QLatin1String("logoffbuttons") && image.width() >= 3) {
+                // XP keys the strip by its TransparentColor even where the
+                // part says Transparent = False (measured, Aero Vista: its
+                // corners' 255 0 0 shows the menu behind it, hovered or not).
+                QRgb key = 0;
+                if (const auto colour = r.property(ref, u"transparentcolor"); colour && parseColour(*colour, &key)) {
+                    image = image.convertToFormat(QImage::Format_ARGB32);
+                    for (int y = 0; y < image.height(); ++y) {
+                        auto *row = reinterpret_cast<QRgb *>(image.scanLine(y));
+                        for (int x = 0; x < image.width(); ++x)
+                            if (qAlpha(row[x]) == 255 && (row[x] & 0x00ffffffu) == (key & 0x00ffffffu))
+                                row[x] = 0;
+                    }
+                }
                 const int w = image.width() / 3;
                 static const char *const buttons[] = {"undock", "logoff", "shutdown"};
                 for (int i = 0; i < 3; ++i) {
@@ -391,6 +404,9 @@ QJsonObject writeStartPanel(const Look &look, const QString &directory, QString 
         {QStringLiteral("userFont"), font(prop("userpane", "font", QStringLiteral("Tahoma, 14")))},
         {QStringLiteral("moreFont"), font(prop("moreprograms", "font", QStringLiteral("Tahoma, 8, Bold")))},
         {QStringLiteral("userShadowOffset"), numbers(prop("userpane", "textshadowoffset", QStringLiteral("0 0")))},
+        // "single" (a hard copy), "continuous" (softened: Luna's, Aero
+        // Vista's) or none.
+        {QStringLiteral("userShadowType"), prop("userpane", "textshadowtype").toLower()},
         {QStringLiteral("layout"), QJsonObject{{QStringLiteral("width"), width}, {QStringLiteral("height"), 478},
                                                {QStringLiteral("headerHeight"), pane("userpane", 1)},
                                                {QStringLiteral("footerHeight"), pane("logoff", 1)},

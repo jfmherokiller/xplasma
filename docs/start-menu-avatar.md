@@ -66,6 +66,19 @@ XP Live Bluerise (margins `258, -258, 20, -24`, pane 375 x 90) gives a
 48 x 44 frame, `dy = 23`, and the picture at `(281, 43)`; its author's
 screenshot on real XP shows it at `(281, 41..42)` from the panel's corner.
 
+## Where the pane's art is transparent
+
+Aero Vista (pane 340 x 90, its art transparent but for a glass frame on the
+right and the panel's top edge) on XP, 2026-10-26: the picture at
+`(246, 276)` on screen, 48 x 48, inside the art's glass frame -- `dy = 23`
+puts the pane's top at y 234 -- and **no user name at all**, where by the
+rule it would be centred at about y 279, x 75: over the transparent art,
+with only the wallpaper there. XP's Start panel is a window shaped by its
+art, so what falls outside the art's opaque pixels isn't shown. XPlasma cuts
+the pane's contents (picture, name, its shadow) to the art the same way;
+Luna's pane, solid behind them, is unaffected. (Captures:
+`~/Documents/xplive-captures/aerovista-username*.png`.)
+
 ## XPlasma
 
 The Start menu's current `userPictureX = 7`, `userPictureY = 4` provisional

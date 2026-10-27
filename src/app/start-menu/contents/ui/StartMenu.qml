@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
+import QtQuick.Effects
 
 // Pure presentation shared by the Plasma launcher and the isolated preview.
 FocusScope {
@@ -160,9 +161,30 @@ FocusScope {
                 }
             }
         }
+        // A place keeps room at its right for the arrow of one that opens a
+        // menu (My Recent Documents), whether it has one or not: its words
+        // get only what's between icon and arrow -- none in Mac Lion's 50px
+        // column, which shows icons alone on XP (measured: the arrow 6px in
+        // from the content's right edge, 4px wide).
+        property bool arrowSlot: false
+        readonly property int arrowRoom: arrowSlot ? 13 : 4
+        Text {
+            id: arrow
+            visible: entry.isRecentFiles
+            anchors.right: parent.right
+            anchors.rightMargin: 4
+            anchors.verticalCenter: parent.verticalCenter
+            // (Marlett's menu arrow, from XP's own fonts, in the words' colour.)
+            font.family: "Marlett"
+            font.pixelSize: menu.themeData.font.pixels
+            text: "8"
+            renderType: Text.NativeRendering
+            color: entry.highlighted ? menu.xpColors.highlightText : entry.textColor
+        }
         Column {
             x: icon.x + icon.width + 6
-            width: Math.max(0, parent.width - x - 4)
+            width: Math.max(0, parent.width - x - entry.arrowRoom)
+            visible: width > 0
             anchors.verticalCenter: parent.verticalCenter
             Label {
                 id: title
@@ -246,77 +268,110 @@ FocusScope {
         width: parent.width - menu.frameInset[0] - menu.frameInset[1]
         height: menu.metrics.headerHeight
         spec: menu.parts.userpane
-        // The picture as XP places it (measured, docs/start-menu-avatar.md):
-        // a 48x48 box with UserPicture's frame round it, its ContentMargins
-        // wide (Luna's 8, 6, 8, 6: a 62x62 frame), as far in from the pane's
-        // left as from its top -- centred in the pane's height. Fan styles'
-        // margins move the picture with it: XP Live's 258 / 20 put it in
-        // the glass on the right. The account picture is fitted in the box,
-        // not cropped. (Classic's Start menu keeps its own measured place.)
+        // XP's Start panel is a window shaped by its art: where the user
+        // pane's art is transparent there's no window, and what's drawn
+        // there doesn't show (measured, Aero Vista: no name at all, its
+        // picture only where the art's glass frame is). So the pane's
+        // contents are cut to its art. (Classic's pane is solid.)
+        Art {
+            id: headerMask
+            anchors.fill: parent
+            spec: menu.parts.userpane
+            visible: false
+            layer.enabled: true
+        }
         Item {
-            id: pictureFrame
-            readonly property var margins: menu.parts.userpicture.content
-            readonly property bool measured: menu.provisional.userPictureX === undefined
-            readonly property int frameWidth: 48 + margins[0] + margins[1]
-            readonly property int frameHeight: 48 + margins[2] + margins[3]
-            readonly property int inset: Math.trunc((header.height - frameHeight) / 2)
-            x: measured ? inset : menu.provisional.userPictureX
-            y: measured ? inset : menu.provisional.userPictureY
-            width: measured ? frameWidth : menu.parts.userpicture.width
-            height: measured ? frameHeight : menu.parts.userpicture.height
-            // (Drawn at its size by the app, as uxtheme draws it; not where
-            // it would only be the picture's own box.)
-            Image {
-                anchors.fill: parent
-                visible: pictureFrame.measured && menu.parts.userpicture.frame !== undefined
-                         && !(pictureFrame.frameWidth === 48 && pictureFrame.frameHeight === 48)
-                source: visible ? menu.parts.userpicture.frame : ""
-                smooth: false
+            id: headerContent
+            anchors.fill: parent
+            layer.enabled: menu.provisional.userPictureX === undefined
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: headerMask
             }
-            Art {
-                anchors.fill: parent
-                spec: menu.parts.userpicture
-                visible: !pictureFrame.measured
-            }
-            Image {
-                id: picture
-                x: pictureFrame.margins[0]
-                y: pictureFrame.margins[2]
-                width: pictureFrame.measured ? 48 : parent.width - x - pictureFrame.margins[1]
-                height: pictureFrame.measured ? 48 : parent.height - y - pictureFrame.margins[3]
-                source: menu.userPicture
-                fillMode: pictureFrame.measured ? Image.PreserveAspectFit : Image.PreserveAspectCrop
-                smooth: false
-                // XP's picture opens User Accounts to pick another; KDE's
-                // Users page is where that is now.
-                Accessible.role: Accessible.Button
-                Accessible.name: "Change your picture"
-                MouseArea {
+            // The picture as XP places it (measured, docs/start-menu-avatar.md):
+            // a 48x48 box with UserPicture's frame round it, its ContentMargins
+            // wide (Luna's 8, 6, 8, 6: a 62x62 frame), as far in from the pane's
+            // left as from its top -- centred in the pane's height. Fan styles'
+            // margins move the picture with it: XP Live's 258 / 20 put it in
+            // the glass on the right. The account picture is fitted in the box,
+            // not cropped. (Classic's Start menu keeps its own measured place.)
+            Item {
+                id: pictureFrame
+                readonly property var margins: menu.parts.userpicture.content
+                readonly property bool measured: menu.provisional.userPictureX === undefined
+                readonly property int frameWidth: 48 + margins[0] + margins[1]
+                readonly property int frameHeight: 48 + margins[2] + margins[3]
+                readonly property int inset: Math.trunc((header.height - frameHeight) / 2)
+                x: measured ? inset : menu.provisional.userPictureX
+                y: measured ? inset : menu.provisional.userPictureY
+                width: measured ? frameWidth : menu.parts.userpicture.width
+                height: measured ? frameHeight : menu.parts.userpicture.height
+                // (Drawn at its size by the app, as uxtheme draws it; not where
+                // it would only be the picture's own box.)
+                Image {
                     anchors.fill: parent
-                    onClicked: menu.requested({kcm: "kcm_users"})
+                    visible: pictureFrame.measured && menu.parts.userpicture.frame !== undefined
+                             && !(pictureFrame.frameWidth === 48 && pictureFrame.frameHeight === 48)
+                    source: visible ? menu.parts.userpicture.frame : ""
+                    smooth: false
+                }
+                Art {
+                    anchors.fill: parent
+                    spec: menu.parts.userpicture
+                    visible: !pictureFrame.measured
+                }
+                Image {
+                    id: picture
+                    x: pictureFrame.margins[0]
+                    y: pictureFrame.margins[2]
+                    width: pictureFrame.measured ? 48 : parent.width - x - pictureFrame.margins[1]
+                    height: pictureFrame.measured ? 48 : parent.height - y - pictureFrame.margins[3]
+                    source: menu.userPicture
+                    fillMode: pictureFrame.measured ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+                    smooth: false
+                    // XP's picture opens User Accounts to pick another; KDE's
+                    // Users page is where that is now.
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Change your picture"
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: menu.requested({kcm: "kcm_users"})
+                    }
                 }
             }
-        }
-        Label {
-            x: userLabel.x + menu.themeData.userShadowOffset[0]
-            y: userLabel.y + menu.themeData.userShadowOffset[1]
-            width: userLabel.width
-            text: userLabel.text
-            font: userLabel.font
-            color: menu.xpColors.userShadow
-        }
-        Label {
-            id: userLabel
-            // (XP: two SM_CYEDGEs past the frame.)
-            x: pictureFrame.x + pictureFrame.width + (pictureFrame.measured ? 4 : menu.provisional.userNameGap)
-            anchors.verticalCenter: parent.verticalCenter
-            width: parent.width - x - 10
-            text: menu.userName
-            font.family: menu.themeData.userFont.family
-            font.pixelSize: menu.themeData.userFont.pixels
-            font.bold: menu.themeData.userFont.bold
-            font.italic: menu.themeData.userFont.italic
-            color: menu.xpColors.userText
+            // The name's shadow as the style says: a hard copy ("single"), the
+            // copy softened ("continuous" -- uxtheme's, as the Start button's
+            // label has it: a box blur of a pixel, twice), or none.
+            Label {
+                id: userShadow
+                readonly property string type: menu.themeData.userShadowType ?? "single"
+                visible: type === "single" || type === "continuous"
+                x: userLabel.x + menu.themeData.userShadowOffset[0]
+                y: userLabel.y + menu.themeData.userShadowOffset[1]
+                width: userLabel.width
+                text: userLabel.text
+                font: userLabel.font
+                color: menu.xpColors.userShadow
+                layer.enabled: type === "continuous"
+                layer.effect: MultiEffect {
+                    blurEnabled: true
+                    blur: 1.0
+                    blurMax: 2
+                }
+            }
+            Label {
+                id: userLabel
+                // (XP: two SM_CYEDGEs past the frame.)
+                x: pictureFrame.x + pictureFrame.width + (pictureFrame.measured ? 4 : menu.provisional.userNameGap)
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - x - 10
+                text: menu.userName
+                font.family: menu.themeData.userFont.family
+                font.pixelSize: menu.themeData.userFont.pixels
+                font.bold: menu.themeData.userFont.bold
+                font.italic: menu.themeData.userFont.italic
+                color: menu.xpColors.userText
+            }
         }
     }
 
@@ -535,6 +590,7 @@ FocusScope {
                             required property var modelData
                             width: group.width
                             wrapping: true
+                            arrowSlot: true
                             height: menu.provisional.placesRowHeight + extraHeight
                             textColor: menu.xpColors.placesText
                             bold: group.index === 0
@@ -596,8 +652,10 @@ FocusScope {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 5
                         Image {
+                            // (None where the style's strip has no pictures: its words alone.)
+                            visible: status === Image.Ready
                             source: (buttonMouse.containsMouse && menu.parts["logoffbuttons-hot"]
-                                     ? menu.parts["logoffbuttons-hot"] : menu.parts.logoffbuttons)[button.modelData.action]
+                                     ? menu.parts["logoffbuttons-hot"] : menu.parts.logoffbuttons)[button.modelData.action] ?? ""
                             smooth: false
                         }
                         Label {
