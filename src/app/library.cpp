@@ -463,6 +463,12 @@ ThemeBundle Library::bundle(const ThemeFile &file, const QString &path)
         if (b.soundScheme.isEmpty())
             b.soundScheme = b.label;
     }
+    // Its Start button's label and logo, XPlasma's own keys (a pack's logo
+    // where the pack put it).
+    b.startButton.label = file.value(u"XPlasma", u"StartLabel");
+    b.startButton.logoText = file.value(u"XPlasma", u"StartLogoText");
+    if (const QString logo = file.value(u"XPlasma", u"StartLogo").trimmed(); !logo.isEmpty())
+        b.startButton.logoFile = resolveAsset(path, logo);
     return b;
 }
 
@@ -869,6 +875,15 @@ bool save(const Preset &preset, QString *path, QString *error, bool replace)
                           : QDir::isAbsolutePath(it.value()) ? it.value()
                                                                : QStringLiteral("%SystemRoot%\\media\\") + it.value());
         file.setValue(u"XPlasma", u"SoundScheme", preset.soundScheme);
+    }
+    // Its Start button's label and logo; none written for XP's.
+    for (const auto &[key, value] : {std::pair{u"StartLabel", preset.startButton.label},
+                                     std::pair{u"StartLogoText", preset.startButton.logoText},
+                                     std::pair{u"StartLogo", preset.startButton.logoFile}}) {
+        if (value.isEmpty())
+            file.remove(u"XPlasma", key);
+        else
+            file.setValue(u"XPlasma", key, value);
     }
     const Desktop &d = preset.desktop;
     file.setValue(u"Control Panel\\Colors", u"Background",

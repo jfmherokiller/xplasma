@@ -930,6 +930,9 @@ void DisplayProperties::showBundle(const ThemeBundle &b)
                 s.sounds.insert(e.key, sound);
         m_sounds->showScheme(s);
     }
+    // ...and its Start button's label and logo: any theme's, XP's own
+    // bringing back "start" and the flag.
+    m_startExtras = b.startButton;
     m_loading = false;
     m_delete->setEnabled(presets::owned(b.path));
     m_export->setEnabled(b.path.endsWith(QLatin1String(".theme"), Qt::CaseInsensitive));
@@ -976,6 +979,9 @@ void DisplayProperties::openExtras()
     ExtrasDialog dialog(look(), m_startExtras, this);
     if (dialog.exec() != QDialog::Accepted)
         return;
+    // (Part of the theme now: changed, it's the theme as modified.)
+    if (dialog.extras() != m_startExtras)
+        m_themeFile.clear();
     m_startExtras = dialog.extras();
     renderThemes();
     updateApply();
@@ -1063,6 +1069,8 @@ void DisplayProperties::saveAs()
     p.soundScheme = sound.name;
     for (const sounds::Event &e : sounds::events())
         p.sounds.insert(sounds::appKey(e) + QLatin1Char('\\') + e.key, sound.sounds.value(e.key));
+    // ...and its Start button's label and logo, as Extras... has them.
+    p.startButton = m_startExtras;
     if (m_themeFile.endsWith(QLatin1String(".theme"), Qt::CaseInsensitive))
         p.base = m_themeFile;
     // Already saved under that name: replaced only if the user says so.

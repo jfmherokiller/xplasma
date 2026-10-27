@@ -128,6 +128,14 @@ bool write(const QString &themePath, const QString &out, QString *error)
             return false;
         theme.setValue(QStringLiteral("AppEvents\\Schemes\\Apps\\%1\\.Current").arg(it.key()), u"DefaultValue", themeDir(*inPack));
     }
+    // The Start button's logo picture, packed (its label and logo text are
+    // plain keys already).
+    if (!b.startButton.logoFile.isEmpty()) {
+        const auto inPack = pack(QStringLiteral("Start"), b.startButton.logoFile);
+        if (!inPack)
+            return false;
+        theme.setValue(u"XPlasma", u"StartLogo", themeDir(*inPack));
+    }
     theme.remove(u"XPlasma", u"Saved");   // (a theme of whoever opens it, once they do)
     files.prepend({fileName(b.label) + QLatin1String(".theme"), theme.toBytes()});
 

@@ -602,6 +602,19 @@ private Q_SLOTS:
         QVERIFY2(presets::save(p, &again, &error, true), qPrintable(error));
         QCOMPARE(again, path);
         QCOMPARE(ClassicScheme::fromThemeFile(*ThemeFile::load(path)).colour(u"Background"), QColor(1, 2, 3));
+        // The Start button's label and logo go with the theme; none written
+        // (and none read back) for XP's.
+        QVERIFY(b.startButton.isDefault());
+        QTemporaryDir logos;
+        const QString logo = logos.filePath(QStringLiteral("logo.png"));
+        QImage(4, 4, QImage::Format_ARGB32).save(logo);
+        p.startButton = StartButtonExtras{QStringLiteral("スタート"), QStringLiteral("🌸"), logo};
+        QVERIFY2(presets::save(p, nullptr, &error, true), qPrintable(error));
+        QCOMPARE(Library::bundle(path).startButton, p.startButton);
+        p.startButton = StartButtonExtras();
+        QVERIFY2(presets::save(p, nullptr, &error, true), qPrintable(error));
+        QVERIFY(Library::bundle(path).startButton.isDefault());
+        QVERIFY(ThemeFile::load(path)->value(u"XPlasma", u"StartLabel").isEmpty());
         p.name = QStringLiteral("bad\nname");
         QVERIFY(!presets::save(p));
 

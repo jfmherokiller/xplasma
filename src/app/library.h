@@ -12,6 +12,7 @@
 //     wallpaper. Windows paths in them are found by name around the file.
 //   * Windows Classic colour schemes: XP's 36 stock ones (shipped, from
 //     HIVEDEF.INF) and the user's own, all .theme files.
+#include "app/startbutton.h"
 #include "core/adjust.h"
 #include "core/classic.h"
 
@@ -97,6 +98,9 @@ struct ThemeBundle
     // ([XPlasma] SoundScheme=, else the theme's).
     QString soundScheme;
     QMap<QString, QString> sounds;
+    // Its Start button's label and logo ([XPlasma] StartLabel=, StartLogoText=,
+    // StartLogo= -- a picture's path), XPlasma's own; none: XP's "start" and flag.
+    StartButtonExtras startButton;
     bool classic() const { return style.isEmpty() && styleMissing.isEmpty(); }
     QJsonObject toJson() const;
 };
@@ -181,6 +185,8 @@ struct Preset
     // Sounds, as ThemeBundle's (empty: none named, the base's kept).
     QString soundScheme;
     QMap<QString, QString> sounds;
+    // The Start button's label and logo, as ThemeBundle's (XP's: none written).
+    StartButtonExtras startButton;
 };
 
 // [Control Panel\Cursors]'s keys, in pointers::Role order.
