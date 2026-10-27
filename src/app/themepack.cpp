@@ -153,9 +153,12 @@ namespace {
 // The pack's .theme (at its top), as a path in it and its file.
 std::optional<std::pair<QString, ThemeFile>> packedTheme(const QString &pack, QString *error)
 {
-    const auto entries = archive::list(pack, error);
-    if (!entries)
+    QString why;
+    const auto entries = archive::list(pack, &why);
+    if (!entries) {
+        fail(error, QStringLiteral("%1 isn't a theme pack (%2)").arg(QFileInfo(pack).fileName(), why));
         return std::nullopt;
+    }
     for (const archive::Entry &e : *entries) {
         if (e.directory || e.path.contains(QLatin1Char('/')) || !e.path.endsWith(QLatin1String(".theme"), Qt::CaseInsensitive))
             continue;

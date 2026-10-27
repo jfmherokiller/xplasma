@@ -82,4 +82,5 @@ Numbers from work not (yet) in the build, kept for comparison.
 | `./build.sh linux`, a day of changes (core, app, patches for every series) | zettai | 7 min 43 s | 2026-10-25; two test VMs running alongside |
 | `./build.sh linux`, core and app fixes after that | zettai | 3 min 49 s | 2026-10-25 |
 | `./build.sh linux`, one editor file | zettai | 21 s | 2026-10-25 |
+| `./build.sh linux` + `./package.sh linux`, a day of changes (core, style, decoration, app, Start menu) | zettai | 10 min 14 s | 2026-10-26; the release-6 test build |
 | `xplasma apply "Windows XP"`, re-applied, XPlasma's own window decoration | openSUSE VM (Plasma 6.8) | 63.8 s | 2026-10-23; a runtime, not a build. No before figure: Aurorae's apply had a fixed 2 s wait and up to 10 s of polling KWin, now one query, but the old binaries were overwritten before they were timed |

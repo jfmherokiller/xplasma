@@ -136,7 +136,12 @@ int list(bool json)
 // Silver"), a Windows Classic scheme ("Brick") -- as a LOOK; a LOOK as it is.
 std::optional<QString> named(const QString &name, QString *error)
 {
-    const QString file = name.contains(QLatin1Char('/')) ? name : name.section(QLatin1Char(':'), 0, 0);
+    // (A style's variant after its path -- "…/Plex.msstyles:NORMALPLEXM4_INI"
+    // -- split off as lookFrom splits it, a path or not; a label's colon
+    // ("Royale: Noir") isn't one.)
+    QString file = name;
+    if (const int colon = int(name.lastIndexOf(QLatin1Char(':'))); colon > 0 && name.mid(colon + 1).endsWith(QLatin1String("_INI"), Qt::CaseInsensitive))
+        file = name.left(colon);
     if (name.startsWith(QLatin1String("classic:"), Qt::CaseInsensitive) || QFileInfo::exists(name) || QFileInfo::exists(file))
         return name;
     const auto is = [&](const QString &label) { return label.compare(name, Qt::CaseInsensitive) == 0; };

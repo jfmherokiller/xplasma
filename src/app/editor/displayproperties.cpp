@@ -847,6 +847,20 @@ void DisplayProperties::themePicked(int index)
         const QString file = QFileDialog::getOpenFileName(this, QStringLiteral("Open Theme"), paths::themes(), QStringLiteral("Themes (*.theme)"));
         if (file.isEmpty())
             return;
+        // (Only a theme: a visual style, or anything else, read as one is
+        // an empty Windows Classic look, applied without a word.)
+        QFile head(file);
+        const bool style = file.endsWith(QLatin1String(".msstyles"), Qt::CaseInsensitive)
+                           || (head.open(QIODevice::ReadOnly) && head.read(2) == "MZ");
+        const auto theme = style ? std::nullopt : ThemeFile::load(file);
+        if (style || !theme || theme->sections().isEmpty()) {
+            QMessageBox::warning(this, QStringLiteral("Open Theme"),
+                                 style ? QStringLiteral("%1 is a visual style, not a theme. Put its folder in %2, then choose it on the "
+                                                        "Appearance tab.")
+                                             .arg(QFileInfo(file).fileName(), paths::userThemes())
+                                       : QStringLiteral("%1 isn't a Windows theme (.theme) file.").arg(QFileInfo(file).fileName()));
+            return;
+        }
         const ThemeBundle bundle = Library::bundle(file);
         if (!bundle.styleMissing.isEmpty()) {
             QMessageBox::warning(this, QStringLiteral("Open Theme"), QStringLiteral("%1 names a visual style that isn't here (%2).")
@@ -1126,13 +1140,21 @@ void DisplayProperties::openThemePack(const QString &given)
         QMessageBox::warning(this, QStringLiteral("Open Theme"), error);
         return;
     }
-    const bool exists = QFileInfo::exists(themepack::installFolder(*name));
-    if (exists && QMessageBox::warning(this, QStringLiteral("Open Theme"),
-                                       QStringLiteral("%1 already exists.\nDo you want to replace it?").arg(*name),
-                                       QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
-                      != QMessageBox::Yes)
+    // A theme of that name is either an opened pack (a folder) or one saved
+    // here (a .theme file): either asks first, and is replaced, not joined
+    // by a second of the same name.
+    const bool packThere = QFileInfo::exists(themepack::installFolder(*name));
+    const QString saved = presets::savedPath(*name);
+    const bool savedThere = QFileInfo::exists(saved) && presets::owned(saved);
+    if ((packThere || savedThere)
+        && QMessageBox::warning(this, QStringLiteral("Open Theme"),
+                                QStringLiteral("%1 already exists.\nDo you want to replace it?").arg(*name),
+                                QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+               != QMessageBox::Yes)
         return;
-    const auto installed = themepack::install(pack, exists, &error);
+    const auto installed = themepack::install(pack, packThere, &error);
+    if (installed && savedThere)
+        QFile::remove(saved);
     if (!installed) {
         QMessageBox::warning(this, QStringLiteral("Open Theme"), error);
         return;

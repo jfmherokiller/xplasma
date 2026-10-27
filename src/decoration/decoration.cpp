@@ -45,10 +45,12 @@ bool Decoration::init()
                         &KDecoration3::DecoratedWindow::providesContextHelpChanged})
         connect(w, signal, this, &Decoration::updateLayout);
     // (Apply reconfigures KWin: a new look, or new fonts -- or a tint saved,
-    // which ends any preview of one.)
+    // which ends any preview of one. Repainted: a tint or a button order
+    // moves no border, so nothing else asks.)
     connect(settings().get(), &KDecoration3::DecorationSettings::reconfigured, this, [this] {
         LookEvents::instance()->endPreview();
         reloadLook();
+        update();
     });
     // A tint previewed: every window redrawn in it, live.
     connect(LookEvents::instance(), &LookEvents::changed, this, [this] {

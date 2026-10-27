@@ -8,12 +8,18 @@ function ours(window) {
     return (window.desktopFileName || "").startsWith("fyi.hotsocket.xplasma");
 }
 
+// (Dialogs too: Properties is itself "transient" on X11 -- Qt makes a
+// parentless dialog transient for its group -- and a dialog's own dialogs
+// follow it. Each moves only its direct children, so nothing moves twice.)
 function follow(window) {
-    if (!ours(window) || window.transient)
+    if (!ours(window))
         return;
-    let last = window.frameGeometry;
+    // (Copied: a read of frameGeometry can be a live reference to it --
+    // Plasma 6.3's is -- and "last" would always equal "now".)
+    const rect = g => ({x: g.x, y: g.y, width: g.width, height: g.height});
+    let last = rect(window.frameGeometry);
     window.frameGeometryChanged.connect(() => {
-        const now = window.frameGeometry;
+        const now = rect(window.frameGeometry);
         const dx = now.x - last.x, dy = now.y - last.y;
         // (A move, not a resize from the left or top edge.)
         const moved = (dx || dy) && now.width === last.width && now.height === last.height;

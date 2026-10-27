@@ -85,9 +85,11 @@ QString askName(QWidget *parent, const QString &suggested)
     QDialog d(parent);
     d.setWindowTitle(QStringLiteral("Save Scheme As"));
     auto *layout = new QVBoxLayout(&d);
-    layout->addWidget(new QLabel(QStringLiteral("&Save this sound scheme as:")));
+    auto *label = new QLabel(QStringLiteral("&Save this sound scheme as:"));
+    layout->addWidget(label);
     auto *edit = new QLineEdit(suggested);
     edit->selectAll();
+    label->setBuddy(edit);
     layout->addWidget(edit);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     layout->addWidget(buttons);

@@ -2641,9 +2641,13 @@ private Q_SLOTS:
                                                                   {{QStringLiteral(".Default"), paths::home() + QLatin1String("/in/boop.wav")}},
                                                                   {}}.toJson());
             old.settings.insert(QStringLiteral("soundSchemes"), kept);
+            // (...and the one applied: as its pack has it after, not "modified".)
+            old.settings.insert(QStringLiteral("sounds"), kept.value(QStringLiteral("Old One")));
             QCOMPARE(sounds::moveSavedSchemes(old).size(), 1);
             QVERIFY(!old.settings.contains(QStringLiteral("soundSchemes")));
             QCOMPARE(sounds::savedSchemes().size(), 1);
+            QCOMPARE(sounds::applied(old)->sounds, sounds::savedSchemes().first().sounds);
+            QCOMPARE(sounds::applied(old)->folder, sounds::savedSchemes().first().folder);
             QVERIFY(sounds::deleteScheme(sounds::savedSchemes().first(), &error));
         }
 

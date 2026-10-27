@@ -343,6 +343,14 @@ QStringList moveSavedSchemes(State &state)
         state.settings.remove(QStringLiteral("soundSchemes"));
     else
         state.settings.insert(QStringLiteral("soundSchemes"), left);
+    // The one applied, if it was one of these, as its pack has it now: its
+    // own files copied into the folder, so the record of what's applied
+    // still naming the old ones made it "modified" (Delete greyed out).
+    if (const auto now = applied(state); now && saved.contains(now->name) && !left.contains(now->name)
+        && Scheme::fromJson(saved.value(now->name).toObject()).sounds == now->sounds)
+        for (const Scheme &s : savedSchemes())
+            if (s.name == now->name)
+                state.settings.insert(QStringLiteral("sounds"), s.toJson());
     return said;
 }
 
