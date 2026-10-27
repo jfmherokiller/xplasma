@@ -8,7 +8,10 @@ renderer has to match what comes back. PLAN.md §7.
 | `vm.sh` | host | Starts VirtualBox's VM `xp` from a live snapshot (`clean`: Luna; `classic`: Windows Classic), so every run begins at the same settled desktop and keeps nothing. |
 | `vm.py` | host | Drives the VM through VirtualBox's API (`vboxapi`): `screendump`, `type`, `key`, `run`, `click`, `drag`, `restore`, `wait`, `powerdown`; discs in and out. The pointer is a USB tablet: absolute screen pixels, no Guest Additions. |
 | `oracle.py` | host | Runs a job: builds an ISO, puts it in XP's CD drive, XP autoruns it, results come back over HTTP, and the black/white BMP pairs become RGBA PNGs. |
+| `guest.py` | host | The same transport for any program: carries files in, runs a command, brings a directory back (`guest.py OUTDIR FILE... -- CMD...`). |
 | `uxdump.c` | XP | Draws `class part state w h` with real uxtheme, over black and over white, and records uxtheme's metrics. Loads non-applied styles through uxtheme's ordinals 2/3/16 (`OpenThemeFile`, `CloseThemeFile`, `OpenThemeDataFromFile`). |
+| `xpmeasure.c` | XP | Numbers no BMP carries: `GetTextExtentPoint32W`/`GetCharWidth32W`/`GetTextMetricsW` for a font at a given height, and the tray's and Start button's `GetWindowRect`s, ideal size and text margin. |
+| `xptaskbar.c` | XP | The taskbar's windows as Explorer lays them out under the applied style: the tray, its rebar, the task buttons' toolbar and the Start button, rects and sizes. |
 | `xput.c` | XP | PUTs a directory's files to the host (`10.0.2.2:8765`). |
 | `build.sh` | host | Cross-compiles both with Clang and LLD against mingw-w64's headers and import libraries (`cmake/sdk/mingw.cmake`): 32-bit, **no C runtime** (mingw-w64 now links the UCRT, which XP lacks), XP 5.1 subsystem. |
 

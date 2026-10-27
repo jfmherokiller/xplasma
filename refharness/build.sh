@@ -26,5 +26,7 @@ mkdir -p build
 cc -o build/uxdump.exe uxdump.c build/uxdump.res \
   -luxtheme -lcomctl32 -lcomdlg32 -lgdi32 -luser32 -lshell32 -lkernel32
 cc -o build/xput.exe xput.c -lws2_32 -luser32 -lshell32 -lkernel32
-"$(tool llvm-strip)" build/uxdump.exe build/xput.exe
-echo "built $here/build/uxdump.exe and xput.exe"
+cc -o build/xpmeasure.exe xpmeasure.c -luxtheme -luser32 -lgdi32 -lshell32 -lkernel32
+cc -o build/xptaskbar.exe xptaskbar.c -luxtheme -luser32 -lgdi32 -lshell32 -lkernel32
+"$(tool llvm-strip)" build/uxdump.exe build/xput.exe build/xpmeasure.exe build/xptaskbar.exe
+echo "built $here/build/{uxdump,xput,xpmeasure,xptaskbar}.exe"
