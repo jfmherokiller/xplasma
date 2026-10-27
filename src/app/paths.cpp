@@ -124,7 +124,17 @@ QString userSounds()
 
 QString xpFonts()
 {
+    return windowsFiles() + QLatin1String("/Fonts");
+}
+
+QString oldXpFonts()
+{
     return localShare() + QLatin1String("/fonts/xp");
+}
+
+QString userFonts()
+{
+    return userFiles() + QLatin1String("/Fonts");
 }
 
 QString wallpapers()

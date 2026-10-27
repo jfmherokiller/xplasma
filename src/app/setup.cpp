@@ -10,6 +10,7 @@
 #include "app/project.h"
 #include "app/sounds.h"
 #include "app/state.h"
+#include "app/xptext.h"
 #include "app/apply.h"
 #include "app/session.h"
 #include "core/themefile.h"
@@ -230,7 +231,8 @@ bool doImport(const QString &path, Imported &n, WallpaperImport &wp, const Progr
     State state = State::load();
     state.media = QFileInfo(media).absoluteFilePath();
     state.save();
-    host::run({QStringLiteral("fc-cache"), QStringLiteral("-f"), fontsDir()});
+    // (Windows/Fonts isn't one of fontconfig's own folders: it's told, and indexes them.)
+    xptext::setLibraryFonts();
     return true;
 }
 
@@ -688,6 +690,13 @@ void migrate(int from, const Progress &progress)
     const Progress say = progress ? progress : [](const QString &) {};
     // (Release 6's layout, before every other step: those after release 1
     // find their files where they are now.)
+    // XP's fonts into Windows/Fonts, the user's Fonts folder beside the
+    // others -- whenever they're still where they were (a check, so it can
+    // run again: Apply runs it too).
+    if (QFileInfo(paths::oldXpFonts()).isDir()) {
+        xptext::setLibraryFonts();
+        say(QStringLiteral("Library: XP's fonts moved to %1").arg(paths::xpFonts()));
+    }
     if (from < 6) {
         moveToWindowsLayout(say);
         // (and saved sound schemes, kept in state: folders of their own)

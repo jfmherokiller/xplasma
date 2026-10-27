@@ -790,6 +790,12 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
     report(o, QStringLiteral("  text, colours and fonts"));
     if (!xptext::apply(session, state, &why))
         report(o, QStringLiteral("  text stays as it was: %1").arg(why));
+    // Fonts: XP's and the user's folders (moved from before release 6 if
+    // they still need to be), and the style's own while it's the one applied.
+    if (!xptext::setLibraryFonts(&why))
+        report(o, QStringLiteral("  XP's and your fonts folders aren't set: %1").arg(why));
+    if (!xptext::setThemeFonts(look.classic() ? QStringList() : xptext::fontFolders(look.stylePath), &why))
+        report(o, QStringLiteral("  the style's own fonts aren't available: %1").arg(why));
     // And kept to the display's scale from now, not from the next login
     // (xplasma-service: one per session, so a second start just ends).
     session.startDetached({servicePath()});

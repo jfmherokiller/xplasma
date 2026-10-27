@@ -48,7 +48,22 @@ bool refresh(Session &session, State &state);
 // antialiasing setting says; at whole scales, and on revert, the user's own
 // setting is back. Qt and GTK 3 draw the rules' one-bit text cleanly.
 void setGtk4Rendering(Session &session, State &state, double scale);
-// The user's settings back, and XPlasma's rules gone.
+// The user's settings back, and XPlasma's rules gone (the theme's fonts too).
 void revert(Session &session, State &state);
+
+// The fonts a visual style came with -- its theme folder's (Capriccio's
+// Fonts/), wherever in it -- visible to every app while it's the applied one,
+// through fontconfig's <dir>: nothing installed, nothing copied, and gone
+// when another style (or reset) takes its place. `stylePath` empty: none.
+// The folders found.
+QStringList fontFolders(const QString &stylePath);
+bool setThemeFonts(const QStringList &folders, QString *error = nullptr);
+
+// XP's fonts (Windows/Fonts) and the user's own (XPlasma Files/Fonts, made
+// if it isn't there) visible to every app, through fontconfig's <dir>; kept
+// over a reset, gone with Remove. XP's from where they were before release
+// 6 (~/.local/share/fonts/xp), moved first if they're still there.
+bool setLibraryFonts(QString *error = nullptr);
+void removeLibraryFonts();
 
 } // namespace xpl::xptext

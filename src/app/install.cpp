@@ -3,6 +3,7 @@
 
 #include "app/paths.h"
 #include "app/state.h"
+#include "app/xptext.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -241,8 +242,9 @@ void removeFiles(const QString &prefix, bool extracted, bool downloads, const Pr
     }
     if (extracted) {
         say(QStringLiteral("Removing the Windows XP files XPlasma took out"));
-        QDir(paths::data()).removeRecursively();
-        QDir(paths::xpFonts()).removeRecursively();
+        QDir(paths::data()).removeRecursively();   // (XP's fonts with it: Windows/Fonts)
+        QDir(paths::oldXpFonts()).removeRecursively();
+        xptext::removeLibraryFonts();
         // (Its cache, less the downloads when they stay.)
         for (const QFileInfo &f : QDir(paths::cache()).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden)) {
             if (f.absoluteFilePath() == QFileInfo(paths::downloads()).absoluteFilePath())

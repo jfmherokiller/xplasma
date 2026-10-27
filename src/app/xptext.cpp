@@ -5,6 +5,7 @@
 #include "app/paths.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -22,6 +23,8 @@ namespace xpl::xptext {
 namespace {
 
 constexpr const char *kRulesName = "xplasma-xp-text.conf";
+constexpr const char *kThemeFontsName = "xplasma-theme-fonts.conf";
+constexpr const char *kLibraryFontsName = "xplasma-fonts.conf";
 const char *const kXftKeys[] = {"XftHintStyle", "XftSubPixel", "XftAntialias"};
 
 QString fontconfigDir()
@@ -29,9 +32,9 @@ QString fontconfigDir()
     return paths::config() + QLatin1String("/fontconfig");
 }
 
-QString include()
+QString include(const char *name = kRulesName)
 {
-    return QStringLiteral("<include ignore_missing=\"yes\" prefix=\"xdg\">fontconfig/%1</include>").arg(QLatin1String(kRulesName));
+    return QStringLiteral("<include ignore_missing=\"yes\" prefix=\"xdg\">fontconfig/%1</include>").arg(QLatin1String(name));
 }
 
 bool write(const QString &path, const QByteArray &bytes)
@@ -250,6 +253,120 @@ void revert(Session &session, State &state)
     }
     setGtk4Rendering(session, state, 1.0);   // (the user's own back)
     state.settings.remove(QStringLiteral("xpTextScale"));
+    setThemeFonts({});
+}
+
+QStringList fontFolders(const QString &stylePath)
+{
+    if (stylePath.isEmpty())
+        return {};
+    // The style's theme folder: the one it's in, right under a Themes
+    // folder (Capriccio/, whose style is Capriccio/Capriccio.msstyles or
+    // deeper); a style elsewhere, its own folder.
+    QDir root = QFileInfo(stylePath).absoluteDir();
+    for (const QString &themes : {paths::userThemes(), paths::themes()}) {
+        const QString base = QDir(themes).absolutePath() + QLatin1Char('/');
+        if (root.absolutePath().startsWith(base)) {
+            root = QDir(base + root.absolutePath().mid(base.size()).section(QLatin1Char('/'), 0, 0));
+            break;
+        }
+    }
+    QStringList out;
+    QDirIterator it(root.absolutePath(), {QStringLiteral("*.ttf"), QStringLiteral("*.otf"), QStringLiteral("*.ttc"),
+                                          QStringLiteral("*.fon"), QStringLiteral("*.fnt"), QStringLiteral("*.TTF"),
+                                          QStringLiteral("*.OTF"), QStringLiteral("*.TTC"), QStringLiteral("*.FON"), QStringLiteral("*.FNT")},
+                    QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString folder = QFileInfo(it.next()).absolutePath();
+        if (!out.contains(folder))
+            out << folder;
+    }
+    out.sort();
+    return out;
+}
+
+namespace {
+
+// fontconfig/<name>: font folders as <dir>s, included from the user's
+// fonts.conf; with none, the file and its include gone, as if never there.
+bool writeFolders(const char *name, const QStringList &folders, const QString &about, QString *error)
+{
+    const QString dir = fontconfigDir();
+    const QString file = dir + QLatin1Char('/') + QLatin1String(name);
+    const QString user = dir + QLatin1String("/fonts.conf");
+    QFile f(user);
+    QString text = f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+    f.close();
+    if (folders.isEmpty()) {
+        QFile::remove(file);
+        if (text.contains(QLatin1String(name))) {
+            QStringList lines = text.split(QLatin1Char('\n'));
+            lines.removeIf([name](const QString &line) { return line.contains(QLatin1String(name)); });
+            write(user, lines.join(QLatin1Char('\n')).toUtf8());
+        }
+        return true;
+    }
+    QString out = QStringLiteral("<?xml version=\"1.0\"?>\n<!DOCTYPE fontconfig SYSTEM \"urn:fontconfig:fonts.dtd\">\n"
+                                 "<!-- XPlasma: %1 -->\n<fontconfig>\n").arg(about);
+    for (const QString &folder : folders)
+        out += QStringLiteral(" <dir>%1</dir>\n").arg(escape(folder));
+    out += QStringLiteral("</fontconfig>\n");
+    if (!write(file, out.toUtf8())) {
+        if (error)
+            *error = QStringLiteral("can't write %1").arg(file);
+        return false;
+    }
+    if (!text.contains(QLatin1String(name))) {
+        if (text.isEmpty() || !text.contains(QLatin1String("</fontconfig>")))
+            text = QStringLiteral("<?xml version='1.0'?>\n<!DOCTYPE fontconfig SYSTEM 'urn:fontconfig:fonts.dtd'>\n<fontconfig>\n</fontconfig>\n");
+        text.insert(text.lastIndexOf(QLatin1String("</fontconfig>")), QLatin1Char(' ') + include(name) + QLatin1Char('\n'));
+        if (!write(user, text.toUtf8())) {
+            if (error)
+                *error = QStringLiteral("can't write %1").arg(user);
+            return false;
+        }
+    }
+    // (Indexed now, so the next app to start finds them at once.)
+    QStringList existing;
+    for (const QString &folder : folders)
+        if (QFileInfo(folder).isDir())
+            existing << folder;
+    if (!existing.isEmpty())
+        host::run(QStringList{QStringLiteral("fc-cache")} + existing);
+    return true;
+}
+
+} // namespace
+
+bool setThemeFonts(const QStringList &folders, QString *error)
+{
+    return writeFolders(kThemeFontsName, folders, QStringLiteral("the applied visual style's own fonts, rewritten as it changes."), error);
+}
+
+bool setLibraryFonts(QString *error)
+{
+    // XP's from where they were before release 6, if they're still there.
+    const QString old = paths::oldXpFonts(), xp = paths::xpFonts();
+    if (QFileInfo(old).isDir() && !QFileInfo(old).isSymLink()) {
+        QDir().mkpath(xp);
+        for (const QString &name : QDir(old).entryList(QDir::Files)) {
+            const QString to = xp + QLatin1Char('/') + name;
+            if (QFileInfo::exists(to))
+                QFile::remove(old + QLatin1Char('/') + name);   // (the media's again already)
+            else
+                QFile::rename(old + QLatin1Char('/') + name, to);
+        }
+        QDir().rmdir(old);
+    }
+    // (The user's folder made, so there's a place to put them.)
+    QDir().mkpath(paths::userFonts());
+    return writeFolders(kLibraryFontsName, {xp, paths::userFonts()},
+                        QStringLiteral("XP's fonts (from its media) and the user's own (XPlasma Files/Fonts)."), error);
+}
+
+void removeLibraryFonts()
+{
+    writeFolders(kLibraryFontsName, {}, QString(), nullptr);
 }
 
 } // namespace xpl::xptext

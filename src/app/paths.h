@@ -24,7 +24,8 @@ QString wallpapers();    //   .../Wallpapers
 QString windowsCursors();//   .../Cursors
 QString windowsSounds(); //   .../Sounds
 QString assets();        // data()/assets: release 5's library, before Windows/ (migrated)
-QString xpFonts();       // ~/.local/share/fonts/xp: XP's fonts, from its media
+QString xpFonts();       //   .../Fonts: XP's fonts, from its media (fontconfig told: xptext)
+QString oldXpFonts();    // ~/.local/share/fonts/xp: where they were before (migrated)
 // The user's own, kept where their documents are (and backed up): saved
 // themes, fan styles, wallpapers, pointer and sound schemes. Never removed.
 // (XDG_DOCUMENTS_DIR as ~/.config/user-dirs.dirs has it, else ~/Documents.)
@@ -34,6 +35,7 @@ QString userThemes();    //   .../Themes: saved .theme files, fan styles a folde
 QString userWallpapers();//   .../Wallpapers
 QString userCursors();   //   .../Cursors: pointer schemes, a folder each with XP's install.inf
 QString userSounds();    //   .../Sounds
+QString userFonts();     //   .../Fonts: the user's own, visible to every app (fontconfig)
 QString schemes();       // userThemes()/Color Schemes: saved Classic schemes (.theme)
 QString extracted();     // data()/extracted: files taken out of XP's media once (the Start flag...)
 QString statePath();     // data()/state.json

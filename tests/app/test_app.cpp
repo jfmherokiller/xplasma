@@ -1912,6 +1912,44 @@ private Q_SLOTS:
         QVERIFY(!state.settings.contains(QStringLiteral("previousGtkFontRendering")));
     }
 
+    void fontFolders()
+    {
+        const QString fc = paths::config() + QLatin1String("/fontconfig/");
+        auto read = [](const QString &path) {
+            QFile f(path);
+            return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+        };
+        // A style's fonts: its theme folder's, wherever in it; none for one without.
+        const QString theme = paths::userThemes() + QLatin1String("/Capriccio");
+        writeFile(theme + QLatin1String("/Capriccio.msstyles"), "style");
+        writeFile(theme + QLatin1String("/Fonts/Blank.ttf"), "font");
+        writeFile(paths::userThemes() + QLatin1String("/Plain/Plain.msstyles"), "style");
+        QCOMPARE(xptext::fontFolders(theme + QLatin1String("/Capriccio.msstyles")), QStringList{theme + QLatin1String("/Fonts")});
+        QVERIFY(xptext::fontFolders(paths::userThemes() + QLatin1String("/Plain/Plain.msstyles")).isEmpty());
+        QVERIFY(xptext::fontFolders(QString()).isEmpty());
+        // ...seen while it's applied, and gone, with its include, after.
+        QVERIFY(xptext::setThemeFonts(xptext::fontFolders(theme + QLatin1String("/Capriccio.msstyles"))));
+        QVERIFY(read(fc + QLatin1String("xplasma-theme-fonts.conf")).contains(theme + QLatin1String("/Fonts")));
+        QVERIFY(read(fc + QLatin1String("fonts.conf")).contains(QLatin1String("xplasma-theme-fonts.conf")));
+        QVERIFY(xptext::setThemeFonts({}));
+        QVERIFY(!QFileInfo::exists(fc + QLatin1String("xplasma-theme-fonts.conf")));
+        QVERIFY(!read(fc + QLatin1String("fonts.conf")).contains(QLatin1String("xplasma-theme-fonts.conf")));
+        // XP's fonts moved from where they were before release 6; the user's
+        // folder made; both told to fontconfig, and gone with Remove.
+        writeFile(paths::oldXpFonts() + QLatin1String("/tahoma.ttf"), "font");
+        QVERIFY(xptext::setLibraryFonts());
+        QVERIFY(QFileInfo::exists(paths::xpFonts() + QLatin1String("/tahoma.ttf")) && !QFileInfo::exists(paths::oldXpFonts()));
+        QVERIFY(QFileInfo(paths::userFonts()).isDir());
+        const QString library = read(fc + QLatin1String("xplasma-fonts.conf"));
+        QVERIFY(library.contains(paths::xpFonts()) && library.contains(paths::userFonts()));
+        xptext::removeLibraryFonts();
+        QVERIFY(!QFileInfo::exists(fc + QLatin1String("xplasma-fonts.conf")));
+        QVERIFY(!read(fc + QLatin1String("fonts.conf")).contains(QLatin1String("xplasma-fonts.conf")));
+        QDir(theme).removeRecursively();
+        QDir(paths::userThemes() + QLatin1String("/Plain")).removeRecursively();
+        QDir(paths::xpFonts()).removeRecursively();
+    }
+
     void xpTextApplyAndRevert()
     {
         // Included at the end of KDE's fonts.conf (read after its settings),
@@ -2307,7 +2345,19 @@ private Q_SLOTS:
         QVERIFY(QFileInfo::exists(paths::themes() + QLatin1String("/Luna/Luna.theme")));
         QVERIFY(QFileInfo::exists(paths::themes() + QLatin1String("/Windows Classic.theme")));
         QVERIFY(QFileInfo::exists(paths::wallpapers() + QLatin1String("/Bliss.jpg")));
-        QVERIFY(QFileInfo::exists(paths::localShare() + QLatin1String("/fonts/xp/tahoma.ttf")));
+        // XP's fonts in Windows/Fonts, and fontconfig told of it and of the
+        // user's own Fonts folder (made for them).
+        QVERIFY(QFileInfo::exists(paths::xpFonts() + QLatin1String("/tahoma.ttf")));
+        QVERIFY(QFileInfo(paths::userFonts()).isDir());
+        {
+            QFile conf(paths::config() + QLatin1String("/fontconfig/xplasma-fonts.conf"));
+            QVERIFY(conf.open(QIODevice::ReadOnly));
+            const QString text = QString::fromUtf8(conf.readAll());
+            QVERIFY(text.contains(QStringLiteral("<dir>%1</dir>").arg(paths::xpFonts().toHtmlEscaped())));
+            QVERIFY(text.contains(QStringLiteral("<dir>%1</dir>").arg(paths::userFonts().toHtmlEscaped())));
+            QFile user(paths::config() + QLatin1String("/fontconfig/fonts.conf"));
+            QVERIFY(user.open(QIODevice::ReadOnly) && user.readAll().contains("xplasma-fonts.conf"));
+        }
         QCOMPARE(State::load().media, m_realIso);
         // XP's names, its small tiles included, and nothing else from I386.
         for (const char *name : {"Red moon desert.jpg", "Windows XP.jpg", "Stonehenge.jpg", "Coffee Bean.bmp", "Blue Lace 16.bmp", "Zapotec.bmp"})
