@@ -76,12 +76,12 @@ void Button::paint(QPainter *painter, const QRectF &repaintArea)
         state += 4;
     const PartRef ref{QStringLiteral("window"), captionButtonPart(which), state, {}};
     if (look.layout.clips(which)) {
-        painter->drawImage(rect.topLeft(), look.renderer->background(ref, rect.size()));
+        painter->drawImage(rect.topLeft(), look.art(ref, rect.size()));
         return;
     }
     // (Its glyph may reach past the button, as Aero Vista's does.)
     QPoint origin;
-    const QImage image = look.renderer->overflowing(ref, rect.size(), &origin);
+    const QImage image = look.buttonArt(ref, rect.size(), &origin);
     painter->drawImage(rect.topLeft() - origin, image);
 }
 

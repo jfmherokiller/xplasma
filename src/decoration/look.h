@@ -9,6 +9,7 @@
 #include "core/window.h"
 
 #include <QColor>
+#include <QHash>
 #include <QObject>
 #include <QVariantMap>
 #include <QPoint>
@@ -24,6 +25,22 @@ struct Look
     DecorationLayout layout;
 
     bool classic() const { return !renderer; }
+
+    // A part drawn at a size, once: every window of that size, and every
+    // repaint of one (a title changing, a button hovered), reuses it.
+    // (A new look is a new Look: its cache goes with the old.)
+    QImage art(const PartRef &ref, QSize size) const;
+    // ...a caption button's, its glyph reaching past it (Renderer::overflowing).
+    QImage buttonArt(const PartRef &ref, QSize size, QPoint *origin) const;
+
+private:
+    struct Cached
+    {
+        QImage image;
+        QPoint origin;
+    };
+    mutable QHash<QString, Cached> m_art;
+    const Cached &cached(const PartRef &ref, QSize size, bool button) const;
 };
 
 // The look xplasmarc names now (Windows Standard if none, or unreadable), in

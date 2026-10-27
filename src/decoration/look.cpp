@@ -63,6 +63,38 @@ std::shared_ptr<const Look> build(const Loaded &l)
 
 } // namespace
 
+const Look::Cached &Look::cached(const PartRef &ref, QSize size, bool button) const
+{
+    const QString key = QStringLiteral("%1|%2|%3|%4|%5x%6|%7")
+                            .arg(ref.sub, ref.cls)
+                            .arg(ref.part)
+                            .arg(ref.state)
+                            .arg(size.width())
+                            .arg(size.height())
+                            .arg(button);
+    if (const auto it = m_art.constFind(key); it != m_art.cend())
+        return *it;
+    // (Bounded: resizing a window draws its sides at every height it
+    // passes through; those needn't all be kept.)
+    if (m_art.size() >= 512)
+        m_art.clear();
+    Cached c;
+    c.image = button ? renderer->overflowing(ref, size, &c.origin) : renderer->background(ref, size);
+    return *m_art.insert(key, c);
+}
+
+QImage Look::art(const PartRef &ref, QSize size) const
+{
+    return cached(ref, size, false).image;
+}
+
+QImage Look::buttonArt(const PartRef &ref, QSize size, QPoint *origin) const
+{
+    const Cached &c = cached(ref, size, true);
+    *origin = c.origin;
+    return c.image;
+}
+
 std::shared_ptr<const Look> currentLook()
 {
     // (xplasmarc names a frozen copy -- a new look is a new path -- so the

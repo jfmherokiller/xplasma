@@ -199,16 +199,18 @@ void Decoration::paintStyle(QPainter *painter) const
     if (window()->isMaximized()) {
         const PartRef max{cls, windowPart("maxcaption"), state, {}};
         const PartRef ref = r.hasPart(max) ? max : PartRef{cls, windowPart("caption"), state, {}};
-        painter->drawImage(QPoint(-F, -F), r.background(ref, QSize(all.width() + 2 * F, H)));
+        painter->drawImage(QPoint(-F, -F), m_look->art(ref, QSize(all.width() + 2 * F, H)));
         return;
     }
-    painter->drawImage(QPoint(0, 0), r.background({cls, windowPart("caption"), state, {}}, QSize(all.width(), H)));
+    // (Each drawn once per size and state, and kept: a title changing
+    // repaints the bar, not the art.)
+    painter->drawImage(QPoint(0, 0), m_look->art({cls, windowPart("caption"), state, {}}, QSize(all.width(), H)));
     const int sideHeight = all.height() - H - F;
     if (sideHeight > 0) {
-        painter->drawImage(QPoint(0, H), r.background({cls, windowPart("frameleft"), state, {}}, QSize(F, sideHeight)));
-        painter->drawImage(QPoint(all.width() - F, H), r.background({cls, windowPart("frameright"), state, {}}, QSize(F, sideHeight)));
+        painter->drawImage(QPoint(0, H), m_look->art({cls, windowPart("frameleft"), state, {}}, QSize(F, sideHeight)));
+        painter->drawImage(QPoint(all.width() - F, H), m_look->art({cls, windowPart("frameright"), state, {}}, QSize(F, sideHeight)));
     }
-    painter->drawImage(QPoint(0, all.height() - F), r.background({cls, windowPart("framebottom"), state, {}}, QSize(all.width(), F)));
+    painter->drawImage(QPoint(0, all.height() - F), m_look->art({cls, windowPart("framebottom"), state, {}}, QSize(all.width(), F)));
 }
 
 // Windows Classic: the raised window edge in the face colour, and the
