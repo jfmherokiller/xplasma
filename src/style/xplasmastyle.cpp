@@ -2228,6 +2228,23 @@ QSize XPlasmaStyle::sizeFromContents(ContentsType type, const QStyleOption *opti
         s.setHeight(qMax(s.height(), xpTextHeight(QApplication::font()) + 12));
         return s;
     }
+    if (type == CT_ProgressBar && m_renderer) {
+        // As thick as the style's track says it normally is, where it says
+        // (Plex's NormalSize 100, 18): a 14px tiled track drawn at Qt's 23
+        // repeats its middle, its bands shown twice. Otherwise Qt's.
+        QSize s = QProxyStyle::sizeFromContents(type, option, size, widget);
+        const bool horizontal = !option || (option->state & State_Horizontal);
+        const PartRef track{QStringLiteral("progress"), xpl::schema::partId(u"progress", horizontal ? u"bar" : u"barvert"), 1, {}};
+        QSize normal;
+        if (xpl::parseSize(m_renderer->property(inContext(track), u"normalsize").value_or(QString()), &normal)
+            && normal.width() > 0 && normal.height() > 0) {
+            if (horizontal)
+                s.setHeight(normal.height());
+            else
+                s.setWidth(normal.width());
+        }
+        return s;
+    }
     if (type == CT_MdiControls && m_renderer && hasPart({QStringLiteral("window"), 20, 1, {}}))
         return QSize(3 * sysMetric(u"menubarwidth", 18), sysMetric(u"menubarheight", 19));
     if (type == CT_MdiControls && (classic() || m_renderer))
