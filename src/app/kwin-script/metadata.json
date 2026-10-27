@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [{ "Name": "XPlasma" }],
+        "Description": "XPlasma's dialogs move with the XPlasma window they belong to",
+        "EnabledByDefault": false,
+        "Id": "fyi.hotsocket.xplasma.dialogs",
+        "License": "GPL-3.0-or-later",
+        "Name": "XPlasma: dialogs move with their window"
+    },
+    "X-Plasma-API": "javascript"
+}

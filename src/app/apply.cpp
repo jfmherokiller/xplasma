@@ -8,6 +8,7 @@
 #include "app/icons.h"
 #include "app/media.h"
 #include "app/overrides.h"
+#include "app/package.h"
 #include "app/panel.h"
 #include "app/pointers.h"
 #include "app/project.h"
@@ -290,6 +291,47 @@ void removeWindowRules(Session &session)
             session.deleteConfig(kRulesFile, {id}, key, false);
     }
     setRuleIds(session, ids);
+}
+
+// KWin's script that moves XPlasma's dialogs with their window
+// (src/app/kwin-script): a window can't move another on Wayland. XPlasma's
+// windows only; enabled in kwinrc and loaded now, not at the next login.
+constexpr const char *kDialogScript = "fyi.hotsocket.xplasma.dialogs";
+
+QString dialogScriptDir()
+{
+    return share(QStringLiteral("kwin/scripts/")) + QLatin1String(kDialogScript);
+}
+
+void installDialogScript(Session &session, const ApplyOptions &o)
+{
+    Package pkg(dialogScriptDir());
+    const QString root = QStringLiteral(":/kwin-script/");
+    QDirIterator it(root.chopped(1), QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString file = it.next();
+        QFile f(file);
+        if (f.open(QIODevice::ReadOnly))
+            pkg.write(file.mid(root.size()), f.readAll());
+    }
+    if (!pkg.ok()) {
+        report(o, QStringLiteral("  dialogs stay where they open: %1").arg(pkg.error()));
+        return;
+    }
+    session.writeConfig(QStringLiteral("kwinrc"), {QStringLiteral("Plugins")}, QLatin1String(kDialogScript) + QLatin1String("Enabled"),
+                        QStringLiteral("true"));
+    // (Unloaded first: an older copy running takes the new one.)
+    const QString kwin = QStringLiteral("org.kde.KWin"), path = QStringLiteral("/Scripting"), iface = QStringLiteral("org.kde.kwin.Scripting");
+    session.call(kwin, path, iface, QStringLiteral("unloadScript"), {QLatin1String(kDialogScript)});
+    session.call(kwin, path, iface, QStringLiteral("start"));
+}
+
+void removeDialogScript(Session &session)
+{
+    session.deleteConfig(QStringLiteral("kwinrc"), {QStringLiteral("Plugins")}, QLatin1String(kDialogScript) + QLatin1String("Enabled"));
+    session.call(QStringLiteral("org.kde.KWin"), QStringLiteral("/Scripting"), QStringLiteral("org.kde.kwin.Scripting"),
+                 QStringLiteral("unloadScript"), {QLatin1String(kDialogScript)});
+    QDir(dialogScriptDir()).removeRecursively();
 }
 
 // The fonts, and the running session told: the platform theme only re-reads
@@ -752,6 +794,7 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
     // (xplasma-service: one per session, so a second start just ends).
     session.startDetached({servicePath()});
     installWindowRules(session);
+    installDialogScript(session, o);
     // (Its name forgotten first: plasma-apply-colorscheme won't apply the
     // scheme that's already current -- a look applied again, regenerated.)
     session.writeConfig(QStringLiteral("kdeglobals"), {QStringLiteral("General")}, QStringLiteral("ColorScheme"), QString(), false);
@@ -943,6 +986,7 @@ bool resetDesktop(Session &session, const std::function<void(const QString &)> &
         say(QStringLiteral("  ") + line);
     overrides::removeTitleShadows(share(QStringLiteral("kwin/aurorae/aurorae.qml")));
     removeWindowRules(session);
+    removeDialogScript(session);
     // Plasma's own widgets back, in a shell of their own, before Plasma's
     // layout is: the running shell has XPlasma's loaded, and given the
     // default panel it would load Plasma's beside them -- with builds of
