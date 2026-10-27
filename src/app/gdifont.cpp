@@ -22,6 +22,32 @@ GdiMetrics gdiMetrics(const QFont &font)
     const int upem = u16(head, 18);
     const int px = font.pixelSize() > 0 ? font.pixelSize() : int(std::lround(raw.pixelSize()));
     GdiMetrics m;
+    // A font's own pixel heights at this size win, as GDI's do: VDMX (its
+    // yMax / -yMin at the ppem, for a 1:1 screen). Franklin Gothic Medium at
+    // 19 px is 18 + 6 there, GDI's tmAscent / tmDescent measured on XP, where
+    // its OS/2 winAscent / winDescent scale to 17 + 4.
+    const QByteArray vdmx = raw.fontTable("VDMX");
+    if (const int ratios = u16(vdmx, 4); vdmx.size() >= 6 && px > 0) {
+        for (int i = 0; i < ratios; ++i) {
+            const int at = 6 + i * 4;
+            if (at + 4 > vdmx.size())
+                break;
+            const int x = quint8(vdmx[at + 1]), from = quint8(vdmx[at + 2]), to = quint8(vdmx[at + 3]);
+            if (!(x == 0 && from == 0 && to == 0) && !(from <= x && x <= to))
+                continue;   // (another aspect ratio's)
+            const int group = u16(vdmx, 6 + ratios * 4 + i * 2);
+            const int records = u16(vdmx, group);
+            for (int r = 0; r < records; ++r) {
+                const int e = group + 4 + r * 6;
+                if (u16(vdmx, e) == px) {
+                    m.ascent = qint16(u16(vdmx, e + 2));
+                    m.descent = -qint16(u16(vdmx, e + 4));
+                    return m;
+                }
+            }
+            break;   // (the ratio's group hasn't this size: as no table)
+        }
+    }
     if (upem > 0 && os2.size() >= 78) {
         m.ascent = int(std::lround(double(u16(os2, 74)) * px / upem));
         m.descent = int(std::lround(double(u16(os2, 76)) * px / upem));
@@ -55,10 +81,14 @@ int gdiTextWidth(const QFont &font, const QString &text)
     }
     const QByteArray head = raw.fontTable("head"), hhea = raw.fontTable("hhea"), hmtx = raw.fontTable("hmtx");
     const int upem = u16(head, 18), metrics = u16(hhea, 34);
+    // (A glyph with any advance is at least a pixel: GDI's Tahoma at 1 and
+    // 2px gives "start" 1px a letter, 5 in all -- measured on XP; rounded,
+    // most of its letters came to nothing.)
     int width = 0;
     for (const quint32 g : glyphs) {
         const int index = int(g) < metrics ? int(g) : metrics - 1;
-        width += upem > 0 ? int(std::lround(double(u16(hmtx, index * 4)) * px / upem)) : 0;
+        const int advance = u16(hmtx, index * 4);
+        width += upem > 0 && advance > 0 ? qMax(1, int(std::lround(double(advance) * px / upem))) : 0;
     }
     return width;
 }

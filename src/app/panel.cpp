@@ -519,9 +519,22 @@ QImage composeFrame(const QList<std::pair<QString, QImage>> &elements, const QSt
     return out;
 }
 
+int taskbarHeight(const Look &look)
+{
+    if (look.classic())
+        return kTaskbarHeight;
+    // (The style's own ContentMargins: none is 0, not the sizing margins
+    // uxtheme reports in their place.)
+    const PartRef button{QStringLiteral("toolbar"), schema::partId(u"toolbar", u"button"), 1, QStringLiteral("taskband")};
+    QMargins m;
+    parseMargins(look.renderer->property(button, u"contentmargins").value_or(QString()), &m);
+    return 22 + qMax(0, m.top() + m.bottom());
+}
+
 PanelArt panelArt(const Look &look)
 {
     PanelArt art;
+    art.height = taskbarHeight(look);
     if (look.classic())
         classicArt(look, art);
     else

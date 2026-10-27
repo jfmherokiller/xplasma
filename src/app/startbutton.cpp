@@ -167,19 +167,23 @@ std::optional<StartButtonArt> styleButton(const Look &look, QImage flag, const Q
         flag = inFrame(logo, frame);
 
     // Measured (Luna, 800 x 600): the button is its content margins round
-    // the flag and the label with a pixel either side of it, 2px taller than
-    // the bar (the rest is off the screen's bottom); the flag at the
-    // content's left, centred.
+    // the flag and the label with a pixel either side of it (its text
+    // margin); as tall as the taller of those and its margins, or the bar if
+    // that's taller -- Luna's 24px "start" + 2 + 2 + 4 makes 32, 2px past
+    // its 30px bar (off the screen's bottom), XP's own ideal size; the flag
+    // at the content's left, centred. (Measured on XP, nine styles.)
     const QMargins cm = r.contentMargins(normal);
     StartButtonArt art;
     QImage *out[] = {&art.normal, &art.hover, &art.pressed};
 
     // (The same for a style whose margins put the flag and label off the
     // button, its art drawing its own: XP Live Bluerise's -34 / 48 orb is
-    // centred in a 42px button, as on XP; XPBlack 2's 90px pill is stretched
-    // to 100 by Franklin Gothic's "start", as XP's rule makes it.)
+    // centred in a 46 x 34 button, as on XP; XPBlack 2's 90px pill is
+    // stretched to 100 by Franklin Gothic's "start", as XP's rule makes it.)
     const int textWidth = gdiTextWidth(font, label) + 2;
-    const QSize size(cm.left() + frame.width() + textWidth + cm.right(), kTaskbarHeight + 2);
+    const int bar = taskbarHeight(look);
+    const int inside = qMax(frame.height(), gdiMetrics(font).height() + 2);
+    const QSize size(cm.left() + frame.width() + textWidth + cm.right(), qMax(bar, inside + cm.top() + cm.bottom()));
     const QRect content = QRect(QPoint(), size).marginsRemoved(cm);
 
     for (int state = 1; state <= 3; ++state) {
@@ -191,7 +195,7 @@ std::optional<StartButtonArt> styleButton(const Look &look, QImage flag, const Q
             const QRect labelRect(content.left() + frame.width(), content.top(), textWidth, content.height());
             drawLabel(p, labelRect, label, font, QColor(text), shadowType, QColor(shadow), shadowOffset);
         }
-        *out[state - 1] = img.copy(0, 0, size.width(), kTaskbarHeight);
+        *out[state - 1] = img.copy(0, 0, size.width(), bar);
     }
     return art;
 }

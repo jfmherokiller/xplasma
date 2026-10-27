@@ -721,6 +721,16 @@ private Q_SLOTS:
         const PanelArt art = panelArt(*look);
         const Renderer &r = *look->renderer;
         QCOMPARE(art.height, 30);
+        // ...as XP sizes it, by the task buttons' top and bottom margins
+        // (measured on XP: XP Live Bluerise's 4 + 3, 29; Mac Lion's -1 + 0, 22).
+        if (variant == QLatin1String("NORMALBLUE_INI")) {
+            Adjustments a;
+            a.overrides.set(QStringLiteral("taskband::toolbar.button"), QStringLiteral("contentmargins"), QStringLiteral("0, 0, 4, 3"));
+            QCOMPARE(taskbarHeight(look->adjusted(a)), 29);
+            a.overrides.set(QStringLiteral("taskband::toolbar.button"), QStringLiteral("contentmargins"), QStringLiteral("0, 0, -1, 0"));
+            QCOMPARE(taskbarHeight(look->adjusted(a)), 22);
+            QCOMPARE(panelArt(look->adjusted(a)).height, 22);
+        }
         // Text on the tray is the clock's: Royale's is black on its light
         // tray (its taskbar text is white); Luna Blue's white.
         if (style.startsWith(QLatin1String("Royale/")) || variant == QLatin1String("NORMALMETALLIC_INI"))

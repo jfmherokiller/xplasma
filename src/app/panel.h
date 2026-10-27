@@ -41,6 +41,12 @@ struct PanelArt
 };
 PanelArt panelArt(const Look &look);
 
+// The taskbar's height as XP sizes it for a look (measured on XP across nine
+// styles): 22 and the task buttons' (TaskBand::Toolbar.Button's) top and
+// bottom ContentMargins, never less than 22 -- Luna's 4 + 4 make 30, XP Live
+// Bluerise's 4 + 3 make 29, Mac Lion's -1 + 0 stay 22. Windows Classic: 30.
+int taskbarHeight(const Look &look);
+
 // FrameSvg's nine pieces of `image` for `prefix`, cut at `margins`: its
 // middle stretched (hint-stretch-borders) or, `tilePeriod` > 0, tiled; the
 // content hint margins where given. (How all XPlasma's frames are cut.)
