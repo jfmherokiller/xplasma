@@ -30,6 +30,12 @@ XP go in NOTES.md instead; the plan for the big phases is PLAN.md.
   Tree / Thumbnails / Tile buttons). Read from the user's files like the
   styles, drawn by the Qt style on every app's toolbars, carried in a
   `.themepack`. First step: look inside a skin that came with a theme.
+- **A style workbench** (the user's idea, 2026-10-26, for a Minecraft style
+  with an emerald Start button): a separate tool watching a folder -- a
+  style's INI and its PNG/BMP art -- and redrawing on every save, every part
+  by the core's renderer (`xplasma-gallery`'s sheet, grown up), optionally
+  live on the desktop as Advanced's previews are; and a `.msstyles` writer
+  to pack the folder into a style to share. Makes styles on Linux at all.
 - **Real rendering in the editor's previews** (`xplasma-render`).
 - **Plasma 6.5 builds**, if a distribution still ships 6.5.
 - **A Plasma 6.7 build for Qt 6.10**, if a distribution turns up with that pair.
