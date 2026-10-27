@@ -137,6 +137,12 @@ QString userFonts()
     return userFiles() + QLatin1String("/Fonts");
 }
 
+void makeUserFolders()
+{
+    for (const QString &folder : {userThemes(), userWallpapers(), userCursors(), userSounds(), userFonts()})
+        QDir().mkpath(folder);
+}
+
 QString wallpapers()
 {
     return windowsFiles() + QLatin1String("/Wallpapers");

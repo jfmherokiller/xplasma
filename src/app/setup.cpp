@@ -233,6 +233,8 @@ bool doImport(const QString &path, Imported &n, WallpaperImport &wp, const Progr
     state.save();
     // (Windows/Fonts isn't one of fontconfig's own folders: it's told, and indexes them.)
     xptext::setLibraryFonts();
+    // (The user's folders there from the start, to drop things into.)
+    paths::makeUserFolders();
     return true;
 }
 

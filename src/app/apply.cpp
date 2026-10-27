@@ -792,6 +792,7 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
         report(o, QStringLiteral("  text stays as it was: %1").arg(why));
     // Fonts: XP's and the user's folders (moved from before release 6 if
     // they still need to be), and the style's own while it's the one applied.
+    paths::makeUserFolders();
     if (!xptext::setLibraryFonts(&why))
         report(o, QStringLiteral("  XP's and your fonts folders aren't set: %1").arg(why));
     if (!xptext::setThemeFonts(look.classic() ? QStringList() : xptext::fontFolders(look.stylePath), &why))

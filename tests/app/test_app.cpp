@@ -1963,6 +1963,10 @@ private Q_SLOTS:
         QVERIFY(xptext::setLibraryFonts());
         QVERIFY(QFileInfo::exists(paths::xpFonts() + QLatin1String("/tahoma.ttf")) && !QFileInfo::exists(paths::oldXpFonts()));
         QVERIFY(QFileInfo(paths::userFonts()).isDir());
+        // ...and the rest of the user's folders, empty, to drop things into.
+        paths::makeUserFolders();
+        for (const QString &folder : {paths::userThemes(), paths::userWallpapers(), paths::userCursors(), paths::userSounds()})
+            QVERIFY2(QFileInfo(folder).isDir(), qPrintable(folder));
         const QString library = read(fc + QLatin1String("xplasma-fonts.conf"));
         QVERIFY(library.contains(paths::xpFonts()) && library.contains(paths::userFonts()));
         xptext::removeLibraryFonts();

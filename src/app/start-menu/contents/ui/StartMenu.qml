@@ -335,6 +335,7 @@ FocusScope {
                     Accessible.name: "Change your picture"
                     MouseArea {
                         anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
                         onClicked: menu.requested({kcm: "kcm_users"})
                     }
                 }

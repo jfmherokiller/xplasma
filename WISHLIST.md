@@ -36,6 +36,11 @@ XP go in NOTES.md instead; the plan for the big phases is PLAN.md.
   by the core's renderer (`xplasma-gallery`'s sheet, grown up), optionally
   live on the desktop as Advanced's previews are; and a `.msstyles` writer
   to pack the folder into a style to share. Makes styles on Linux at all.
+- **Icon packs** (the user's idea, 2026-10-27), to be worked out: which
+  kinds (Stardock IconPackager's packs, folders of `.ico` files, a
+  `.theme`'s own `[CLSID\...\DefaultIcon]` entries), where they're kept
+  (beside the other folders in `XPlasma Files/`), and how one goes with a
+  theme and a `.themepack`.
 - **Real rendering in the editor's previews** (`xplasma-render`).
 - **Plasma 6.5 builds**, if a distribution still ships 6.5.
 - **A Plasma 6.7 build for Qt 6.10**, if a distribution turns up with that pair.

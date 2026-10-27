@@ -36,6 +36,7 @@ QString userWallpapers();//   .../Wallpapers
 QString userCursors();   //   .../Cursors: pointer schemes, a folder each with XP's install.inf
 QString userSounds();    //   .../Sounds
 QString userFonts();     //   .../Fonts: the user's own, visible to every app (fontconfig)
+void makeUserFolders();  // each of the above made, empty or not, so it's there to drop things into
 QString schemes();       // userThemes()/Color Schemes: saved Classic schemes (.theme)
 QString extracted();     // data()/extracted: files taken out of XP's media once (the Start flag...)
 QString statePath();     // data()/state.json
