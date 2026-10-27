@@ -26,12 +26,15 @@ struct CursorFrame
     int delayMs = 0;    // how long it shows, in an animation
 };
 
-// A .cur (or .ico) file: its largest, deepest image.
-std::optional<CursorFrame> decodeCursorFile(const QByteArray &file);
-// An .ani: its frames in play order, each with its delay.
-QList<CursorFrame> decodeAnimatedCursor(const QByteArray &file);
+// A .cur (or .ico) file: its image nearest `size` wide, as Windows loads a
+// cursor at SM_CXCURSOR (XP's 32: Windows 8's cursors hold 32 up to 128),
+// the deepest of those; with `size` 0, its largest.
+std::optional<CursorFrame> decodeCursorFile(const QByteArray &file, int size = 0);
+// An .ani: its frames in play order, each with its delay (each frame's
+// image as decodeCursorFile picks it).
+QList<CursorFrame> decodeAnimatedCursor(const QByteArray &file, int size = 0);
 // Either, by what it is.
-QList<CursorFrame> decodeCursor(const QByteArray &file);
+QList<CursorFrame> decodeCursor(const QByteArray &file, int size = 0);
 
 // A PE's cursor group (RT_GROUP_CURSOR, 12): its largest image. Each
 // RT_CURSOR payload starts with its hotspot (two WORDs).
@@ -39,5 +42,8 @@ std::optional<CursorFrame> cursorGroup(const PeResources &pe, QStringView group)
 
 // An Xcursor file holding every frame at one nominal size.
 QByteArray xcursor(const QList<CursorFrame> &frames, int nominalSize);
+// ...or several sizes of the same cursor, each its frames at its nominal
+// size: the desktop loads the one nearest the size it wants.
+QByteArray xcursor(const QList<std::pair<int, QList<CursorFrame>>> &sizes);
 
 } // namespace xpl

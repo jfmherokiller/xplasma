@@ -16,6 +16,7 @@
 #include <QPainter>
 #include <QSaveFile>
 
+#include <algorithm>
 #include <map>
 
 namespace xpl::pointers {
@@ -379,7 +380,7 @@ bool deleteScheme(const Scheme &scheme, QString *error)
     return true;
 }
 
-QList<CursorFrame> frames(const Scheme &scheme, int role, QString *error)
+QList<CursorFrame> frames(const Scheme &scheme, int role, QString *error, int size)
 {
     if (role < 0 || role >= RoleCount)
         return {};
@@ -394,7 +395,7 @@ QList<CursorFrame> frames(const Scheme &scheme, int role, QString *error)
             bytes = media::systemFile(file, error);
         }
         if (bytes) {
-            const QList<CursorFrame> out = decodeCursor(*bytes);
+            const QList<CursorFrame> out = decodeCursor(*bytes, size);
             if (!out.isEmpty())
                 return out;
         }
@@ -474,21 +475,33 @@ bool writeTheme(const Scheme &scheme, bool shadow, const QString &dir, int *size
     QDir(dir).removeRecursively();
     int nominal = 32;
     for (int role = 0; role < RoleCount; ++role) {
-        QList<CursorFrame> f = frames(scheme, role, error);
-        if (f.isEmpty()) {
+        // Every size the cursor has, XP's 32 first: the desktop loads the
+        // one nearest its cursor size (larger on a scaled screen) -- not
+        // only the largest, which made Windows 8's 128px ones the size.
+        QList<std::pair<int, QList<CursorFrame>>> sets;
+        for (const int want : {32, 48, 64, 96, 128, 256}) {
+            QList<CursorFrame> f = frames(scheme, role, error, want);
+            if (f.isEmpty())
+                break;
+            const int width = f.first().image.width();
+            if (std::any_of(sets.cbegin(), sets.cend(), [&](const auto &s) { return s.first == width; }))
+                continue;
+            if (role == Arrow && sets.isEmpty())
+                nominal = width;
+            if (outline)
+                f = withOutline(f);
+            if (shadow)
+                f = withShadow(f);
+            sets.append({width, f});
+        }
+        if (sets.isEmpty()) {
             if (error && error->isEmpty())
                 *error = QStringLiteral("no cursor for %1").arg(roleName(role));
             return false;
         }
-        if (role == Arrow)
-            nominal = f.first().image.width();
-        if (outline)
-            f = withOutline(f);
-        if (shadow)
-            f = withShadow(f);
         const QStringList names = xcursorNames(role);
         const QString main = dir + QLatin1String("/cursors/") + names.first();
-        if (!write(main, xcursor(f, nominal))) {
+        if (!write(main, xcursor(sets))) {
             if (error)
                 *error = QStringLiteral("can't write %1").arg(main);
             return false;

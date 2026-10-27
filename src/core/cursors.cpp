@@ -7,6 +7,8 @@
 
 #include <QtEndian>
 
+#include <cstdlib>
+
 namespace xpl {
 
 namespace {
@@ -28,7 +30,7 @@ QImage entryImage(const QByteArray &data)
 
 } // namespace
 
-std::optional<CursorFrame> decodeCursorFile(const QByteArray &file)
+std::optional<CursorFrame> decodeCursorFile(const QByteArray &file, int wanted)
 {
     if (file.size() < 6 || u16(file, 0) != 0 || (u16(file, 2) != 1 && u16(file, 2) != 2))
         return std::nullopt;
@@ -48,15 +50,21 @@ std::optional<CursorFrame> decodeCursorFile(const QByteArray &file)
         if (img.isNull())
             continue;
         const int depth = data.startsWith("\x89PNG") ? 32 : u16(data, 14);
-        if (best && (img.width() < best->image.width() || (img.width() == best->image.width() && depth <= bestDepth)))
-            continue;
+        if (best) {
+            // Nearer the size wanted (the larger of two as near), or the
+            // larger if none is; then the deeper.
+            const int w = img.width(), b = best->image.width();
+            const int d = wanted > 0 ? std::abs(w - wanted) : -w, bd = wanted > 0 ? std::abs(b - wanted) : -b;
+            if (d > bd || (d == bd && w < b) || (w == b && depth <= bestDepth))
+                continue;
+        }
         best = CursorFrame{img, cursor ? QPoint(u16(file, at + 4), u16(file, at + 6)) : QPoint(), 0};
         bestDepth = depth;
     }
     return best;
 }
 
-QList<CursorFrame> decodeAnimatedCursor(const QByteArray &file)
+QList<CursorFrame> decodeAnimatedCursor(const QByteArray &file, int wanted)
 {
     QList<CursorFrame> out;
     if (file.size() < 12 || !file.startsWith("RIFF") || file.mid(8, 4) != "ACON")
@@ -84,7 +92,7 @@ QList<CursorFrame> decodeAnimatedCursor(const QByteArray &file)
             } else if (id == "LIST" && size >= 4) {
                 self(self, body + 4, body + size, depth + 1);
             } else if (id == "icon") {
-                if (const auto f = decodeCursorFile(file.mid(body, size)))
+                if (const auto f = decodeCursorFile(file.mid(body, size), wanted))
                     frames.append(*f);
             }
             at = body + size + (size & 1);   // (chunks are word-aligned)
@@ -106,11 +114,11 @@ QList<CursorFrame> decodeAnimatedCursor(const QByteArray &file)
     return out;
 }
 
-QList<CursorFrame> decodeCursor(const QByteArray &file)
+QList<CursorFrame> decodeCursor(const QByteArray &file, int wanted)
 {
     if (file.startsWith("RIFF"))
-        return decodeAnimatedCursor(file);
-    if (const auto f = decodeCursorFile(file))
+        return decodeAnimatedCursor(file, wanted);
+    if (const auto f = decodeCursorFile(file, wanted))
         return {*f};
     return {};
 }
@@ -136,6 +144,11 @@ std::optional<CursorFrame> cursorGroup(const PeResources &pe, QStringView group)
 
 QByteArray xcursor(const QList<CursorFrame> &frames, int nominalSize)
 {
+    return xcursor(QList<std::pair<int, QList<CursorFrame>>>{{nominalSize, frames}});
+}
+
+QByteArray xcursor(const QList<std::pair<int, QList<CursorFrame>>> &sizes)
+{
     auto put32 = [](QByteArray &b, quint32 v) {
         char c[4];
         qToLittleEndian(v, c);
@@ -146,31 +159,36 @@ QByteArray xcursor(const QList<CursorFrame> &frames, int nominalSize)
     out.append("Xcur", 4);
     put32(out, kFileHeader);
     put32(out, 0x10000);
-    put32(out, quint32(frames.size()));
-    quint32 position = kFileHeader + kTocEntry * quint32(frames.size());
-    for (const CursorFrame &f : frames) {
-        put32(out, kImage);
-        put32(out, quint32(nominalSize));
-        put32(out, position);
-        position += kChunkHeader + quint32(f.image.width() * f.image.height()) * 4;
-    }
-    for (const CursorFrame &f : frames) {
-        const QImage img = f.image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
-        put32(out, kChunkHeader);
-        put32(out, kImage);
-        put32(out, quint32(nominalSize));
-        put32(out, 1);
-        put32(out, quint32(img.width()));
-        put32(out, quint32(img.height()));
-        put32(out, quint32(qBound(0, f.hotspot.x(), img.width() - 1)));
-        put32(out, quint32(qBound(0, f.hotspot.y(), img.height() - 1)));
-        put32(out, quint32(qMax(0, f.delayMs)));
-        for (int y = 0; y < img.height(); ++y) {
-            const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
-            for (int x = 0; x < img.width(); ++x)
-                put32(out, row[x]);
+    quint32 count = 0;
+    for (const auto &[nominal, frames] : sizes)
+        count += quint32(frames.size());
+    put32(out, count);
+    quint32 position = kFileHeader + kTocEntry * count;
+    for (const auto &[nominal, frames] : sizes)
+        for (const CursorFrame &f : frames) {
+            put32(out, kImage);
+            put32(out, quint32(nominal));
+            put32(out, position);
+            position += kChunkHeader + quint32(f.image.width() * f.image.height()) * 4;
         }
-    }
+    for (const auto &[nominal, frames] : sizes)
+        for (const CursorFrame &f : frames) {
+            const QImage img = f.image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+            put32(out, kChunkHeader);
+            put32(out, kImage);
+            put32(out, quint32(nominal));
+            put32(out, 1);
+            put32(out, quint32(img.width()));
+            put32(out, quint32(img.height()));
+            put32(out, quint32(qBound(0, f.hotspot.x(), img.width() - 1)));
+            put32(out, quint32(qBound(0, f.hotspot.y(), img.height() - 1)));
+            put32(out, quint32(qMax(0, f.delayMs)));
+            for (int y = 0; y < img.height(); ++y) {
+                const auto *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+                for (int x = 0; x < img.width(); ++x)
+                    put32(out, row[x]);
+            }
+        }
     return out;
 }
 

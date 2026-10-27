@@ -68,8 +68,9 @@ QString savedSchemeFolder(const QString &name);
 // One of the user's own gone (its folder); XP's can't be.
 bool deleteScheme(const Scheme &scheme, QString *error = nullptr);
 
-// A role's cursor in a scheme (Windows Default's where it names none).
-QList<CursorFrame> frames(const Scheme &scheme, int role, QString *error = nullptr);
+// A role's cursor in a scheme (Windows Default's where it names none), at
+// the size of its own nearest `size` -- XP's 32, as Windows loads it.
+QList<CursorFrame> frames(const Scheme &scheme, int role, QString *error = nullptr, int size = 32);
 // A one-pixel translucent gray outline, with padded frames and shifted hotspots.
 QList<CursorFrame> withOutline(const QList<CursorFrame> &frames);
 // XP's pointer shadow under a cursor's frames.
