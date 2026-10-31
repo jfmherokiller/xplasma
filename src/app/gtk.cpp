@@ -19,6 +19,8 @@
 #include <QStyleOption>
 #include <QTabBar>
 
+#include <algorithm>
+
 namespace xpl::gtk {
 
 namespace {
@@ -58,6 +60,38 @@ QString hex(const QColor &c)
     return c.name(QColor::HexRgb);
 }
 
+// Sass's lighten() (darken() with a negative `points`), as Adwaita's
+// stylesheet works out its colours: `points` of HSL lightness added, hue
+// and saturation kept.
+QColor lighten(const QColor &c, float points)
+{
+    float h, s, l;
+    c.getHslF(&h, &s, &l);
+    return QColor::fromHslF(h, s, std::clamp(l + points / 100, 0.0f, 1.0f));
+}
+
+// Sass's mix(): `a` at `weight`, `b` the rest.
+QColor mix(const QColor &a, const QColor &b, float weight)
+{
+    const auto blend = [weight](float x, float y) { return x * weight + y * (1 - weight); };
+    return QColor::fromRgbF(blend(a.redF(), b.redF()), blend(a.greenF(), b.greenF()), blend(a.blueF(), b.blueF()));
+}
+
+// `image` with a pixel of its own edge round it.
+QImage bled(const QImage &image)
+{
+    const QImage in = image.convertToFormat(QImage::Format_ARGB32);
+    const int w = in.width(), h = in.height();
+    QImage out(w + 2, h + 2, QImage::Format_ARGB32);
+    for (int y = 0; y < h + 2; ++y) {
+        const auto *from = reinterpret_cast<const QRgb *>(in.constScanLine(std::clamp(y - 1, 0, h - 1)));
+        auto *to = reinterpret_cast<QRgb *>(out.scanLine(y));
+        for (int x = 0; x < w + 2; ++x)
+            to[x] = from[std::clamp(x - 1, 0, w - 1)];
+    }
+    return out;
+}
+
 // The images the CSS names, drawn for the look, into the theme's assets/.
 class Assets
 {
@@ -76,21 +110,44 @@ public:
         return QStringLiteral("url(\"../assets/%1.png\")").arg(name);
     }
 
-    // An image the CSS draws as a border-image cut at `slice`: it, and its
-    // middle alone, NAME-fill.png -- GTK 3 draws a border-image's edges but
-    // not its middle, so that goes in as the background, inside the border.
-    // Both keys into `values`: KEY and KEY_fill.
-    void frame(QHash<QString, QString> &values, const QString &key, const QString &name, const QImage &image, const QMargins &slice)
+    // An image the CSS draws as a border-image on a box with `border`: cut at
+    // `cut` (the edges kept as it stretches) and those edges drawn that far
+    // in. GTK 3 draws a border-image's edges but not its middle, so the middle
+    // goes in as the background, NAME-fill.png, laid over what the edges
+    // leave -- with a pixel of its own edge round it, outside the box, so
+    // GTK's smoothing at its sides blends with colour, not with nothing. Into
+    // `values`: KEY, KEY_fill, and KEY_slice, KEY_edges, KEY_size and KEY_pos,
+    // for border-image-slice and -width and background-size and -position.
+    // (The CSS gives a size of 100% 100% before KEY_size, for a GTK that
+    // can't take its calc().)
+    void frame(QHash<QString, QString> &values, const QString &key, const QString &name, const QImage &image, const QMargins &cut,
+               const QMargins &border)
     {
         values.insert(key, put(name, image));
-        const QRect middle = image.rect().marginsRemoved(slice);
-        values.insert(key + QLatin1String("_fill"), put(name + QLatin1String("-fill"), middle.isValid() ? image.copy(middle) : image));
+        const QRect middle = image.rect().marginsRemoved(cut);
+        values.insert(key + QLatin1String("_fill"), put(name + QLatin1String("-fill"), bled(middle.isValid() ? image.copy(middle) : image)));
+        values.insert(key + QLatin1String("_slice"), QStringLiteral("%1 %2 %3 %4").arg(cut.top()).arg(cut.right()).arg(cut.bottom()).arg(cut.left()));
+        values.insert(key + QLatin1String("_edges"),
+                      QStringLiteral("%1px %2px %3px %4px").arg(cut.top()).arg(cut.right()).arg(cut.bottom()).arg(cut.left()));
+        const QMargins in = cut - border;   // the middle, in the padding box
+        const auto length = [](int less) {
+            return less < 0 ? QStringLiteral("calc(100% + %1px)").arg(-less) : QStringLiteral("calc(100% - %1px)").arg(less);
+        };
+        values.insert(key + QLatin1String("_size"), length(in.left() + in.right() - 2) + QLatin1Char(' ') + length(in.top() + in.bottom() - 2));
+        values.insert(key + QLatin1String("_pos"), QStringLiteral("%1px %2px").arg(in.left() - 1).arg(in.top() - 1));
     }
 
 private:
     QString m_dir;
     bool m_ok = true;
 };
+
+// What XP keeps of a part's image's edges as it stretches it, its
+// SizingMargins; for a Windows Classic look's images, `classic`.
+QMargins sizing(const Look &look, const PartRef &ref, const QMargins &classic)
+{
+    return look.renderer ? look.renderer->margins(ref, u"sizingmargins") : classic;
+}
 
 enum class Mode { Normal, Hot, Pressed, Disabled };
 constexpr Mode kModes[] = {Mode::Normal, Mode::Hot, Mode::Pressed, Mode::Disabled};
@@ -354,9 +411,16 @@ SliderParts sliderParts(QStyle *style)
     const QRect handle = style->subControlRect(QStyle::CC_Slider, &o, QStyle::SC_SliderHandle, nullptr);
     out.thumb = draw(QStyle::SC_SliderHandle, {}, {}, 50).copy(handle);
     out.thumbHot = draw(QStyle::SC_SliderHandle, QStyle::SC_SliderHandle, QStyle::State_MouseOver, 50).copy(handle);
-    // The groove with the thumb out of the way at the start: its far half.
+    // The groove clear of the thumb: its first half drawn with the thumb at
+    // the end, its second with the thumb at the start.
     const QRect groove = style->subControlRect(QStyle::CC_Slider, &o, QStyle::SC_SliderGroove, nullptr);
-    const QImage clear = draw(QStyle::SC_SliderGroove, {}, {}, 100);
+    QImage clear = draw(QStyle::SC_SliderGroove, {}, {}, 100);
+    {
+        QPainter p(&clear);
+        p.setCompositionMode(QPainter::CompositionMode_Source);
+        const QRect second(size.width() / 2, 0, size.width() - size.width() / 2, size.height());
+        p.drawImage(second, draw(QStyle::SC_SliderGroove, {}, {}, 0), second);
+    }
     QRect ink;
     for (int y = groove.top(); y <= groove.bottom(); ++y)
         for (int x = groove.left(); x <= groove.right(); ++x)
@@ -425,13 +489,13 @@ textview text selection, entry selection, text selection, label selection, *:sel
 }
 *:disabled, label:disabled { color: ${GrayText}; }
 
-/* Push buttons: XP's, 3px of their edge kept, the middle stretched. */
+/* Push buttons: XP's, stretched as XP stretches them. */
 button {
-    border-image: ${button_normal} 3 3 3 3 stretch;
-    background-image: ${button_normal_fill}; background-size: 100% 100%; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box;
+    border-image: ${button_normal} ${button_normal_slice} stretch; border-image-width: ${button_normal_edges};
+    background-image: ${button_normal_fill}; background-size: 100% 100%; background-size: ${button_normal_size}; background-position: ${button_normal_pos}; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box;
     border-width: 3px; border-style: solid; border-radius: 0;
     background-color: transparent; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; outline: none;
-    color: ${ButtonText}; padding: 1px 6px; min-height: 17px;
+    color: ${ButtonText}; padding: 0 6px; min-height: 17px;
 }
 button:hover { border-image-source: ${button_hot}; background-image: ${button_hot_fill}; }
 button:active, button:checked { border-image-source: ${button_pressed}; background-image: ${button_pressed_fill}; }
@@ -446,13 +510,13 @@ button.flat, toolbar button, .toolbar button, headerbar button, .titlebar button
     border-image: none; border-color: transparent; background: none;
 }
 button.flat:hover, toolbar button:hover, .toolbar button:hover, headerbar button:hover {
-    border-image: ${tool_hot} 3 3 3 3 stretch;
-    background-image: ${tool_hot_fill}; background-size: 100% 100%; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box; border-color: transparent;
+    border-image: ${tool_hot} ${tool_hot_slice} stretch; border-image-width: ${tool_hot_edges};
+    background-image: ${tool_hot_fill}; background-size: 100% 100%; background-size: ${tool_hot_size}; background-position: ${tool_hot_pos}; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box; border-color: transparent;
 }
 button.flat:active, button.flat:checked, toolbar button:active, toolbar button:checked, .toolbar button:active, .toolbar button:checked,
 headerbar button:active, headerbar button:checked {
-    border-image: ${tool_pressed} 3 3 3 3 stretch;
-    background-image: ${tool_pressed_fill}; background-size: 100% 100%; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box; border-color: transparent;
+    border-image: ${tool_pressed} ${tool_pressed_slice} stretch; border-image-width: ${tool_pressed_edges};
+    background-image: ${tool_pressed_fill}; background-size: 100% 100%; background-size: ${tool_pressed_size}; background-position: ${tool_pressed_pos}; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box; border-color: transparent;
 }
 /* (The window's own buttons are the window decoration's.) */
 headerbar button.titlebutton, .titlebar button.titlebutton, windowcontrols button { border-image: none; }
@@ -509,8 +573,8 @@ switch slider, switch image, switch slider:disabled, switch image:disabled {
 
 /* Text fields: XP's edit border round the window colour. */
 entry, spinbutton:not(.vertical) {
-    border-image: ${entry_normal} ${entry_edge} stretch;
-    background-image: ${entry_normal_fill}; background-size: 100% 100%; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box;
+    border-image: ${entry_normal} ${entry_normal_slice} stretch; border-image-width: ${entry_normal_edges};
+    background-image: ${entry_normal_fill}; background-size: 100% 100%; background-size: ${entry_normal_size}; background-position: ${entry_normal_pos}; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box;
     border-width: ${entry_edge}px; border-style: solid; border-radius: 0;
     background-color: transparent; box-shadow: none; outline: none;
     color: ${WindowText}; caret-color: ${WindowText};
@@ -524,7 +588,8 @@ combobox entry.combo {
     border-width: ${entry_edge}px 0 ${entry_edge}px ${entry_edge}px;
 }
 combobox entry.combo + button.combo {
-    border-image: ${combo_button_normal} 3 3 3 0 stretch; background-image: ${combo_button_normal_fill};
+    border-image: ${combo_button_normal} ${combo_button_normal_slice} stretch; border-image-width: ${combo_button_normal_edges};
+    background-image: ${combo_button_normal_fill}; background-size: 100% 100%; background-size: ${combo_button_normal_size}; background-position: ${combo_button_normal_pos};
     border-width: 3px 3px 3px 0; padding: 0; min-width: ${combo_button_w}px;
 }
 combobox entry.combo + button.combo:hover { border-image-source: ${combo_button_hot}; background-image: ${combo_button_hot_fill}; }
@@ -532,8 +597,8 @@ combobox entry.combo + button.combo:disabled { border-image-source: ${combo_butt
 
 /* Progress bars: XP's groove, and its chunks repeated. */
 progressbar trough {
-    border-image: ${progress_groove} 3 3 3 3 stretch;
-    background-image: ${progress_groove_fill}; background-size: 100% 100%; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box; border-width: 3px; border-style: solid; border-radius: 0;
+    border-image: ${progress_groove} ${progress_groove_slice} stretch; border-image-width: ${progress_groove_edges};
+    background-image: ${progress_groove_fill}; background-size: 100% 100%; background-size: ${progress_groove_size}; background-position: ${progress_groove_pos}; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box; border-width: 3px; border-style: solid; border-radius: 0;
     background-color: transparent; box-shadow: none; min-height: ${progress_inner}px; padding: 0;
 }
 progressbar progress {
@@ -541,7 +606,9 @@ progressbar progress {
     background-size: auto 100%; background-color: transparent;
     border: none; border-radius: 0; box-shadow: none; min-height: ${progress_inner}px;
 }
-progressbar.vertical trough { border-image-source: ${progress_groove_v}; background-image: ${progress_groove_v_fill}; min-width: ${progress_inner}px; min-height: 0; }
+progressbar.vertical trough {
+    border-image: ${progress_groove_v} ${progress_groove_v_slice} stretch; border-image-width: ${progress_groove_v_edges};
+    background-image: ${progress_groove_v_fill}; background-size: ${progress_groove_v_size}; background-position: ${progress_groove_v_pos}; min-width: ${progress_inner}px; min-height: 0; }
 progressbar.vertical progress {
     background-image: ${progress_chunk_v}; background-repeat: repeat-y; background-position: center bottom; background-size: 100% auto;
     min-width: ${progress_inner}px; min-height: 0;
@@ -550,21 +617,21 @@ progressbar.vertical progress {
 /* Tabs: XP's, the current one raised over the page. */
 notebook > header { background: none; border: none; box-shadow: none; padding: 0; }
 notebook > header tab {
-    border-image: ${tab_normal} 3 3 0 3 stretch;
-    background-image: ${tab_normal_fill}; background-size: 100% 100%; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box; border-width: 3px 3px 0 3px; border-style: solid; border-radius: 0;
+    border-image: ${tab_normal} ${tab_normal_slice} stretch; border-image-width: ${tab_normal_edges};
+    background-image: ${tab_normal_fill}; background-size: 100% 100%; background-size: ${tab_normal_size}; background-position: ${tab_normal_pos}; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box; border-width: 3px 3px 0 3px; border-style: solid; border-radius: 0;
     background-color: transparent; box-shadow: none; outline: none; padding: 1px 6px; min-height: 16px; color: ${ButtonText};
 }
 notebook > header tab:hover { border-image-source: ${tab_hot}; background-image: ${tab_hot_fill}; }
 notebook > header tab:checked { border-image-source: ${tab_selected}; background-image: ${tab_selected_fill}; }
 notebook > stack:not(:only-child) {
-    border-image: ${tab_pane} 2 2 2 2 stretch;
-    background-image: ${tab_pane_fill}; background-size: 100% 100%; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box; border-width: 2px; border-style: solid; background-color: transparent;
+    border-image: ${tab_pane} ${tab_pane_slice} stretch; border-image-width: ${tab_pane_edges};
+    background-image: ${tab_pane_fill}; background-size: 100% 100%; background-size: ${tab_pane_size}; background-position: ${tab_pane_pos}; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box; border-width: 2px; border-style: solid; background-color: transparent;
 }
 
 /* Trackbars: XP's groove and thumb. */
 scale trough {
-    border-image: ${slider_groove} 0 ${slider_cap} 0 ${slider_cap} stretch;
-    background-image: ${slider_groove_fill}; background-size: 100% 100%; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box; border-width: 0 ${slider_cap}px;
+    border-image: ${slider_groove} ${slider_groove_slice} stretch; border-image-width: ${slider_groove_edges};
+    background-image: ${slider_groove_fill}; background-size: 100% 100%; background-size: ${slider_groove_size}; background-position: ${slider_groove_pos}; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box; border-width: 0 ${slider_cap}px;
     border-style: solid; border-radius: 0; background-color: transparent; box-shadow: none; outline: none;
     min-height: ${slider_groove_h}px;
 }
@@ -575,28 +642,31 @@ scale slider {
 }
 scale slider:hover { background-image: ${slider_thumb_hot}; }
 scale.vertical trough {
-    border-image: ${slider_groove_v} ${slider_cap} 0 ${slider_cap} 0 stretch; background-image: ${slider_groove_v_fill};
+    border-image: ${slider_groove_v} ${slider_groove_v_slice} stretch; border-image-width: ${slider_groove_v_edges};
+    background-image: ${slider_groove_v_fill}; background-size: ${slider_groove_v_size}; background-position: ${slider_groove_v_pos};
     border-width: ${slider_cap}px 0; min-width: ${slider_groove_h}px; min-height: 0;
 }
 scale.vertical slider { background-image: ${slider_thumb_v}; min-width: ${slider_thumb_h}px; min-height: ${slider_thumb_w}px; margin: 0 -${slider_margin}px; }
 scale.vertical slider:hover { background-image: ${slider_thumb_v_hot}; }
 scale highlight, scale fill { background: none; border: none; box-shadow: none; }
 
-/* Combo boxes: XP's field with its drop-down button. */
-combobox button.combo, dropdown > button {
-    border-image: ${combo_normal} 3 ${combo_arrow} 3 3 stretch;
-    background-image: ${combo_normal_fill}; background-size: 100% 100%; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box;
+/* Combo boxes: XP's field with its drop-down button. (GTK 4's drop-down
+   button has no class of its own, so its focus is claimed here too, or the
+   push buttons' would win.) */
+combobox button.combo, dropdown > button, dropdown > button:focus {
+    border-image: ${combo_normal} ${combo_normal_slice} stretch; border-image-width: ${combo_normal_edges};
+    background-image: ${combo_normal_fill}; background-size: 100% 100%; background-size: ${combo_normal_size}; background-position: ${combo_normal_pos}; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box;
     border-width: 3px ${combo_arrow}px 3px 3px; border-style: solid; border-radius: 0;
     background-color: transparent; box-shadow: none; outline: none; padding: 0 2px; color: ${WindowText};
 }
-combobox button.combo:hover, dropdown > button:hover { border-image-source: ${combo_hot}; background-image: ${combo_hot_fill}; }
+combobox button.combo:hover, dropdown > button:hover, dropdown > button:focus:hover { border-image-source: ${combo_hot}; background-image: ${combo_hot_fill}; }
 combobox button.combo:disabled, dropdown > button:disabled { border-image-source: ${combo_disabled}; background-image: ${combo_disabled_fill}; color: ${GrayText}; }
 combobox button.combo arrow, dropdown > button arrow { -gtk-icon-source: none; min-width: 0; min-height: 0; }
 
 /* Column headers. */
 treeview.view header button, columnview > header > columntitle, columnview listview header {
-    border-image: ${header_normal} 2 2 2 2 stretch;
-    background-image: ${header_normal_fill}; background-size: 100% 100%; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box; border-width: 2px; border-style: solid; border-radius: 0;
+    border-image: ${header_normal} ${header_normal_slice} stretch; border-image-width: ${header_normal_edges};
+    background-image: ${header_normal_fill}; background-size: 100% 100%; background-size: ${header_normal_size}; background-position: ${header_normal_pos}; background-repeat: no-repeat; background-origin: padding-box; background-clip: padding-box; border-width: 2px; border-style: solid; border-radius: 0;
     background-color: transparent; box-shadow: none; color: ${ButtonText}; padding: 1px 4px;
 }
 treeview.view header button:hover { border-image-source: ${header_hot}; background-image: ${header_hot_fill}; }
@@ -632,15 +702,17 @@ scrollbar {
 scrollbar.vertical trough { background-image: ${scroll_track_v}; background-size: 100% 100%; border: none; min-width: ${scroll_width}px; }
 scrollbar.horizontal trough { background-image: ${scroll_track_h}; background-size: 100% 100%; border: none; min-height: ${scroll_width}px; }
 scrollbar slider {
-    border-image: ${scroll_thumb_v_normal} 3 3 3 3 stretch; border-width: 3px; border-style: solid; border-radius: 0;
-    background-image: ${scroll_grip_v_normal}, ${scroll_thumb_v_normal_fill}; background-position: ${grip_across}px center, center; background-repeat: no-repeat, no-repeat;
-    background-size: auto, 100% 100%; background-origin: padding-box, padding-box; background-clip: padding-box, padding-box; background-color: transparent;
+    border-image: ${scroll_thumb_v_normal} ${scroll_thumb_v_normal_slice} stretch; border-image-width: ${scroll_thumb_v_normal_edges};
+    border-width: 3px; border-style: solid; border-radius: 0;
+    background-image: ${scroll_grip_v_normal}, ${scroll_thumb_v_normal_fill}; background-position: ${grip_across}px center, ${scroll_thumb_v_normal_pos};
+    background-repeat: no-repeat, no-repeat; background-size: auto, 100% 100%; background-size: auto, ${scroll_thumb_v_normal_size}; background-origin: padding-box, padding-box; background-clip: padding-box, padding-box; background-color: transparent;
     box-shadow: none; margin: 0; min-width: ${scroll_inner}px; min-height: 8px;
 }
 scrollbar slider:hover { border-image-source: ${scroll_thumb_v_hot}; background-image: ${scroll_grip_v_hot}, ${scroll_thumb_v_hot_fill}; }
 scrollbar slider:active { border-image-source: ${scroll_thumb_v_pressed}; background-image: ${scroll_grip_v_pressed}, ${scroll_thumb_v_pressed_fill}; }
 scrollbar.horizontal slider {
-    background-position: center ${grip_across}px, center;
+    background-position: center ${grip_across}px, ${scroll_thumb_h_normal_pos};
+    border-image-slice: ${scroll_thumb_h_normal_slice}; border-image-width: ${scroll_thumb_h_normal_edges}; background-size: auto, 100% 100%; background-size: auto, ${scroll_thumb_h_normal_size};
     border-image-source: ${scroll_thumb_h_normal}; background-image: ${scroll_grip_h_normal}, ${scroll_thumb_h_normal_fill}; min-width: 8px; min-height: ${scroll_inner}px;
 }
 scrollbar.horizontal slider:hover { border-image-source: ${scroll_thumb_h_hot}; background-image: ${scroll_grip_h_hot}, ${scroll_thumb_h_hot_fill}; }
@@ -666,6 +738,29 @@ scrollbar.horizontal button.down { background-image: ${scroll_right_normal}; }
 scrollbar.horizontal button.down:hover { background-image: ${scroll_right_hot}; }
 scrollbar.horizontal button.down:active { background-image: ${scroll_right_pressed}; }
 scrollbar.horizontal button.down:disabled { background-image: ${scroll_right_disabled}; }
+
+/* Drop-downs as XP's: a list under the box, not GTK's menu laid over it. */
+combobox { -GtkComboBox-appears-as-list: true; }
+
+/* GTK 3 hands a spin button's focus to its buttons; XP rings no spin arrow. */
+spinbutton button:focus { border-image-source: ${button_normal}; background-image: ${button_normal_fill}; }
+spinbutton button:focus:hover { border-image-source: ${button_hot}; background-image: ${button_hot_fill}; }
+spinbutton button:focus:active { border-image-source: ${button_pressed}; background-image: ${button_pressed_fill}; }
+spinbutton button:focus:disabled { border-image-source: ${button_disabled}; background-image: ${button_disabled_fill}; }
+)css";
+
+// GTK 3 only: header bars (GTK's own title bars) by Adwaita's rule, on the
+// look's colours. Adwaita works its bar out from its window colour -- 10%
+// darker, a gradient on that, the window's colour when inactive -- but
+// GTK 3 ships it worked out, its own grey baked in. Not boosted: with
+// Adwaita's selectors these replace its two rules and nothing else, so its
+// selection-mode bars, nested bars and CSD title bar wrappers still win.
+const char *const kGtk3HeaderBarCss = R"css(
+.titlebar:not(headerbar), headerbar {
+    background: ${headerbar} linear-gradient(to top, ${headerbar_bottom}, ${headerbar_top});
+    border-color: ${headerbar_border};
+}
+.titlebar:backdrop:not(headerbar), headerbar:backdrop { background-color: ${ButtonFace}; border-color: ${headerbar_backdrop_border}; }
 )css";
 
 // GTK 4: no steppers; the thumb and track only.
@@ -674,14 +769,18 @@ scrollbar { background: none; border: none; box-shadow: none; padding: 0; }
 scrollbar.vertical > range > trough { background-image: ${scroll_track_v}; background-size: 100% 100%; border: none; min-width: ${scroll_width}px; }
 scrollbar.horizontal > range > trough { background-image: ${scroll_track_h}; background-size: 100% 100%; border: none; min-height: ${scroll_width}px; }
 scrollbar slider {
-    border-image: ${scroll_thumb_v_normal} 3 3 3 3 stretch; border-width: 3px; border-style: solid; border-radius: 0;
-    background-image: ${scroll_grip_v_normal}, ${scroll_thumb_v_normal_fill}; background-position: ${grip_across}px center, center; background-repeat: no-repeat, no-repeat;
-    background-size: auto, 100% 100%; background-origin: padding-box, padding-box; background-clip: padding-box, padding-box; background-color: transparent;
+    border-image: ${scroll_thumb_v_normal} ${scroll_thumb_v_normal_slice} stretch; border-image-width: ${scroll_thumb_v_normal_edges};
+    border-width: 3px; border-style: solid; border-radius: 0;
+    background-image: ${scroll_grip_v_normal}, ${scroll_thumb_v_normal_fill}; background-position: ${grip_across}px center, ${scroll_thumb_v_normal_pos};
+    background-repeat: no-repeat, no-repeat; background-size: auto, 100% 100%; background-size: auto, ${scroll_thumb_v_normal_size}; background-origin: padding-box, padding-box; background-clip: padding-box, padding-box; background-color: transparent;
     box-shadow: none; margin: 0; min-width: ${scroll_inner}px; min-height: 8px;
 }
 scrollbar slider:hover { border-image-source: ${scroll_thumb_v_hot}; background-image: ${scroll_grip_v_hot}, ${scroll_thumb_v_hot_fill}; }
 scrollbar slider:active { border-image-source: ${scroll_thumb_v_pressed}; background-image: ${scroll_grip_v_pressed}, ${scroll_thumb_v_pressed_fill}; }
-scrollbar.horizontal slider { background-position: center ${grip_across}px, center; border-image-source: ${scroll_thumb_h_normal}; background-image: ${scroll_grip_h_normal}, ${scroll_thumb_h_normal_fill}; min-width: 8px; min-height: ${scroll_inner}px; }
+scrollbar.horizontal slider {
+    background-position: center ${grip_across}px, ${scroll_thumb_h_normal_pos};
+    border-image-slice: ${scroll_thumb_h_normal_slice}; border-image-width: ${scroll_thumb_h_normal_edges}; background-size: auto, 100% 100%; background-size: auto, ${scroll_thumb_h_normal_size};
+    border-image-source: ${scroll_thumb_h_normal}; background-image: ${scroll_grip_h_normal}, ${scroll_thumb_h_normal_fill}; min-width: 8px; min-height: ${scroll_inner}px; }
 scrollbar.horizontal slider:hover { border-image-source: ${scroll_thumb_h_hot}; background-image: ${scroll_grip_h_hot}, ${scroll_thumb_h_hot_fill}; }
 scrollbar.horizontal slider:active { border-image-source: ${scroll_thumb_h_pressed}; background-image: ${scroll_grip_h_pressed}, ${scroll_thumb_h_pressed_fill}; }
 )css";
@@ -771,15 +870,28 @@ QString writeTheme(const Look &look, const QString &directory, QString *error)
         v.insert(QStringLiteral("MenuHilight"), hex(s.colour(u"Hilight")));
     if (!s.colour(u"MenuBar").isValid() || s.colour(u"MenuBar") == Qt::black)
         v.insert(QStringLiteral("MenuBar"), hex(s.colour(u"Menu")));
+    // GTK 3's header bars: Adwaita's sums (_common.scss, _drawing.scss,
+    // _colors.scss), from ButtonFace where Adwaita has its window colour.
+    const QColor face = s.colour(u"ButtonFace"), bar = lighten(face, -10);
+    v.insert(QStringLiteral("headerbar"), hex(bar));
+    v.insert(QStringLiteral("headerbar_bottom"), hex(lighten(bar, -2)));
+    v.insert(QStringLiteral("headerbar_top"), hex(lighten(bar, 1)));
+    v.insert(QStringLiteral("headerbar_border"), hex(lighten(face, -24)));
+    v.insert(QStringLiteral("headerbar_backdrop_border"), hex(mix(lighten(face, -18), face, 0.8f)));
 
-    // Buttons.
-    a.frame(v, QStringLiteral("button_normal"), QStringLiteral("button-normal"), pushButton(style, QStyle::State_Raised, false, false), QMargins(3, 3, 3, 3));
-    a.frame(v, QStringLiteral("button_hot"), QStringLiteral("button-hot"), pushButton(style, QStyle::State_Raised | QStyle::State_MouseOver, false, false), QMargins(3, 3, 3, 3));
-    a.frame(v, QStringLiteral("button_pressed"), QStringLiteral("button-pressed"), pushButton(style, QStyle::State_Sunken, false, false), QMargins(3, 3, 3, 3));
-    a.frame(v, QStringLiteral("button_disabled"), QStringLiteral("button-disabled"), pushButton(style, QStyle::State_Raised, true, false), QMargins(3, 3, 3, 3));
-    a.frame(v, QStringLiteral("button_default"), QStringLiteral("button-default"), pushButton(style, QStyle::State_Raised | QStyle::State_HasFocus, false, true), QMargins(3, 3, 3, 3));
-    a.frame(v, QStringLiteral("tool_hot"), QStringLiteral("tool-hot"), toolButton(style, QStyle::State_Raised | QStyle::State_MouseOver), QMargins(3, 3, 3, 3));
-    a.frame(v, QStringLiteral("tool_pressed"), QStringLiteral("tool-pressed"), toolButton(style, QStyle::State_Sunken), QMargins(3, 3, 3, 3));
+    // Buttons. (Each framed image below: cut where XP stretches the part, on
+    // the border its box has in the CSS.)
+    const QMargins two(2, 2, 2, 2), three(3, 3, 3, 3);
+    const QMargins button = sizing(look, {QStringLiteral("button"), 1, 1, {}}, three);
+    a.frame(v, QStringLiteral("button_normal"), QStringLiteral("button-normal"), pushButton(style, QStyle::State_Raised, false, false), button, three);
+    a.frame(v, QStringLiteral("button_hot"), QStringLiteral("button-hot"), pushButton(style, QStyle::State_Raised | QStyle::State_MouseOver, false, false), button, three);
+    a.frame(v, QStringLiteral("button_pressed"), QStringLiteral("button-pressed"), pushButton(style, QStyle::State_Sunken, false, false), button, three);
+    a.frame(v, QStringLiteral("button_disabled"), QStringLiteral("button-disabled"), pushButton(style, QStyle::State_Raised, true, false), button, three);
+    a.frame(v, QStringLiteral("button_default"), QStringLiteral("button-default"), pushButton(style, QStyle::State_Raised | QStyle::State_HasFocus, false, true), button,
+            three);
+    const QMargins tool = sizing(look, {QStringLiteral("toolbar"), 1, 1, {}}, three);
+    a.frame(v, QStringLiteral("tool_hot"), QStringLiteral("tool-hot"), toolButton(style, QStyle::State_Raised | QStyle::State_MouseOver), tool, three);
+    a.frame(v, QStringLiteral("tool_pressed"), QStringLiteral("tool-pressed"), toolButton(style, QStyle::State_Sunken), tool, three);
 
     // Check boxes and radio buttons, every state.
     for (const auto &[prefix, element] : {std::pair("check", QStyle::PE_IndicatorCheckBox), std::pair("radio", QStyle::PE_IndicatorRadioButton)}) {
@@ -800,13 +912,15 @@ QString writeTheme(const Look &look, const QString &directory, QString *error)
     v.insert(QStringLiteral("switch_half"), QString::number((style->pixelMetric(QStyle::PM_IndicatorWidth) + 1) / 2));
     v.insert(QStringLiteral("radio_size"), QString::number(style->pixelMetric(QStyle::PM_ExclusiveIndicatorWidth)));
 
-    // Text fields.
+    // Text fields: XP fills them and draws their border, no image to stretch.
     const int edge = qMax(1, style->pixelMetric(QStyle::PM_DefaultFrameWidth));
-    a.frame(v, QStringLiteral("entry_normal"), QStringLiteral("entry-normal"), lineEdit(style, {}, false), QMargins(edge, edge, edge, edge));
-    a.frame(v, QStringLiteral("entry_disabled"), QStringLiteral("entry-disabled"), lineEdit(style, {}, true), QMargins(edge, edge, edge, edge));
+    const QMargins field(edge, edge, edge, edge);
+    a.frame(v, QStringLiteral("entry_normal"), QStringLiteral("entry-normal"), lineEdit(style, {}, false), field, field);
+    a.frame(v, QStringLiteral("entry_disabled"), QStringLiteral("entry-disabled"), lineEdit(style, {}, true), field, field);
     v.insert(QStringLiteral("entry_edge"), QString::number(edge));
 
-    // Combo boxes: the drop-down button's width is the right slice.
+    // Combo boxes: the drop-down button's width is the right slice, and 3px
+    // above and below are its own sizing margins.
     {
         auto o = option<QStyleOptionComboBox>(style, QSize(120, 21));
         o.editable = false;
@@ -814,43 +928,53 @@ QString writeTheme(const Look &look, const QString &directory, QString *error)
         const QRect arrow = style->subControlRect(QStyle::CC_ComboBox, &o, QStyle::SC_ComboBoxArrow, nullptr);
         const int w = qMax(3, 120 - arrow.left());
         v.insert(QStringLiteral("combo_arrow"), QString::number(w));
-        a.frame(v, QStringLiteral("combo_normal"), QStringLiteral("combo-normal"), comboBox(style, {}, false, false), QMargins(3, 3, w, 3));
-        a.frame(v, QStringLiteral("combo_hot"), QStringLiteral("combo-hot"), comboBox(style, QStyle::State_MouseOver, false, true), QMargins(3, 3, w, 3));
-        a.frame(v, QStringLiteral("combo_disabled"), QStringLiteral("combo-disabled"), comboBox(style, {}, true, false), QMargins(3, 3, w, 3));
+        const QMargins box(3, 3, w, 3), drop(0, 3, 3, 3);
+        a.frame(v, QStringLiteral("combo_normal"), QStringLiteral("combo-normal"), comboBox(style, {}, false, false), box, box);
+        a.frame(v, QStringLiteral("combo_hot"), QStringLiteral("combo-hot"), comboBox(style, QStyle::State_MouseOver, false, true), box, box);
+        a.frame(v, QStringLiteral("combo_disabled"), QStringLiteral("combo-disabled"), comboBox(style, {}, true, false), box, box);
         // (Its drop-down button alone, beside a text field.)
         v.insert(QStringLiteral("combo_button_w"), QString::number(qMax(1, w - 3)));
-        a.frame(v, QStringLiteral("combo_button_normal"), QStringLiteral("combo-button-normal"), comboBox(style, {}, false, false).copy(120 - w, 0, w, 21), QMargins(0, 3, 3, 3));
-        a.frame(v, QStringLiteral("combo_button_hot"), QStringLiteral("combo-button-hot"), comboBox(style, QStyle::State_MouseOver, false, true).copy(120 - w, 0, w, 21), QMargins(0, 3, 3, 3));
-        a.frame(v, QStringLiteral("combo_button_disabled"), QStringLiteral("combo-button-disabled"), comboBox(style, {}, true, false).copy(120 - w, 0, w, 21), QMargins(0, 3, 3, 3));
+        a.frame(v, QStringLiteral("combo_button_normal"), QStringLiteral("combo-button-normal"), comboBox(style, {}, false, false).copy(120 - w, 0, w, 21), drop, drop);
+        a.frame(v, QStringLiteral("combo_button_hot"), QStringLiteral("combo-button-hot"), comboBox(style, QStyle::State_MouseOver, false, true).copy(120 - w, 0, w, 21),
+                drop, drop);
+        a.frame(v, QStringLiteral("combo_button_disabled"), QStringLiteral("combo-button-disabled"), comboBox(style, {}, true, false).copy(120 - w, 0, w, 21), drop,
+                drop);
     }
 
     // Tabs and their page.
-    a.frame(v, QStringLiteral("tab_normal"), QStringLiteral("tab-normal"), tab(style, {}), QMargins(3, 3, 3, 0));
-    a.frame(v, QStringLiteral("tab_hot"), QStringLiteral("tab-hot"), tab(style, QStyle::State_MouseOver), QMargins(3, 3, 3, 0));
-    a.frame(v, QStringLiteral("tab_selected"), QStringLiteral("tab-selected"), tab(style, QStyle::State_Selected), QMargins(3, 3, 3, 0));
-    a.frame(v, QStringLiteral("tab_pane"), QStringLiteral("tab-pane"), tabPane(style), QMargins(2, 2, 2, 2));
+    const QMargins tabBorder(3, 3, 3, 0), tabCut = sizing(look, {QStringLiteral("tab"), 1, 1, {}}, tabBorder);
+    a.frame(v, QStringLiteral("tab_normal"), QStringLiteral("tab-normal"), tab(style, {}), tabCut, tabBorder);
+    a.frame(v, QStringLiteral("tab_hot"), QStringLiteral("tab-hot"), tab(style, QStyle::State_MouseOver), tabCut, tabBorder);
+    a.frame(v, QStringLiteral("tab_selected"), QStringLiteral("tab-selected"), tab(style, QStyle::State_Selected), tabCut, tabBorder);
+    a.frame(v, QStringLiteral("tab_pane"), QStringLiteral("tab-pane"), tabPane(style), sizing(look, {QStringLiteral("tab"), 9, 1, {}}, two), two);
 
-    // Column headers.
-    a.frame(v, QStringLiteral("header_normal"), QStringLiteral("header-normal"), header(style, {}), QMargins(2, 2, 2, 2));
-    a.frame(v, QStringLiteral("header_hot"), QStringLiteral("header-hot"), header(style, QStyle::State_MouseOver), QMargins(2, 2, 2, 2));
-    a.frame(v, QStringLiteral("header_pressed"), QStringLiteral("header-pressed"), header(style, QStyle::State_Sunken), QMargins(2, 2, 2, 2));
+    // Column headers. (XP tiles them; stretched, their pattern's period can
+    // drift by a pixel.)
+    const QMargins headerCut = sizing(look, {QStringLiteral("header"), 1, 1, {}}, two);
+    a.frame(v, QStringLiteral("header_normal"), QStringLiteral("header-normal"), header(style, {}), headerCut, two);
+    a.frame(v, QStringLiteral("header_hot"), QStringLiteral("header-hot"), header(style, QStyle::State_MouseOver), headerCut, two);
+    a.frame(v, QStringLiteral("header_pressed"), QStringLiteral("header-pressed"), header(style, QStyle::State_Sunken), headerCut, two);
 
     // Progress bars.
     {
         const auto [groove, chunk] = progressParts(style, look);
-        a.frame(v, QStringLiteral("progress_groove"), QStringLiteral("progress-groove"), groove, QMargins(3, 3, 3, 3));
+        const QMargins cut = sizing(look, {QStringLiteral("progress"), 1, 1, {}}, three);
+        a.frame(v, QStringLiteral("progress_groove"), QStringLiteral("progress-groove"), groove, cut, three);
         v.insert(QStringLiteral("progress_chunk"), a.put(QStringLiteral("progress-chunk"), chunk));
         v.insert(QStringLiteral("progress_inner"), QString::number(qMax(1, groove.height() - 6)));
         // (Vertical: the same, turned, the chunks growing upwards.)
-        a.frame(v, QStringLiteral("progress_groove_v"), QStringLiteral("progress-groove-v"), groove.transformed(QTransform().rotate(-90)), QMargins(3, 3, 3, 3));
+        a.frame(v, QStringLiteral("progress_groove_v"), QStringLiteral("progress-groove-v"), groove.transformed(QTransform().rotate(-90)),
+                QMargins(cut.top(), cut.right(), cut.bottom(), cut.left()), three);
         v.insert(QStringLiteral("progress_chunk_v"), a.put(QStringLiteral("progress-chunk-v"), chunk.transformed(QTransform().rotate(-90))));
     }
 
     // Trackbars.
     {
         const SliderParts sp = sliderParts(style);
-        const int cap = qMin(3, sp.groove.width() / 3);
-        a.frame(v, QStringLiteral("slider_groove"), QStringLiteral("slider-groove"), sp.groove, QMargins(cap, 0, cap, 0));
+        // (Its ends only: the groove's as tall as its image.)
+        const int classicCap = qMin(3, sp.groove.width() / 3);
+        const int cap = sizing(look, {QStringLiteral("trackbar"), 1, 1, {}}, QMargins(classicCap, 0, classicCap, 0)).left();
+        a.frame(v, QStringLiteral("slider_groove"), QStringLiteral("slider-groove"), sp.groove, QMargins(cap, 0, cap, 0), QMargins(cap, 0, cap, 0));
         v.insert(QStringLiteral("slider_thumb"), a.put(QStringLiteral("slider-thumb"), sp.thumb));
         v.insert(QStringLiteral("slider_thumb_hot"), a.put(QStringLiteral("slider-thumb-hot"), sp.thumbHot));
         v.insert(QStringLiteral("slider_cap"), QString::number(cap));
@@ -860,7 +984,7 @@ QString writeTheme(const Look &look, const QString &directory, QString *error)
         v.insert(QStringLiteral("slider_margin"), QString::number(qMax(0, (sp.thumb.height() - sp.groove.height()) / 2)));
         // (Vertical: turned, the thumb pointing right, as XP's does.)
         const QTransform turn = QTransform().rotate(-90);
-        a.frame(v, QStringLiteral("slider_groove_v"), QStringLiteral("slider-groove-v"), sp.groove.transformed(turn), QMargins(0, cap, 0, cap));
+        a.frame(v, QStringLiteral("slider_groove_v"), QStringLiteral("slider-groove-v"), sp.groove.transformed(turn), QMargins(0, cap, 0, cap), QMargins(0, cap, 0, cap));
         v.insert(QStringLiteral("slider_thumb_v"), a.put(QStringLiteral("slider-thumb-v"), sp.thumb.transformed(turn)));
         v.insert(QStringLiteral("slider_thumb_v_hot"), a.put(QStringLiteral("slider-thumb-v-hot"), sp.thumbHot.transformed(turn)));
     }
@@ -883,10 +1007,10 @@ QString writeTheme(const Look &look, const QString &directory, QString *error)
         const QString o = horizontal ? QStringLiteral("h") : QStringLiteral("v");
         v.insert(QStringLiteral("scroll_track_") + o, a.put(QStringLiteral("scroll-track-") + o, sp.track));
         const char *states[] = {"normal", "hot", "pressed", "disabled"};
+        const QMargins thumb = sizing(look, {QStringLiteral("scrollbar"), horizontal ? 2 : 3, 1, {}}, three);
         for (int st = 0; st < 3; ++st) {
             const QString suffix = o + QLatin1Char('_') + QLatin1String(states[st]);
-            a.frame(v, QStringLiteral("scroll_thumb_") + suffix, QStringLiteral("scroll-thumb-%1-%2").arg(o, QLatin1String(states[st])), sp.thumb[st],
-                    QMargins(3, 3, 3, 3));
+            a.frame(v, QStringLiteral("scroll_thumb_") + suffix, QStringLiteral("scroll-thumb-%1-%2").arg(o, QLatin1String(states[st])), sp.thumb[st], thumb, three);
             v.insert(QStringLiteral("scroll_grip_") + suffix,
                      sp.grip[st].isNull() ? QStringLiteral("none")
                                           : a.put(QStringLiteral("scroll-grip-%1-%2").arg(o, QLatin1String(states[st])), sp.grip[st]));
@@ -907,7 +1031,7 @@ QString writeTheme(const Look &look, const QString &directory, QString *error)
 
     const QString common = boosted(fill(QString::fromUtf8(kCommonCss), v));
     const QString gtk3 = QStringLiteral("@import url(\"resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css\");\n") + common
-                         + boosted(fill(QString::fromUtf8(kGtk3Css), v));
+                         + boosted(fill(QString::fromUtf8(kGtk3Css), v)) + fill(QString::fromUtf8(kGtk3HeaderBarCss), v);
     // GTK 4: the XP layer on its own too, for libadwaita apps (which ignore
     // the theme but take the user's ~/.config/gtk-4.0/gtk.css).
     const QString layer4 = common + boosted(fill(QString::fromUtf8(kGtk4Css), v));

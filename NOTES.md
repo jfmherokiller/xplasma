@@ -126,10 +126,37 @@ with refharness's `frame`/`partat`. Full write-up: `docs/caption-buttons.md`.
   draws. Learned doing it:
   * GTK's CSS has no !important and Adwaita's selectors are long, so every
     XP rule's selector gets four `:not(.xp-N)` (gtk::boosted).
-  * GTK 3 draws a border-image's edges, not its middle: each framed image's
-    middle goes in as the background (NAME-fill.png), inside the border.
-  * The border-images are cut 3px in, not at XP's sizing margins (Luna's
-    button's 8/9 would make GTK's buttons 31px tall, not 23).
+  * GTK 3 draws a border-image's edges, not its middle (it takes the
+    `fill` keyword and ignores it): each framed image's middle goes in as
+    the background (NAME-fill.png).
+  * Every framed image is cut at its part's sizing margins and those edges
+    drawn that far in with border-image-width, the box's border as before:
+    XP's stretch without Luna's 8/9 making GTK's buttons 31px tall. The
+    middle is laid over exactly what the edges leave (background-size with
+    calc(), background-position). Cut 3px in, as they first were, a
+    stretched middle carried a strip of the edges -- the hot and default
+    rings came out thick, the tab pane's shadow doubled.
+  * The middle has a pixel of its own edge round it, drawn outside the box:
+    stretched, GTK blends its outermost pixels with what lies past them, and
+    with nothing there a faint line of the window colour showed at the
+    seam (text fields, slider grooves).
+  * Measured against XPlasma's renderer at the same sizes, real GTK draws
+    push and tool buttons, tabs, the tab pane, headers, the progress groove,
+    scroll thumbs, text fields and the slider groove to the pixel. Headers
+    are the one residue: XP tiles them and GTK stretches, so a hot header's
+    patterned row drifts (one row, at most 15 levels).
+  * Push buttons have no vertical padding: 23px, XP's, not 25.
+  * The slider groove is drawn twice, the thumb at either end, and its halves
+    joined: drawn once, a sliver of the thumb sat at its far end.
+  * GTK 3's header bars by Adwaita's own sums (the window colour 10% darker,
+    its gradient and lines) on ButtonFace: GTK 3 ships Adwaita worked out,
+    its grey baked in, so the colour names alone never reached them. With
+    Adwaita's selectors and not boosted, so its selection-mode bars still
+    win (issue #16).
+  * Drop-downs are lists (-GtkComboBox-appears-as-list), as XP's: not GTK's
+    menu laid over the box, which on Wayland came up scrolled.
+  * GTK 3 hands a spin button's focus to its buttons; XP rings no spin
+    arrow, so a focused spin button's buttons stay plain.
   * Overlay scroll bars: GTK 3 on Wayland reads GSettings
     (org.gnome.desktop.interface overlay-scrolling), not settings.ini; apply
     sets both and reset puts the old value back.

@@ -1299,6 +1299,35 @@ private Q_SLOTS:
             QVERIFY(!text4.contains(QLatin1String("Stepper")));
             // A button's middle as the background (GTK 3 leaves a border-image's undrawn).
             QVERIFY(QFileInfo::exists(root + QLatin1String("/assets/button-normal-fill.png")));
+            // GTK 3's header bars by Adwaita's rule, with Adwaita's selectors
+            // (not boosted, so its selection-mode bars still win), none in GTK 4.
+            QVERIFY2(text3.contains(QLatin1String("\n.titlebar:not(headerbar), headerbar {")), qPrintable(text3.right(600)));
+            QVERIFY(!text4.contains(QLatin1String("headerbar_bottom")) && !text4.contains(QLatin1String(".titlebar:backdrop")));
+            // GTK 3's drop-downs as lists (GTK 4 has no menu mode to leave).
+            QVERIFY(text3.contains(QLatin1String("-GtkComboBox-appears-as-list: true")) && !text4.contains(QLatin1String("appears-as-list")));
+            // A focused GTK 4 drop-down keeps its combo box look.
+            QVERIFY(text4.contains(QLatin1String("dropdown > button:focus:not(.xp-1)")));
+        }
+        // On Luna's ButtonFace (#ece9d8): Adwaita's sums (Sass's darken, mix),
+        // worked out apart from XPlasma's code.
+        {
+            QString error;
+            const QString root = gtk::writeTheme(*luna, m_home.filePath(QStringLiteral("gtk-out")), &error);
+            QFile gtk3(root + QLatin1String("/gtk-3.0/gtk.css"));
+            QVERIFY(gtk3.open(QIODevice::ReadOnly));
+            const QString text3 = QString::fromUtf8(gtk3.readAll());
+            QVERIFY2(text3.contains(QLatin1String("background: #dbd6b6 linear-gradient(to top, #d8d2af, #ddd8b9);\n    border-color: #c4bb86;")),
+                     qPrintable(text3.right(600)));
+            QVERIFY2(text3.contains(QLatin1String("headerbar:backdrop { background-color: #ece9d8; border-color: #d4cda7; }")), qPrintable(text3.right(600)));
+            // Push buttons stretched as XP stretches them: Luna's sizing margins
+            // (8 at the sides, 9 above and below), drawn that far in.
+            QVERIFY2(text3.contains(QLatin1String("button-normal.png\") 9 8 9 8 stretch; border-image-width: 9px 8px 9px 8px;")), qPrintable(text3.left(3000)));
+            // ...its middle over what those edges leave of the box (3px border):
+            // 5px in at the sides and 6 above and below, less the pixel of edge
+            // round it.
+            QVERIFY(text3.contains(QLatin1String("background-size: calc(100% - 8px) calc(100% - 10px); background-position: 4px 5px;")));
+            // Every part by its own margins: Luna's scroll thumbs, 5px.
+            QVERIFY(text3.contains(QLatin1String("scroll-thumb-v-normal.png\") 5 5 5 5 stretch; border-image-width: 5px 5px 5px 5px;")));
         }
 
         // Applied: GTK switched, overlay scroll bars off, the libadwaita line
