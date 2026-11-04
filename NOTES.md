@@ -473,6 +473,11 @@ with refharness's `frame`/`partat`. Full write-up: `docs/caption-buttons.md`.
   fontconfig can't. Reset restores the user's. Measured against XP's Display
   Properties: tab widths now land where XP's do (FreeType's unhinted 10.67 px
   Tahoma had made "Themes" 1px wider, shifting every tab after it).
+  Since then, only XP's own fonts are fully hinted, the rest slightly: fully
+  hinted, a browser rounds every letter's advance to a pixel and the spacing
+  gaps ("dif ferent"). And KDE rewrites fonts.conf with its blocks after the
+  include (its font installer, its Fonts settings), so apply and
+  `xplasma-service` put the include back last as the file changes.
 - **The XP VM's image is on Luna Silver** (found 2026-09-23): comparisons
   with a live Luna Blue need the VM switched first (desk.cpl, Appearance,
   Color scheme). Its ClearType is on too, unlike XP's default.

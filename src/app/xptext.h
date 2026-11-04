@@ -36,6 +36,12 @@ double displayScale();
 double displayScale(const QJsonObject &screens);
 
 bool apply(Session &session, State &state, QString *error = nullptr);
+// The rules' include put back at the end of the user's fonts.conf, read
+// after everything else there. KDE rewrites that file (its font installer,
+// its Fonts settings) with its own blocks after it, and they'd win: apply,
+// and xplasma-service as the file changes, call this. Nothing while the
+// rules aren't applied.
+bool keepLast(QString *error = nullptr);
 // The rules written again for the display's scale now, if it's changed since
 // they were (xplasma-service, as KWin's screens change); whether it was.
 // Nothing when KWin can't say.

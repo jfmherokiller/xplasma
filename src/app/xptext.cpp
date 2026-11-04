@@ -61,6 +61,21 @@ QString ppemTests(int from, int to, double scale)
     return out;
 }
 
+QString userConf()
+{
+    return fontconfigDir() + QLatin1String("/fonts.conf");
+}
+
+// fonts.conf's text; an empty one when there's none (or no <fontconfig>).
+QString userConfText()
+{
+    QFile f(userConf());
+    const QString text = f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+    return text.contains(QLatin1String("</fontconfig>"))
+               ? text
+               : QStringLiteral("<?xml version='1.0'?>\n<!DOCTYPE fontconfig SYSTEM 'urn:fontconfig:fonts.dtd'>\n<fontconfig>\n</fontconfig>\n");
+}
+
 } // namespace
 
 QByteArray rules(const QString &fontsDir, double scale)
@@ -86,21 +101,24 @@ QByteArray rules(const QString &fontsDir, double scale)
     QString out = QStringLiteral(
         "<?xml version=\"1.0\"?>\n<!DOCTYPE fontconfig SYSTEM \"urn:fontconfig:fonts.dtd\">\n"
         "<!-- Written by XPlasma: text as Windows XP's \"Standard\" font smoothing drew it.\n"
-        "     Every font fully hinted, without colour; XP's own fonts unkerned, and smoothed\n"
+        "     Every font hinted, without colour; XP's own fully hinted and unkerned, and smoothed\n"
         "     only where their gasp tables allow, at the sizes drawn on a display at %1x.\n"
         "     `xplasma reset` takes it away. -->\n"
         "<fontconfig>\n"
         " <match target=\"font\">\n"
         "  <edit mode=\"assign\" name=\"hinting\"><bool>true</bool></edit>\n"
-        "  <edit mode=\"assign\" name=\"hintstyle\"><const>hintfull</const></edit>\n"
+        "  <edit mode=\"assign\" name=\"hintstyle\"><const>hintslight</const></edit>\n"
         "  <edit mode=\"assign\" name=\"autohint\"><bool>false</bool></edit>\n"
         "  <edit mode=\"assign\" name=\"rgba\"><const>none</const></edit>\n"
         "  <edit mode=\"assign\" name=\"lcdfilter\"><const>lcdnone</const></edit>\n"
         " </match>\n").arg(scale);
+    // (Other fonts slightly hinted: fully, a browser rounds every letter's
+    // advance to a pixel and the spacing gaps -- "dif ferent".)
     for (auto it = families.cbegin(); it != families.cend(); ++it) {
         const QString family = QStringLiteral("  <test name=\"family\"><string>%1</string></test>\n").arg(escape(it.key()));
         out += QStringLiteral(" <match target=\"font\">\n") + family
-               + QStringLiteral("  <edit mode=\"append\" name=\"fontfeatures\"><string>kern off</string></edit>\n </match>\n");
+               + QStringLiteral("  <edit mode=\"assign\" name=\"hintstyle\"><const>hintfull</const></edit>\n"
+                                "  <edit mode=\"append\" name=\"fontfeatures\"><string>kern off</string></edit>\n </match>\n");
         int from = 0;
         for (const auto &[maxPpem, behaviour] : it.value()) {
             if (!(behaviour & 0x2))   // GASP_DOGRAY
@@ -124,21 +142,8 @@ bool apply(Session &session, State &state, QString *error)
             *error = QStringLiteral("can't write %1/%2").arg(dir, QLatin1String(kRulesName));
         return false;
     }
-    // Read after KDE's fonts.conf, whose settings would otherwise win.
-    const QString user = dir + QLatin1String("/fonts.conf");
-    QFile f(user);
-    QString text = f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
-    f.close();
-    if (!text.contains(QLatin1String(kRulesName))) {
-        if (text.isEmpty() || !text.contains(QLatin1String("</fontconfig>")))
-            text = QStringLiteral("<?xml version='1.0'?>\n<!DOCTYPE fontconfig SYSTEM 'urn:fontconfig:fonts.dtd'>\n<fontconfig>\n</fontconfig>\n");
-        text.insert(text.lastIndexOf(QLatin1String("</fontconfig>")), QLatin1Char(' ') + include() + QLatin1Char('\n'));
-        if (!write(user, text.toUtf8())) {
-            if (error)
-                *error = QStringLiteral("can't write %1").arg(user);
-            return false;
-        }
-    }
+    if (!keepLast(error))
+        return false;
     // KDE's (and, through it, GTK's) own record, the user's kept for reset.
     const QStringList general{QStringLiteral("General")};
     if (!state.settings.contains(QStringLiteral("previousXft"))) {
@@ -147,12 +152,29 @@ bool apply(Session &session, State &state, QString *error)
             previous.insert(QLatin1String(key), session.readConfig(QStringLiteral("kdeglobals"), general, QLatin1String(key)));
         state.settings.insert(QStringLiteral("previousXft"), previous);
     }
-    session.writeConfig(QStringLiteral("kdeglobals"), general, QStringLiteral("XftHintStyle"), QStringLiteral("hintfull"));
+    // (Slight, as the rules give every font but XP's own.)
+    session.writeConfig(QStringLiteral("kdeglobals"), general, QStringLiteral("XftHintStyle"), QStringLiteral("hintslight"));
     session.writeConfig(QStringLiteral("kdeglobals"), general, QStringLiteral("XftSubPixel"), QStringLiteral("none"));
     session.writeConfig(QStringLiteral("kdeglobals"), general, QStringLiteral("XftAntialias"), QStringLiteral("true"));
     state.settings.insert(QStringLiteral("xpTextScale"), scale);
     setGtk4Rendering(session, state, scale);
     return true;
+}
+
+bool keepLast(QString *error)
+{
+    if (!QFileInfo::exists(fontconfigDir() + QLatin1Char('/') + QLatin1String(kRulesName)))
+        return true;   // (not applied)
+    const QString was = userConfText();
+    QStringList lines = was.split(QLatin1Char('\n'));
+    lines.removeIf([](const QString &line) { return line.contains(QLatin1String(kRulesName)); });
+    QString text = lines.join(QLatin1Char('\n'));
+    text.insert(text.lastIndexOf(QLatin1String("</fontconfig>")), QLatin1Char(' ') + include() + QLatin1Char('\n'));
+    if (text == was || write(userConf(), text.toUtf8()))
+        return true;
+    if (error)
+        *error = QStringLiteral("can't write %1").arg(userConf());
+    return false;
 }
 
 bool refresh(Session &session, State &state)
@@ -293,10 +315,8 @@ bool writeFolders(const char *name, const QStringList &folders, const QString &a
 {
     const QString dir = fontconfigDir();
     const QString file = dir + QLatin1Char('/') + QLatin1String(name);
-    const QString user = dir + QLatin1String("/fonts.conf");
-    QFile f(user);
-    QString text = f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
-    f.close();
+    const QString user = userConf();
+    QString text = userConfText();
     if (folders.isEmpty()) {
         QFile::remove(file);
         if (text.contains(QLatin1String(name))) {
@@ -317,14 +337,15 @@ bool writeFolders(const char *name, const QStringList &folders, const QString &a
         return false;
     }
     if (!text.contains(QLatin1String(name))) {
-        if (text.isEmpty() || !text.contains(QLatin1String("</fontconfig>")))
-            text = QStringLiteral("<?xml version='1.0'?>\n<!DOCTYPE fontconfig SYSTEM 'urn:fontconfig:fonts.dtd'>\n<fontconfig>\n</fontconfig>\n");
         text.insert(text.lastIndexOf(QLatin1String("</fontconfig>")), QLatin1Char(' ') + include(name) + QLatin1Char('\n'));
         if (!write(user, text.toUtf8())) {
             if (error)
                 *error = QStringLiteral("can't write %1").arg(user);
             return false;
         }
+        // (XP's text rules still after it, if they're applied.)
+        if (!keepLast(error))
+            return false;
     }
     // (Indexed now, so the next app to start finds them at once.)
     QStringList existing;

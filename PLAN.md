@@ -107,9 +107,10 @@ Wayland first; X11 is second-class.
   with all of a scheme's colours and NONCLIENTMETRICS sizes, rather than
   borrowed from Qt's Windows style.
 - **Text as XP drew it.** XP's "Standard" smoothing applies: one-bit glyphs
-  at the sizes a font's gasp table says, full hinting, no kerning. It's set
-  through fontconfig, scaled to the display (§6), and `xplasma-service`
-  keeps it matched when the scale changes.
+  at the sizes a font's gasp table says, XP's own fonts fully hinted and
+  unkerned, every other font slightly hinted. It's set through fontconfig,
+  scaled to the display (§6), and `xplasma-service` keeps it matched when
+  the scale changes and keeps it last in fonts.conf when KDE rewrites that.
 - **The VM decides.** Bitmaps must match real uxtheme pixel for pixel,
   composited over black and over white. Text is held to a measured margin,
   since FreeType will never equal GDI glyph for glyph. Undocumented

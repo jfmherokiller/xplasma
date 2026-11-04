@@ -1894,13 +1894,16 @@ private Q_SLOTS:
         if (m_realFonts.isEmpty())
             QSKIP("no XP fonts on this machine");
         const QString rules = QString::fromUtf8(xptext::rules(m_realFonts));
-        QVERIFY(rules.contains(QLatin1String("<const>hintfull</const>")));
+        // Every font slightly hinted, XP's own fully (and unkerned).
         QVERIFY(rules.contains(QLatin1String("<const>none</const>")));
-        bool crisp11 = false, kern = false;
-        for (const QString &block : rules.split(QLatin1String("<match target=\"font\">"))) {
+        bool crisp11 = false, kern = false, full = false;
+        const QStringList blocks = rules.split(QLatin1String("<match target=\"font\">"));
+        QVERIFY(blocks.value(1).contains(QLatin1String("<const>hintslight</const>")));
+        for (const QString &block : blocks) {
             if (!block.contains(QLatin1String("<string>Tahoma</string>")))
                 continue;
             kern |= block.contains(QLatin1String("kern off"));
+            full |= block.contains(QLatin1String("<const>hintfull</const>"));
             if (!block.contains(QLatin1String("name=\"antialias\"><bool>false")))
                 continue;
             const QRegularExpression lo(QStringLiteral("more_eq\"><double>([0-9.]+)")), hi(QStringLiteral("less\"><double>([0-9.]+)"));
@@ -1910,6 +1913,7 @@ private Q_SLOTS:
         }
         QVERIFY2(crisp11, qPrintable(rules));
         QVERIFY(kern);
+        QVERIFY(full);
 
         // On a 200% screen fontconfig is asked about 11 px, drawn at 22: the
         // one-bit band (9-16 px drawn) is 4.5-8.5 px asked, so Tahoma 11
@@ -2026,12 +2030,35 @@ private Q_SLOTS:
         QVERIFY(text.indexOf("xplasma-xp-text.conf") > text.indexOf("hintnone"));
         QVERIFY(text.indexOf("xplasma-xp-text.conf") < text.indexOf("</fontconfig>"));
         QVERIFY(QFileInfo::exists(paths::config() + QLatin1String("/fontconfig/xplasma-xp-text.conf")));
-        QCOMPARE(session.config.value(QStringLiteral("kdeglobals|General|XftHintStyle")), QStringLiteral("hintfull"));
+        QCOMPARE(session.config.value(QStringLiteral("kdeglobals|General|XftHintStyle")), QStringLiteral("hintslight"));
         QCOMPARE(session.config.value(QStringLiteral("kdeglobals|General|XftSubPixel")), QStringLiteral("none"));
         QVERIFY(xptext::apply(session, state, &error));   // (twice: one include, the first previous kept)
         QVERIFY(f.open(QIODevice::ReadOnly));
         QCOMPARE(f.readAll().count("xplasma-xp-text.conf"), 1);
         f.close();
+
+        // KDE's settings rewriting the file (a font installed) with their
+        // blocks after the include: it's put back after them, once.
+        const QByteArray include = " <include ignore_missing=\"yes\" prefix=\"xdg\">fontconfig/xplasma-xp-text.conf</include>\n";
+        const QByteArray reordered = "<?xml version='1.0'?>\n<fontconfig>\n" + include
+                                     + " <dir>~/.local/share/fonts</dir>\n <match target=\"font\">\n  <edit mode=\"assign\" name=\"antialias\">\n"
+                                       "   <bool>true</bool>\n  </edit>\n </match>\n</fontconfig>\n";
+        auto read = [&] {
+            QFile in(conf);
+            return in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray();
+        };
+        writeFile(conf, reordered);
+        QVERIFY(xptext::keepLast(&error));
+        const QByteArray fixed = read();
+        QCOMPARE(fixed.count("xplasma-xp-text.conf"), 1);
+        QVERIFY(fixed.endsWith(QByteArray(include + "</fontconfig>\n")));
+        QVERIFY(fixed.contains("<bool>true</bool>"));
+        const QDateTime written = QFileInfo(conf).lastModified();
+        QVERIFY(xptext::keepLast(&error));   // (already last: left alone)
+        QCOMPARE(read(), fixed);
+        QCOMPARE(QFileInfo(conf).lastModified(), written);
+        writeFile(conf, kde);   // (as it was, for revert below)
+        QVERIFY(xptext::apply(session, state, &error));
 
         xptext::revert(session, state);
         QVERIFY(f.open(QIODevice::ReadOnly));
