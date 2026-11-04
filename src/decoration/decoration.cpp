@@ -130,15 +130,14 @@ void Decoration::updateButtons()
     m_paintOrder.clear();
     // (Where each side's buttons end, for the title; with none, the title
     // starts and ends at the inset.)
+    // Each side's buttons, from the screen's edge in.
+    QList<std::pair<Button *, QRectF>> left, right;
     qreal x = frame + l.inset.x();
     m_leftEnd = x - l.titleGap;
     for (CaptionButton b : l.left) {
         if (!wanted(b))
             continue;
-        Button *button = buttonFor(b);
-        button->setGeometry(QRectF(QPointF(x, frame + l.inset.y()), sizeOf(b)));
-        button->setVisible(true);
-        m_paintOrder.append(button);
+        left.append({buttonFor(b), QRectF(QPointF(x, frame + l.inset.y()), sizeOf(b))});
         x += sizeOf(b).width();
         m_leftEnd = x;
         x += gapAfter(b);
@@ -148,14 +147,40 @@ void Decoration::updateButtons()
     for (auto it = l.right.crbegin(); it != l.right.crend(); ++it) {
         if (!wanted(*it))
             continue;
-        Button *button = buttonFor(*it);
         x -= sizeOf(*it).width();
-        button->setGeometry(QRectF(QPointF(x, frame + l.inset.y()), sizeOf(*it)));
-        button->setVisible(true);
-        m_paintOrder.append(button);
+        right.append({buttonFor(*it), QRectF(QPointF(x, frame + l.inset.y()), sizeOf(*it))});
         m_rightStart = x;
         x -= gapAfter(*it);
     }
+    // Clicked where they're drawn -- but a maximized window's take the
+    // screen's edges too, as far as the top and the corner, and the gaps
+    // between them, each the one on its edge side of it: a flung pointer
+    // lands on one.
+    const auto place = [&](const QList<std::pair<Button *, QRectF>> &side, bool onLeft) {
+        for (qsizetype i = 0; i < side.size(); ++i) {
+            const auto &[button, drawn] = side[i];
+            QRectF clicks = drawn;
+            if (window()->isMaximized()) {
+                clicks.setTop(0);
+                if (onLeft) {
+                    if (i == 0)
+                        clicks.setLeft(0);
+                    if (i + 1 < side.size())
+                        clicks.setRight(side[i + 1].second.left());
+                } else {
+                    if (i == 0)
+                        clicks.setRight(size().width());
+                    if (i + 1 < side.size())
+                        clicks.setLeft(side[i + 1].second.right());
+                }
+            }
+            button->place(drawn, clicks);
+            button->setVisible(true);
+            m_paintOrder.append(button);
+        }
+    };
+    place(left, true);
+    place(right, false);
 }
 
 // The title: 4px past the icon (Classic: 2px), ending 2px short of the

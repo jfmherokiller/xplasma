@@ -29,13 +29,19 @@ Decoration *Button::xpDecoration() const
     return static_cast<Decoration *>(decoration());
 }
 
+void Button::place(const QRectF &drawn, const QRectF &clicks)
+{
+    m_drawn = drawn;
+    setGeometry(clicks);
+}
+
 void Button::paint(QPainter *painter, const QRectF &repaintArea)
 {
     Q_UNUSED(repaintArea)
     if (!isVisible())
         return;
     Decoration *d = xpDecoration();
-    const QRect rect = geometry().toRect();
+    const QRect rect = m_drawn.toRect();
     if (type() == DecorationButtonType::Menu) {
         // The window's icon, 16px (or the look's size), centred on the
         // button row.

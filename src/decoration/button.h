@@ -18,9 +18,13 @@ public:
     Button(KDecoration3::DecorationButtonType type, Decoration *decoration);
 
     void paint(QPainter *painter, const QRectF &repaintArea) override;
+    // Where it's drawn, and where it takes clicks: the same, but for a
+    // maximized window's, which reach the screen's edges.
+    void place(const QRectF &drawn, const QRectF &clicks);
 
 private:
     Decoration *xpDecoration() const;
+    QRectF m_drawn;
 };
 
 } // namespace xpl::decoration
