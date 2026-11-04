@@ -41,6 +41,47 @@ XP go in NOTES.md instead; the plan for the big phases is PLAN.md.
   `.theme`'s own `[CLSID\...\DefaultIcon]` entries), where they're kept
   (beside the other folders in `XPlasma Files/`), and how one goes with a
   theme and a `.themepack`.
+- **Vista visual styles** (the user's idea, 2026-10-28; Vista over 7, the
+  prettier of the two). A big new layer, after XP's are done:
+  - The format: Vista's `.msstyles` keeps its properties as typed binary
+    records and its art as PNG strips, not XP's INI; 7 kept it. Read from
+    libmsstyle's published source (msstyleEditor's), not Windows binaries.
+    First step: a spike reading Vista's `aero.msstyles` into `src/core`, to
+    see how much of the renderer carries over.
+  - Glass is DWM's, not the style's: KWin's blur and contrast behind the
+    decoration and taskbar, tuned to Vista's by measurement. That needs a
+    Vista that composites (VirtualBox's WDDM 3D driver, or real hardware).
+  - The shell: Vista's taskbar, Start menu and orb (its Start menu is
+    two-column like XP's, so the closer of the two).
+  - Vista vs. 7, from a Reddit comment, checked 2026-10-28:
+    - Sourced (Wikipedia's "Windows Aero", Windows 7 section; it may be
+      where the comment came from): 7 blends the colour multiplicatively,
+      the multiplication falling as intensity rises, so it's duller than
+      Vista's over dark backgrounds at low intensity; Vista's frame outline
+      is cyan on the right and bottom, 7's white all round. The glass
+      recreations agree on the blend: DWMBlurGlass got Vista's look from
+      its older non-multiplying shader, 7's from the multiplying one.
+    - Not found anywhere: 7's reflections having a blurred texture,
+      different active/inactive opacities, a dimmer inactive corner glow,
+      and the taskbar taking the active (7) vs. inactive (Vista) colour.
+      The art claims can be checked in the files themselves, without
+      measuring: the frame's pictures are in the style (below).
+  - Where the frame lives: `aero.msstyles`' `DWMWindow` class, one image
+    atlas (`IMAGEATLAS`) with each part an `ATLASRECT` in it -- frames,
+    buttons and glyphs per DPI, shadows, the corner highlight (part 34)
+    and the side highlight (part 43); Vista's atlas has a right-hand
+    corner highlight that 7 drops for a mirrored left one (msstyleEditor's
+    wiki; OpenGlass and DWMBlurGlass issues). The `Window` class is Aero
+    Basic's opaque frame.
+  - What only DWM knows: the blur radius, tint weights, reflection texture
+    and default opacity were never published (libwinui's Aero page). The
+    colorization registry values (`ColorizationColor`, `...Afterglow`,
+    three balances, `...GlassReflectionIntensity`) are named and described
+    by users; the recreations (DWMBlurGlass, OpenGlass) publish how they
+    blend them, a starting point to check against a real Vista's glass.
+  - libwinui.com/background/themes/aero is a careful reference for
+    Aero's colours, fonts, metrics and the Basic tier.
+  - Assets from the user's own Vista media, as with XP.
 - **Real rendering in the editor's previews** (`xplasma-render`).
 - **Plasma 6.5 builds**, if a distribution still ships 6.5.
 - **A Plasma 6.7 build for Qt 6.10**, if a distribution turns up with that pair.
