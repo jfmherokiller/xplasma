@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* xpmeasure -- GDI text metrics and the taskbar's Start button rectangle,
- * straight from XP. Not part of the pixel oracle; it answers questions about
- * numbers the oracle's BMPs don't carry.
+ * straight from XP. Not part of the pixel reference; it answers questions about
+ * numbers the reference's BMPs don't carry.
  *
  *   xpmeasure.exe <outdir>
  *

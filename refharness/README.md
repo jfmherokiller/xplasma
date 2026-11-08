@@ -1,13 +1,13 @@
 # refharness/
 
-The pixel oracle: real Windows XP draws visual-style parts, and XPlasma's
+The pixel reference: real Windows XP draws visual-style parts, and XPlasma's
 renderer has to match what comes back. PLAN.md §7.
 
 | File | Runs on | What |
 | --- | --- | --- |
 | `vm.sh` | host | Starts VirtualBox's VM `xp` from a live snapshot (`clean`: Luna; `classic`: Windows Classic), so every run begins at the same settled desktop and keeps nothing. |
 | `vm.py` | host | Drives the VM through VirtualBox's API (`vboxapi`): `screendump`, `type`, `key`, `run`, `click`, `drag`, `restore`, `wait`, `powerdown`; discs in and out. The pointer is a USB tablet: absolute screen pixels, no Guest Additions. |
-| `oracle.py` | host | Runs a job: builds an ISO, puts it in XP's CD drive, XP autoruns it, results come back over HTTP, and the black/white BMP pairs become RGBA PNGs. |
+| `reference.py` | host | Runs a job: builds an ISO, puts it in XP's CD drive, XP autoruns it, results come back over HTTP, and the black/white BMP pairs become RGBA PNGs. |
 | `guest.py` | host | The same transport for any program: carries files in, runs a command, brings a directory back (`guest.py OUTDIR FILE... -- CMD...`). |
 | `uxdump.c` | XP | Draws `class part state w h` with real uxtheme, over black and over white, and records uxtheme's metrics. Loads non-applied styles through uxtheme's ordinals 2/3/16 (`OpenThemeFile`, `CloseThemeFile`, `OpenThemeDataFromFile`). |
 | `xpmeasure.c` | XP | Numbers no BMP carries: `GetTextExtentPoint32W`/`GetCharWidth32W`/`GetTextMetricsW` for a font at a given height, and the tray's and Start button's `GetWindowRect`s, ideal size and text margin. |
@@ -19,7 +19,7 @@ renderer has to match what comes back. PLAN.md §7.
 refharness/build.sh
 refharness/vm.sh [classic]             # restore and start (≈5 s, then ≈15 s to settle)
 .venv/bin/python3 refharness/vm.py wait
-.venv/bin/python3 refharness/oracle.py job.txt out/ --style path/to/Royale.msstyles
+.venv/bin/python3 refharness/reference.py job.txt out/ --style path/to/Royale.msstyles
 ```
 
 The VM (2026-10-24): XP Professional SP3 from the CD image Setup downloads,

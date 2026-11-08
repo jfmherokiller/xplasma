@@ -103,7 +103,7 @@ Ini Ini::parseText(const QString &text)
         // ("[ExplorerBar.HeaderBackground]; Not used in IE 6" -- 25 such
         // headers in Royale alone). Read as a key line instead, its section's
         // keys would all land in the previous section. Values never contain
-        // ';'. Found by the XP oracle; xp2plasma's parser had the same bug.
+        // ';'. Found by the XP reference; xp2plasma's parser had the same bug.
         const qsizetype comment = line.indexOf(QLatin1Char(';'));
         if (comment >= 0)
             line = line.left(comment);
@@ -145,7 +145,7 @@ std::optional<QString> Ini::lookup(QStringView sub, QStringView cls, QStringView
     // A Sub::Class is complete before the class it overrides: its (part,
     // state), (part, 0) and (0, 0) all come first. XP draws Start::Button's
     // push button (part 1) from [Start::Button], not [Button.PushButton]
-    // (oracle: SetWindowTheme(hwnd, "Start") then OpenThemeData "Button").
+    // (reference: SetWindowTheme(hwnd, "Start") then OpenThemeData "Button").
     if (!s.isEmpty()) {
         QString p = part.toString().toLower(), st = state.toString().toLower();
         for (;;) {

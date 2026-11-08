@@ -6,7 +6,7 @@
  *
  * QEMU's user networking puts the host at 10.0.2.2, so this is how results
  * leave the XP VM: one `PUT /<name>` per file, HTTP/1.0, to the receiver
- * refharness/oracle.py runs. Then `PUT /.done` with the file count, so the
+ * refharness/reference.py runs. Then `PUT /.done` with the file count, so the
  * host knows the batch is complete. Like uxdump, it needs no C runtime.
  */
 #define WIN32_LEAN_AND_MEAN

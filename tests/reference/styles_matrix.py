@@ -6,10 +6,10 @@
 
 For each style below, XP applies it for real (uxdump's `apply`: the visual
 style and its system colours, as Display Properties would), captures
-tests/oracle/controls-*.job, then puts Luna Silver back; xplasma-gallery
+tests/reference/controls-*.job, then puts Luna Silver back; xplasma-gallery
 renders the same controls from the same .msstyles. Prints a table of exact
 controls and differing pixels per style; OUTDIR/<label>/ keeps the XP
-captures (oracle/), the Qt renders (qt<N>/) and a magnified sheet.
+captures (reference/), the Qt renders (qt<N>/) and a magnified sheet.
 
 Needs refharness/vm.sh running, and the MS styles under --styles (default:
 xp2plasma's asset directory). --cached reuses earlier XP captures.
@@ -24,9 +24,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "refharness"))
-sys.path.insert(0, str(ROOT / "tests/oracle"))
+sys.path.insert(0, str(ROOT / "tests/reference"))
 
-import oracle  # noqa: E402
+import reference  # noqa: E402
 import vm as vmmod  # noqa: E402
 
 # label, file under the styles dir, colour name, layout INI
@@ -41,7 +41,7 @@ STYLES = [
     # Visual styles off, the scheme's colours from its .theme file.
     ("classic", "Windows Classic.theme", None, None),
     # ...and a synthetic scheme giving every colour role its own value.
-    ("classic-synthetic", str(ROOT / "tests/oracle/schemes/Synthetic.theme"), None, None),
+    ("classic-synthetic", str(ROOT / "tests/reference/schemes/Synthetic.theme"), None, None),
 ]
 
 # [Control Panel\Colors] keys by COLOR_* index.
@@ -87,7 +87,7 @@ RESTORE = r"apply C:\WINDOWS\Resources\Themes\Luna\luna.msstyles Metallic Normal
 
 def control_lines() -> list[str]:
     lines: list[str] = []
-    for job in sorted((ROOT / "tests/oracle").glob("controls-*.job")):
+    for job in sorted((ROOT / "tests/reference").glob("controls-*.job")):
         for line in job.read_text().splitlines():
             if line.startswith("control ") and line not in lines:
                 lines.append(line)
@@ -133,7 +133,7 @@ def main() -> int:
             continue
         path = Path(args.styles) / rel
         name = path.name
-        xp_dir = out / label / "oracle"
+        xp_dir = out / label / "reference"
         if not (args.cached and (xp_dir / "raw").is_dir()):
             vm = vm or vmmod.connect()
             if colour is not None and not reset:
@@ -151,7 +151,7 @@ def main() -> int:
             else:
                 job = "\n".join([f"apply {{style:{name}}} {colour} NormalSize", *lines, RESTORE]) + "\n"
                 carried = [str(path)]
-            oracle.run(job, str(xp_dir), carried, timeout=300, progress=lambda *_: None, vm=vm)
+            reference.run(job, str(xp_dir), carried, timeout=300, progress=lambda *_: None, vm=vm)
         qt_dir = out / label / f"qt{args.qt}"
         subprocess.run([str(gallery), "--controls", str(job_file), str(qt_dir)], check=True,
                        stderr=subprocess.DEVNULL,
@@ -165,7 +165,7 @@ def main() -> int:
         for stem, bad, total in rows:
             if bad:
                 print(f"    {stem:44s} {bad:6d} / {total}")
-        subprocess.run([sys.executable, str(ROOT / "tests/oracle/controls_compare.py"), str(xp_dir / "raw"),
+        subprocess.run([sys.executable, str(ROOT / "tests/reference/controls_compare.py"), str(xp_dir / "raw"),
                         str(qt_dir), str(out / label / "sheet.png")], stdout=subprocess.DEVNULL)
     if vm:
         vm.close()

@@ -35,7 +35,7 @@ QList<int> numbers(const QString &value)
 
 // Premultiply one 8-bit channel. uxtheme premultiplies its 32bpp art once, at
 // load, and truncates: floor(c*a/255) matched all 82 semi-transparent pixels
-// of Royale's push button, where rounding matched 15 (oracle, 2026-09-23).
+// of Royale's push button, where rounding matched 15 (reference, 2026-09-23).
 inline int premul(int c, int a)
 {
     return c * a / 255;
@@ -57,7 +57,7 @@ inline int sample(int d, int srcLen, int dstLen)
 // Vertically, XP samples the same way but counting from the *bottom*: DIBs
 // are stored bottom-up. It only shows at exact ties (8 rows stretched to 35:
 // row 17 samples at exactly 4.0 and XP takes the row below), and it lifted
-// Royale from 743 to 825 of 1023 exact renders (oracle, 2026-09-23).
+// Royale from 743 to 825 of 1023 exact renders (reference, 2026-09-23).
 inline int sampleFromBottom(int d, int srcLen, int dstLen)
 {
     return srcLen - 1 - sample(dstLen - 1 - d, srcLen, dstLen);

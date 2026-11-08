@@ -37,7 +37,7 @@ We've learned this twice:
 | Start menu | XPlasma's own plasmoid (`fyi.hotsocket.xplasma.start`). Only its data changes with the look. |
 | Widget forks | The tray, notifications and task manager, patched and built from Plasma's source once per Plasma series. From 6.5 on, Plasma builds these into plugins, so a home-folder copy can't stand in for them. |
 | `src/tools` | `xplasma-render`, `xplasma-gallery` and the other dev tools. |
-| `refharness`, `tests/oracle` | The XP VM as a pixel oracle: real uxtheme and comctl32 draw, and we compare. |
+| `refharness`, `tests/reference` | The XP VM as a pixel reference: real uxtheme and comctl32 draw, and we compare. |
 
 README's Layout table has the paths. It also has the build: Clang
 cross-builds for Linux from FreeBSD or Linux, one SDK per Plasma series, and
@@ -125,7 +125,7 @@ Wayland first; X11 is second-class.
 | Style | Done | 107/113 control cases pixel-exact per style (Luna Silver, Royale, Royale Noir, Zune, Embedded); Luna Blue/Olive 92/113. |
 | Classic | Done | 105/113 against real XP with visual styles off. |
 | Context | Done | Toolbars, places bar, dialog tab body, MDI, and QtQuick controls in System Settings. |
-| Live reload | Done | `tests/oracle/live_reload.py`: a running app matches a fresh one after each switch. |
+| Live reload | Done | `tests/reference/live_reload.py`: a running app matches a fresh one after each switch. |
 | The app | Done | C++/Qt 6 on the core: Setup, CLI, editor, generators. |
 | GTK, Flatpak | Done | A GTK 3/4 theme from the look, and an `org.kde.KStyle.XPlasma` extension for Flatpak Qt 6 apps. |
 | 2× displays | Done | Art doubled unsmoothed, icons from XP's art at double size or doubled, text smoothing by device pixels, kept to the scale mid-session. |

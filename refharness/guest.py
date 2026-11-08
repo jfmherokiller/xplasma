@@ -8,7 +8,7 @@ FILEs are host paths carried into the VM; COMMANDs run in the VM from the
 carried directory, with `{in}` and `{out}` standing for the guest's input and
 output directories. Whatever lands in `{out}` comes back to OUTDIR.
 
-This is oracle.py's transport without uxdump: an ISO goes in (XP autoruns it),
+This is reference.py's transport without uxdump: an ISO goes in (XP autoruns it),
 a receiver on 10.0.2.2:8765 collects what xput.exe sends, and the disc comes
 out. A probe writes its report into `{out}`.
 """
@@ -23,7 +23,7 @@ import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from oracle import PORT, Receiver, _iso  # noqa: E402
+from reference import PORT, Receiver, _iso  # noqa: E402
 from vm import VM  # noqa: E402
 
 

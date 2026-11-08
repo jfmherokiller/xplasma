@@ -4,7 +4,7 @@
 
     controls_compare.py XP_DIR QT_DIR [SHEET.png]
 
-XP_DIR holds uxdump's control_*.bmp (refharness/oracle.py `control` lines),
+XP_DIR holds uxdump's control_*.bmp (refharness/reference.py `control` lines),
 QT_DIR xplasma-gallery --controls' control_*.png. Prints differing pixels per
 control -- text included, since FreeType and GDI will never agree exactly, so
 the number to watch is the art (see the sheet's diff column) -- and writes a

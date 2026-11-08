@@ -3,7 +3,7 @@
 // uxtheme's DrawThemeBackground and friends, on QImage.
 //
 // Everything here is measured against real XP through refharness/ (the
-// oracle): a part rendered here, composited over black and over white, has to
+// reference): a part rendered here, composited over black and over white, has to
 // match what uxtheme drew over black and white pixel for pixel. Rendering is
 // offscreen into premultiplied ARGB -- the representation uxtheme itself
 // blends from -- so the comparison needs no lossy un-premultiplying.
@@ -72,7 +72,7 @@ public:
     std::optional<QString> property(const PartRef &ref, QStringView name) const;
 
     // Composite a premultiplied render over an opaque colour, the way the
-    // oracle's black and white captures are made.
+    // reference's black and white captures are made.
     static QImage over(const QImage &premultiplied, QRgb background);
 
 private:

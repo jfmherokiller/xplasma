@@ -22,5 +22,5 @@ __pycache__/
 refharness/share/
 # (.theme files XPlasma writes itself: a test scheme, and XP's stock Classic
 # schemes, decoded from HIVEDEF.INF by xplasma-schemes.)
-!tests/oracle/schemes/*.theme
+!tests/reference/schemes/*.theme
 !src/app/data/schemes/*.theme

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* xptaskbar -- the live taskbar's window tree and sizes, straight from XP.
- * Not part of the pixel oracle; answers how XP itself lays out
+ * Not part of the pixel reference; answers how XP itself lays out
  * Shell_TrayWnd under whatever visual style is currently applied (applying
  * the style is a separate step -- this only reads).
  *

@@ -7,7 +7,7 @@
 #
 # Needs a Clang that has libFuzzer: FreeBSD's base Clang (/usr/bin/clang:
 # the ports' llvmNN leave it out), or a Linux distribution's. FUZZ_CXX picks
-# one. Seeds come from tests/oracle/fuzz_seeds.py (the .venv's Python if
+# one. Seeds come from tests/reference/fuzz_seeds.py (the .venv's Python if
 # there is one: Pillow adds synthetic seeds) plus, when the corpus is on this
 # machine, real resources extracted from it (seeds stay local: they are
 # derived from Microsoft's files); the scheme target starts from XP's stock
@@ -35,7 +35,7 @@ python="$root/.venv/bin/python3"
 [ -x "$python" ] || python=python3
 rm -rf "$work/seeds"
 mkdir -p "$work/seeds/theme" "$work/seeds/dib" "$work/seeds/ini" "$work/seeds/scheme" "$work/seeds/icon" "$work/crashes"
-"$python" "$root/tests/oracle/fuzz_seeds.py" "$work/seeds"
+"$python" "$root/tests/reference/fuzz_seeds.py" "$work/seeds"
 cp "$root"/src/app/data/schemes/*.theme "$work/seeds/scheme/"
 # (icon: the theme seeds' PE files carry no icons; libFuzzer builds them up
 # from the DIB seeds.)

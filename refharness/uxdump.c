@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/* uxdump -- what real uxtheme draws, for XPlasma's pixel oracle.
+/* uxdump -- what real uxtheme draws, for XPlasma's pixel reference.
  *
  *   uxdump.exe <job.txt> <outdir>
  *
@@ -41,7 +41,7 @@
  *   syscolor <COLOR_ index> <r> <g> <b>
  *          -- SetSysColors for one colour.
  *   bitmap C:\path\file.bmp
- *          -- GDI as the oracle for DIB decoding: load the file, blit it into
+ *          -- GDI as the reference for DIB decoding: load the file, blit it into
  *             a 32bpp DIB as-is (bitmap_<name>_plain), then through
  *             TransparentBlt with the magenta key over black and white
  *             (bitmap_<name>_keyed_black / _white) -- how uxtheme keys

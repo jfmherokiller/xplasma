@@ -22,10 +22,10 @@ xp2plasma carried.
 | `src/app/` | The app: the library under everything (archives, host programs, state, the theme library, the generators, apply and reset, setup), the `xplasma` CLI and the `xplasma-edit` editor (`editor/`). `data/schemes/` holds XP's 36 stock Classic schemes, decoded from its `HIVEDEF.INF` by `xplasma-schemes`. |
 | `src/app/start-menu/` | XPlasma's Start plasmoid (`fyi.hotsocket.xplasma.start`): the Start button and XP's menu on Plasma's own application models. Only its data changes with the look. |
 | `src/third_party/` | libarchive, built static and linked in (ZIP, RAR, 7z, TAR, XP's CAB-compressed files). |
-| `src/tools/` | `xplasma-render` (oracle renders, `--export`), `xplasma-dump`, `xplasma-gallery`, `xplasma-probe`, and `xplasma-icons-sheet` (XP icon/toolbar contact sheets). |
+| `src/tools/` | `xplasma-render` (reference renders, `--export`), `xplasma-dump`, `xplasma-gallery`, `xplasma-probe`, and `xplasma-icons-sheet` (XP icon/toolbar contact sheets). |
 | `tests/core/` | The core's unit test and fuzz targets, with their vectors. |
 | `tests/app/` | QtTest for the app. |
-| `tests/oracle/` | Dev tooling (Python) that holds the style against the Windows XP reference VM (`styles_matrix.py`, …). |
+| `tests/reference/` | Dev tooling (Python) that holds the style against the Windows XP reference VM (`styles_matrix.py`, …). |
 | `refharness/` | The programs that run inside the XP VM and dump what real uxtheme draws. |
 | `cmake/sdk/`, `cmake/qt5-moc/`, `cmake/toolchains/` | The Linux release build's pinned SDK, its host tools and its Clang cross toolchain. |
 | `project.ini` | The project's own settings: its release number (a whole number, one up per release: Setup offers Update over a lower one), its issue tracker, where it checks for a newer XPlasma, and the Internet Archive. The build writes them into `app/project.h`. |
@@ -254,12 +254,12 @@ $ build/native-qt6/tests/app/test-startmenu                # the Start menu's QM
 $ QT_QPA_PLATFORM=offscreen build/native-qt6/tests/app/test-powerprompt  # shared power chooser
 $ tests/app/plasmoid_smoke.sh THEME.json                    # the Start plasmoid loaded by Plasma (host only)
 $ QT_QPA_PLATFORM=offscreen build/native-qt6/src/app/xplasma-edit --screenshots OUT
-$ tests/oracle/styles_matrix.py OUT                     # the style against real XP (needs refharness/vm.sh)
+$ tests/reference/styles_matrix.py OUT                     # the style against real XP (needs refharness/vm.sh)
 $ ./fuzz.sh [SECONDS]                                   # the core's parsers under libFuzzer (FreeBSD's base Clang has it)
 ```
 
 Tests that need the official styles or the XP media find them where setup
-imported them, and skip when they are absent. Optional Python oracle tools use
+imported them, and skip when they are absent. Optional Python reference tools use
 `python3 -m venv --system-site-packages .venv && .venv/bin/pip install -r requirements-dev.txt`
 (the system's site-packages for `vboxapi`, which VirtualBox installs: the XP
 VM is driven through it); the C++ contact-sheet tool below needs no Python

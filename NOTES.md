@@ -366,7 +366,7 @@ with refharness's `frame`/`partat`. Full write-up: `docs/caption-buttons.md`.
   (controls-2.job: tabs:2 181x60, tabs:1 150x60).
 
 - **Drop shadows** (2026-09-23): XP gives menus and tooltips a 4px
-  CS_DROPSHADOW; the oracle captures now crop to the window rect. Under
+  CS_DROPSHADOW; the reference captures now crop to the window rect. Under
   KWin a shadow would need the window-shadow protocol (what Breeze uses
   via KWindowShadow) or a translucent margin drawn by the style.
 - **QStatusBar::showMessage text sits at x=6** (XP: 2). The offset is
@@ -396,19 +396,19 @@ with refharness's `frame`/`partat`. Full write-up: `docs/caption-buttons.md`.
 - **The line under a menu bar is the bar's** (measured 2026-09-23 in an
   ordinary overlapped window): SM_CYMENU is the menu height + 1, the last
   row COLOR_MENU with flat menus, COLOR_3DFACE without. (A bare WS_POPUP
-  host shows COLOR_WINDOWFRAME there instead, which is why the oracle's
+  host shows COLOR_WINDOWFRAME there instead, which is why the reference's
   `menubar:1` uses a real frame.)
 - **Classic trackbar: the point's first row, disabled or held.** XP left
   it undithered on a 22px thumb (Luna's leftover metrics) and dithered it on
   a 21px one (Classic's own); 2px, rule unknown from two samples.
-- **The oracle's Classic had Luna's window metrics** (found 2026-09-23):
+- **The reference's Classic had Luna's window metrics** (found 2026-09-23):
   EnableTheming(FALSE) leaves the visual style's sizes in place, so the
   Classic captures had 17px scroll bars and 25px captions. uxdump's
   `ncmetrics` now applies a scheme's NonclientMetrics (as Display Properties
   does), and refreshes comctl32's cached copy -- which it reads at load and
   otherwise keeps (an up-down's width, a trackbar's thumb) -- before any
   control is made.
-- **Focus cues in the oracle follow the last input** (found 2026-09-23):
+- **Focus cues in the reference follow the last input** (found 2026-09-23):
   XP shows or hides a new window's focus rectangles by whether the last
   input was keyboard or mouse, so one mouse click flipped every later
   `focused` capture. uxdump now pins the state (WM_CHANGEUISTATE): cues
@@ -425,18 +425,18 @@ with refharness's `frame`/`partat`. Full write-up: `docs/caption-buttons.md`.
   (SizingType Tile, a 3-row middle band) is *stretched* along its left edge
   by XP (each row repeated 14-15 times at 69 px high). Stretching all edges
   instead drops the total to 987. Something separates the two -- the window
-  class, the band length, a property -- and more oracle data (Luna, Zune,
+  class, the band length, a property -- and more reference data (Luna, Zune,
   Embedded, Royale Noir) should show what. Low stakes: window-frame parts
   are Aurorae's, not the Qt style's.
 
 - ~~**xp2plasma's parser (Pillow) mis-decodes three DIB formats**~~ (moot
   2026-09-23: the Python parser is gone). RLE4/RLE8, 16 bpp 5-5-5 and 8 bpp
   with a short palette, found by the old conformance test and settled by XP's
-  GDI through the oracle; the C++ core matches GDI on all of them.
-- **XP won't open unsigned (fan) styles** in the oracle: `OpenThemeFile`
+  GDI through the reference; the C++ core matches GDI on all of them.
+- **XP won't open unsigned (fan) styles** in the reference: `OpenThemeFile`
   returns E_FAIL for Viatz and Professional even with default colour and size,
   consistent with uxtheme's signature check. The VM stays unpatched (the
-  theme-transfer README's rule), so uxtheme-level oracle answers come from
+  theme-transfer README's rule), so uxtheme-level reference answers come from
   Microsoft's five styles; GDI-level questions (decoding, keying) work for
   any bitmap. (2026-10-26: the caption-button measurements loaded Aero Vista
   in a patched session, undone by a reboot, on the user's go.)
@@ -457,13 +457,13 @@ with refharness's `frame`/`partat`. Full write-up: `docs/caption-buttons.md`.
   xp2plasma's.
 - ~~**`test_native_buttons`, `test_native_combos` and `test_native_startmenu`
   still target kvantum-xp.**~~ (moot 2026-09-23: the Python tests are gone;
-  `tests/oracle/styles_matrix.py` is the style's parity gate.)
+  `tests/reference/styles_matrix.py` is the style's parity gate.)
 - **Screenshots of the live desktop failed while the user was away**
   (2026-09-23): `spectacle -b -n -f -o FILE` exits 0 and writes nothing,
   although the session isn't locked and the panel output is enabled. It
   worked at 01:44 the same day. Live-app checks (Dolphin with the XPlasma
   style) wait for the user, or for a headless nested KWin; the gallery and
-  the control oracle cover the style meanwhile.
+  the control reference cover the style meanwhile.
 - ~~**XP-style text rendering**~~ (done 2026-09-23, `src/app/xptext.cpp`):
   apply sets the whole desktop to XP's "Standard" smoothing -- a fontconfig
   rules file (full hinting, no colour; XP's own fonts unkerned and one-bit

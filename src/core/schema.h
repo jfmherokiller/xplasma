@@ -4,9 +4,9 @@
 //
 // uxtheme addresses parts and states by number (tmschema.h, XP SP2 SDK),
 // while the INI inside a .msstyles addresses them by name. The number
-// matters twice over: it is what DrawThemeBackground and the oracle take,
+// matters twice over: it is what DrawThemeBackground and the reference take,
 // and uxtheme picks a frame out of an image strip by state number (frame =
-// state - 1). So the names have to map exactly as XP maps them; the oracle
+// state - 1). So the names have to map exactly as XP maps them; the reference
 // checks every entry used by rendering it by number and comparing.
 
 #include <QString>

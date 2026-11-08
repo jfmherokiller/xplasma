@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Put XPlasma's renderer next to real uxtheme, pixel for pixel.
 
-    oracle_compare.py STYLE.msstyles [--job JOB] [--out DIR] [--cached]
+    reference_compare.py STYLE.msstyles [--job JOB] [--out DIR] [--cached]
 
 Plans a job covering the whole style (xplasma-render --plan) unless --job is
-given, runs it in the XP VM (refharness/oracle.py; needs refharness/vm.sh
+given, runs it in the XP VM (refharness/reference.py; needs refharness/vm.sh
 running) and through xplasma-render, then compares every render composited
 over black *and* over white -- exact equality, no tolerance -- and uxtheme's
-metrics. --cached reuses DIR's earlier oracle results instead of asking XP
+metrics. --cached reuses DIR's earlier reference results instead of asking XP
 again. Mismatches get a magnified side-by-side under DIR/diff/.
 """
 from __future__ import annotations
@@ -47,8 +47,8 @@ def main() -> int:
     args = ap.parse_args()
     style = Path(args.style).resolve()
     name = style.name
-    out = Path(args.out or f"/tmp/xplasma-oracle/{style.stem}")
-    oracle_dir, ours_dir, diff_dir = out / "oracle", out / "ours", out / "diff"
+    out = Path(args.out or f"/tmp/xplasma-reference/{style.stem}")
+    reference_dir, ours_dir, diff_dir = out / "reference", out / "ours", out / "diff"
     job = Path(args.job) if args.job else out / "job.txt"
     # --cached compares against XP's earlier answers, so it must keep the job
     # they answered: re-planning could change sizes under them.
@@ -57,15 +57,15 @@ def main() -> int:
         job.write_text(subprocess.run([str(RENDER), "--plan", str(style), name], capture_output=True,
                                       text=True, check=True).stdout)
     if not args.cached:
-        import oracle
-        shutil.rmtree(oracle_dir, ignore_errors=True)
-        oracle.run(job.read_text(), str(oracle_dir), [str(style)], timeout=900)
+        import reference
+        shutil.rmtree(reference_dir, ignore_errors=True)
+        reference.run(job.read_text(), str(reference_dir), [str(style)], timeout=900)
     shutil.rmtree(ours_dir, ignore_errors=True)
     shutil.rmtree(diff_dir, ignore_errors=True)
     subprocess.run([str(RENDER), str(job), str(ours_dir), "--style", f"{name}={style}"], check=True)
     diff_dir.mkdir(parents=True)
 
-    theirs, ours = metrics(oracle_dir / "metrics.txt"), metrics(ours_dir / "metrics.txt")
+    theirs, ours = metrics(reference_dir / "metrics.txt"), metrics(ours_dir / "metrics.txt")
     exact, wrong, by_part = 0, [], defaultdict(lambda: [0, 0])
     for key in theirs:
         if theirs[key].get("drawn") != "1":
@@ -74,7 +74,7 @@ def main() -> int:
         part_key = " ".join(key.split()[1:3])
         bad = 0
         for bg in ("black", "white"):
-            a = Image.open(oracle_dir / "raw" / f"{stem}_{bg}.bmp").convert("RGB")
+            a = Image.open(reference_dir / "raw" / f"{stem}_{bg}.bmp").convert("RGB")
             b_path = ours_dir / f"{stem}_{bg}.png"
             if not b_path.exists():
                 bad = -1
@@ -87,7 +87,7 @@ def main() -> int:
             continue
         wrong.append((bad, key))
         if bad > 0 and len(wrong) <= 60:
-            a = Image.open(oracle_dir / "raw" / f"{stem}_white.bmp").convert("RGB")
+            a = Image.open(reference_dir / "raw" / f"{stem}_white.bmp").convert("RGB")
             b = Image.open(ours_dir / f"{stem}_white.png").convert("RGB")
             d = ImageChops.difference(a, b).point(lambda v: 255 if v else 0)
             scale = max(1, min(8, 400 // max(a.width, 1)))

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Ask real Windows XP to draw visual-style parts: XPlasma's pixel oracle.
+"""Ask real Windows XP to draw visual-style parts: XPlasma's pixel reference.
 
-    oracle.py JOB OUTDIR [--style FILE.msstyles ...]
+    reference.py JOB OUTDIR [--style FILE.msstyles ...]
 
 JOB is a uxdump job (see uxdump.c). Style files named with --style are
 carried into the VM, and a job refers to one as `{style:NAME}`, e.g.

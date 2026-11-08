@@ -10,7 +10,7 @@ declares; every part carries resolved sizing and content margins (the
 border-image slices) that fit its art; every part's states run 1..N as the
 schema has them; the subclasses XP's own dialogs use (PlacesBar::Toolbar)
 are there; [SysMetrics] came through. The pixels themselves are the renderer's at the part's true size,
-which the oracle already holds exact against XP.
+which the reference already holds exact against XP.
 """
 from __future__ import annotations
 

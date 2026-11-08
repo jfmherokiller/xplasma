@@ -21,7 +21,7 @@
 // through proxy(), so sub-elements it draws on our behalf are ours too.
 //
 // Everything themed is drawn by xpl::Renderer straight from the .msstyles --
-// the same renderer the oracle holds pixel-exact against real XP.
+// the same renderer the reference holds pixel-exact against real XP.
 class XPlasmaStyle : public QProxyStyle
 {
     Q_OBJECT
