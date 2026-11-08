@@ -418,6 +418,11 @@ void XPlasmaStyle::polish(QPalette &palette)
 void XPlasmaStyle::polish(QWidget *widget)
 {
     QProxyStyle::polish(widget);
+    // An arrow may be transparent and smaller than the bar: paint what is behind it.
+    if (qobject_cast<QScrollBar *>(widget) && widget->testAttribute(Qt::WA_OpaquePaintEvent)) {
+        widget->setProperty("_xplasmaOpaqueScrollBar", true);
+        widget->setAttribute(Qt::WA_OpaquePaintEvent, false);
+    }
     // Hot tracking, as XP had: these controls redraw on hover.
     if (qobject_cast<QAbstractButton *>(widget) || qobject_cast<QComboBox *>(widget)
         || qobject_cast<QScrollBar *>(widget) || qobject_cast<QSlider *>(widget) || qobject_cast<QTabBar *>(widget)
@@ -592,6 +597,10 @@ bool XPlasmaStyle::isPlacesBar(const QWidget *view) const
 
 void XPlasmaStyle::unpolish(QWidget *widget)
 {
+    if (widget->property("_xplasmaOpaqueScrollBar").toBool()) {
+        widget->setAttribute(Qt::WA_OpaquePaintEvent, true);
+        widget->setProperty("_xplasmaOpaqueScrollBar", QVariant());
+    }
     if (qobject_cast<QStatusBar *>(widget)) {
         widget->removeEventFilter(this);
         widget->setMinimumHeight(0);

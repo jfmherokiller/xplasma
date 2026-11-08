@@ -66,6 +66,10 @@ with refharness's `frame`/`partat`. Full write-up: `docs/caption-buttons.md`.
 
 ## Open
 
+- **Transparent scrollbar gaps in MacLion**: Qt now paints the parent behind
+  its undersized arrow art instead of leaving random backing pixels. What XP
+  draws there is unmeasured: stock XP cannot load this unsigned style.
+
 - **Wayland: the Turn Off Computer chooser falls back to a plain window in
   the release build** (2026-10-22, openSUSE 6.8.0): the release's app has no
   LayerShellQt (`LayerShellQt unavailable` in every `./build.sh linux`), so

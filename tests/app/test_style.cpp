@@ -9,6 +9,7 @@
 #include <QApplication>
 #include <QFile>
 #include <QPluginLoader>
+#include <QScrollBar>
 #include <QStyleOptionFrame>
 #include <QStylePlugin>
 #include <QTemporaryDir>
@@ -27,6 +28,24 @@ class TestStyle : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void scrollbarLetsItsParentPaintBehindIt()
+    {
+        QPluginLoader loader(QCoreApplication::applicationDirPath() + QLatin1String("/../../libxplasma.so"));
+        auto *plugin = qobject_cast<QStylePlugin *>(loader.instance());
+        QVERIFY2(plugin, qPrintable(loader.errorString()));
+        QStyle *style = plugin->create(QStringLiteral("XPlasma"));
+        QVERIFY(style);
+        for (const bool opaque : {false, true}) {
+            QScrollBar bar;
+            bar.setAttribute(Qt::WA_OpaquePaintEvent, opaque);
+            style->polish(&bar);
+            QVERIFY(!bar.testAttribute(Qt::WA_OpaquePaintEvent));
+            style->unpolish(&bar);
+            QCOMPARE(bar.testAttribute(Qt::WA_OpaquePaintEvent), opaque);
+        }
+        delete style;
+    }
+
     void editFrameDoesNotGrowWithTheBox()
     {
         // (The build's own: tests/app/ is two below it, here and where
