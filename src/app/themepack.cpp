@@ -71,7 +71,14 @@ bool write(const QString &themePath, const QString &out, QString *error)
         files.append({inPack, bytes});
         return inPack;
     };
-    auto themeDir = [](const QString &inPack) { return QStringLiteral("%ThemeDir%") + QString(inPack).replace(QLatin1Char('/'), QLatin1Char('\\')); };
+    // (-> QString: without it the lambda returns a QStringBuilder holding a
+    // reference to the temporary below, gone before it's read -- heap
+    // corruption, seen as a crash in themePacks under Qt 6.12.)
+    auto themeDir = [](const QString &inPack) -> QString {
+        QString path = inPack;
+        path.replace(QLatin1Char('/'), QLatin1Char('\\'));
+        return QStringLiteral("%ThemeDir%") + path;
+    };
 
     // The background: the user's own packed; XP's own named as XP has it.
     const QString desktop = QStringLiteral("Control Panel\\Desktop");
