@@ -651,7 +651,7 @@ FocusScope {
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: searchField.text === "" && !searchField.activeFocus
+                    visible: searchField.text === ""   // (Vista's: until typing starts)
                     text: "Search programs"
                     color: "#808080"
                     font: searchField.font
