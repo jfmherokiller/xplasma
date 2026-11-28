@@ -1,0 +1,83 @@
+# Maintainer: jfmherokiller
+# Arch Linux package for this XPlasma fork, built from its git main branch.
+#
+#   cd packaging/arch && makepkg -si      install / update
+#   xplasma reset && sudo pacman -R xplasma-git
+#                                         remove (reset first, per user:
+#                                         pacman can't reach home folders)
+#
+# XPlasma rebuilds Plasma's taskbar, tray, notifications and panel widgets
+# from Plasma's source, so the package is tied to one Plasma series.
+# _plasma_series and the two tarballs below must match the "sources" of that
+# series in src/app/overrides/forks.json. After a Plasma upgrade to another
+# series, bump them and rebuild (the pacman hook reminds you).
+pkgname=xplasma-git
+pkgver=8.r0.g0000000
+pkgrel=1
+pkgdesc="Windows XP visual styles on KDE Plasma (fork with optional Plasma accessibility features)"
+arch=('x86_64')
+url="https://github.com/jfmherokiller/xplasma"
+license=('GPL-3.0-or-later')
+_plasma_series=6.8
+_plasma_version=6.8.0
+depends=(
+  'qt6-base' 'qt6-declarative' 'qt6-svg' 'qt5-base'
+  "plasma-workspace>=${_plasma_series}" "plasma-workspace<${_plasma_series%.*}.$((${_plasma_series#*.}+1))"
+  'plasma-desktop' 'kwin' 'kdecoration' 'libplasma' 'layer-shell-qt'
+  'kconfig' 'kdbusaddons' 'kirigami' 'ksvg'
+  'fontconfig' 'glib2' 'systemd'
+)
+makedepends=(
+  'git' 'cmake' 'ninja' 'python'
+  'extra-cmake-modules' 'kdoctools' 'plasma-wayland-protocols' 'wayland-protocols' 'intltool'
+)
+optdepends=(
+  'flatpak: XP style for Flatpak apps'
+  'pipewire-audio: play sounds from the Sounds tab'
+)
+provides=('xplasma')
+conflicts=('xplasma')
+install=xplasma.install
+source=(
+  "xplasma::git+https://github.com/jfmherokiller/xplasma.git"
+  "https://download.kde.org/stable/plasma/${_plasma_version}/plasma-workspace-${_plasma_version}.tar.xz"
+  "https://download.kde.org/stable/plasma/${_plasma_version}/plasma-desktop-${_plasma_version}.tar.xz"
+  'xplasma-plasma-upgrade.hook'
+)
+noextract=("plasma-workspace-${_plasma_version}.tar.xz" "plasma-desktop-${_plasma_version}.tar.xz")
+sha256sums=('SKIP'
+            '01677cede8a94681a96bd0ee1b211acddaa4678cf7b89aa670b949bdf68c1973'
+            '6272ec39d9f4661ca8d043a33c2fb71cc07969c9a290559126b2bed1071343aa'
+            'SKIP')
+
+pkgver() {
+  cd xplasma
+  local release
+  release=$(sed -n 's/^Version=//p' project.ini)
+  printf '%s.r%s.g%s' "$release" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  local installed
+  installed=$(pacman -Q plasma-workspace | awk '{print $2}' | cut -d. -f1,2)
+  if [ "$installed" != "$_plasma_series" ]; then
+    echo "This PKGBUILD builds for Plasma $_plasma_series; Plasma $installed is installed." >&2
+    echo "Update _plasma_series/_plasma_version and the tarball checksums from forks.json." >&2
+    return 1
+  fi
+  # build-forks.sh uses tarballs already in place (and checks them itself).
+  mkdir -p "xplasma/build/plasma/$_plasma_series/src"
+  ln -sf "$srcdir/plasma-workspace-${_plasma_version}.tar.xz" "$srcdir/plasma-desktop-${_plasma_version}.tar.xz" \
+    "xplasma/build/plasma/$_plasma_series/src/"
+}
+
+build() {
+  cd xplasma
+  ./build.sh native "$_plasma_series"
+}
+
+package() {
+  cd xplasma
+  DESTDIR="$pkgdir" ./install.sh native /usr
+  install -Dm644 "$srcdir/xplasma-plasma-upgrade.hook" "$pkgdir/usr/share/libalpm/hooks/xplasma-plasma-upgrade.hook"
+}

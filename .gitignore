@@ -24,3 +24,11 @@ refharness/share/
 # schemes, decoded from HIVEDEF.INF by xplasma-schemes.)
 !tests/reference/schemes/*.theme
 !src/app/data/schemes/*.theme
+
+# Build logs and makepkg output
+build.log
+packaging/arch/src/
+packaging/arch/pkg/
+packaging/arch/xplasma/
+packaging/arch/*.tar.xz
+packaging/arch/*.pkg.tar.*

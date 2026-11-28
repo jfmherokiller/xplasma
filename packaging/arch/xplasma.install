@@ -1,0 +1,24 @@
+post_install() {
+  cat <<'EOF'
+==> XPlasma is installed. Each user then:
+      xplasma setup --download-media   (fetches Windows XP from the Internet Archive)
+      xplasma-edit                     (XPlasma Properties: pick a look)
+    and logs out and back in once.
+EOF
+}
+
+post_upgrade() {
+  echo "==> XPlasma updated: open XPlasma Properties and press Apply (or run xplasma-edit --reapply), then log out and back in."
+}
+
+pre_remove() {
+  cat <<'EOF'
+==> Removing XPlasma. pacman removes its programs; each user's XP look stays
+    in their home folder. If you haven't, cancel and run as each user first:
+      xplasma reset
+    Plasma's own look comes back either way at the next login, but reset also
+    restores the panel, wallpaper and icons you had.
+    Optional, to free disk space afterwards (per user):
+      rm -rf ~/.local/share/xplasma ~/.cache/xplasma
+EOF
+}

@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = plasma-workspace
+Target = plasma-desktop
+
+[Action]
+Description = Checking XPlasma's Plasma widget builds...
+When = PostTransaction
+Exec = /bin/sh -c 'echo "XPlasma: Plasma was upgraded. If it moved to a new series (e.g. 6.8 -> 6.9), rebuild xplasma-git; until then XPlasma falls back to Plasma'\''s own taskbar, tray and notifications at the next login."'

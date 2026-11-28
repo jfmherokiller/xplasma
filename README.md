@@ -164,6 +164,37 @@ $ QT_PLUGIN_PATH=$PWD/build/native/lib/xplasma/qt6 dolphin -style XPlasma
 $ XPLASMA_SAFE=1 …    # the plugin draws nothing of its own (classic only)
 ```
 
+## Arch Linux
+
+This fork ships an Arch package in `packaging/arch/`, built from this
+repository's `main`. Installing, updating and removing go through pacman:
+
+```console
+$ git clone https://github.com/jfmherokiller/xplasma.git
+$ cd xplasma/packaging/arch
+$ makepkg -si                          # install, or update to the newest main
+$ xplasma setup --download-media       # once per user: Windows XP from the Internet Archive
+$ xplasma-edit                         # XPlasma Properties: pick a look, then log out and in
+```
+
+To remove it, reset each user's desktop first (pacman can't reach home
+folders), then remove the package:
+
+```console
+$ xplasma reset                        # as each user: Plasma's own look back
+$ sudo pacman -Rns xplasma-git
+$ rm -rf ~/.local/share/xplasma ~/.cache/xplasma   # optional: XP media and generated files
+```
+
+The package is built for one Plasma series (`_plasma_series` in the
+PKGBUILD) because XPlasma compiles its own copies of Plasma's taskbar, tray,
+notifications and panel. A pacman hook says when Plasma is upgraded; after a
+move to a new series, rebuild the package (until then XPlasma falls back to
+Plasma's own widgets).
+
+Updates come from pacman, so this fork's in-tray update check is off
+(`UpdatesUrl` is empty in `project.ini`).
+
 ## Installing and running
 
 The one file to hand out is `XPlasma-Setup-Linux-x64`, a Windows Installer–style
