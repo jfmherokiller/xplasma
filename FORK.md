@@ -55,8 +55,11 @@ upstream's own plan stays in PLAN.md, NOTES.md and WISHLIST.md.
 
 ## Next
 
-1. **Check the Taskbar and Start Menu tab live** after installing (each
-   option on and off; a reapply keeps them).
+1. **Live-check what can't be scripted.** The options persist across a
+   full reapply (verified: grouping, hidden tray icons, popups and bell,
+   search box). Still untried by hand: typing into the Start menu search,
+   Enter and Down in the results, and toggling each option from the tab's
+   own Apply.
 2. **Super key opens Start.** The Start plasmoid provides
    `org.kde.plasma.launchermenu`, so KWin's Meta should already open it.
    Verify it; if not, wire `activated` to toggle `expanded`.
