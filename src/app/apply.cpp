@@ -17,6 +17,7 @@
 #include "app/sounds.h"
 #include "app/startmenu.h"
 #include "app/state.h"
+#include "app/taskbaroptions.h"
 #include "app/xptext.h"
 #include "core/schema.h"
 
@@ -845,6 +846,8 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
         bool panelInstalled = true;
         session.restartPlasmaShell([&] {
             panelInstalled = install(panel, panelDest, &panelError);
+            // (XP's balloons, or Plasma's popups: Taskbar and Start Menu options.)
+            taskbaroptions::setBalloonArt(panelDest, TaskbarOptions::saved().balloons);
             session.run({QStringLiteral("plasma-apply-desktoptheme"), panelId});
             const QString cache = paths::home() + QLatin1String("/.cache/");
             QFile::remove(cache + QLatin1String("plasma_theme_") + panelId + QLatin1String(".kcache"));
@@ -923,6 +926,12 @@ bool applyLook(Session &session, const Look &look, const ApplyOptions &o, QStrin
                 });
             }
         }
+    }
+    if (o.taskbar) {
+        // The Taskbar and Start Menu options, onto the taskbar just laid out.
+        QString optionsWhy;
+        if (!taskbaroptions::applyWidgets(session, TaskbarOptions::saved(), &optionsWhy))
+            report(o, QStringLiteral("  the taskbar options weren't set: %1").arg(optionsWhy));
     }
     if (o.wallpaper) {
         report(o, QStringLiteral("  the wallpaper"));

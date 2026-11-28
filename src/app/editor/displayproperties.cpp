@@ -7,6 +7,7 @@
 #include "app/editor/jobs.h"
 #include "app/editor/setupdialog.h"
 #include "app/editor/soundstab.h"
+#include "app/editor/taskbartab.h"
 #include "app/editor/colourpicker.h"
 #include "app/paths.h"
 #include "app/session.h"
@@ -186,6 +187,11 @@ DisplayProperties::DisplayProperties(QWidget *parent)
     m_tabs->addTab(desktopTab(), QStringLiteral("Desktop"));
     m_tabs->addTab(appearanceTab(), QStringLiteral("Appearance"));
     m_tabs->addTab(pointersTab(), QStringLiteral("Pointers"));
+    // (This fork's: XP's Taskbar and Start Menu Properties, and the Plasma
+    // features a user can bring over. Inside here, not a dialog of its own.)
+    m_taskbar = new TaskbarTab;
+    m_tabs->addTab(m_taskbar, QStringLiteral("Taskbar and Start Menu"));
+    connect(m_taskbar, &TaskbarTab::changed, this, &DisplayProperties::updateApply);
     m_sounds = new SoundsTab;
     m_tabs->addTab(m_sounds, QStringLiteral("Sounds"));
     connect(m_sounds, &SoundsTab::changed, this, &DisplayProperties::updateApply);
@@ -1209,7 +1215,8 @@ bool DisplayProperties::apply()
     const bool desktopChanged = everything || !sameDesktop(desktop, m_appliedDesktop);
     const bool pointersChanged = pointersDiffer() || (everything && m_pointers);
     const bool startChanged = m_startExtras != m_appliedStartExtras;
-    if (!lookChanged && !desktopChanged && !pointersChanged && !startChanged && m_themeFile == m_appliedThemeFile)
+    const bool taskbarChanged = m_taskbar->pending();
+    if (!lookChanged && !desktopChanged && !pointersChanged && !startChanged && !taskbarChanged && m_themeFile == m_appliedThemeFile)
         return m_sounds->apply();
 
     QString error;
@@ -1222,6 +1229,12 @@ bool DisplayProperties::apply()
         else
             state.settings.insert(QLatin1String(kStartButtonKey), m_startExtras.toJson());
         state.save();
+    }
+    if (taskbarChanged) {
+        // (Kept first too: a look applied now puts them on its taskbar.)
+        QString why;
+        if (!m_taskbar->save(&why))
+            QMessageBox::warning(this, QStringLiteral("Apply"), why);
     }
     if (lookChanged) {
         ApplyOptions o;
@@ -1259,6 +1272,15 @@ bool DisplayProperties::apply()
     }
     if (ok && startChanged)
         m_appliedStartExtras = m_startExtras;
+    if (taskbarChanged && !lookChanged && State::load().appliedKind != QString()) {
+        const TaskbarOptions options = m_taskbar->options();
+        ok = runJob(this, QStringLiteral("Applying the taskbar options"), [&](const JobContext &, QString *e) {
+            LiveSession session;
+            return taskbaroptions::apply(session, l, options, e);
+        }, &error) && ok;
+    }
+    if (ok && taskbarChanged)
+        m_taskbar->applied();
     if (ok) {
         if (lookChanged) {
             m_appliedLook = lookKey(l);
@@ -1299,7 +1321,7 @@ void DisplayProperties::updateApply()
                                    : QStringLiteral("Hold Shift to rebuild and apply everything, changed or not."));
     m_apply->setEnabled(shiftHeld() || lookKey(look()) != m_appliedLook || !sameDesktop(wallpaper(), m_appliedDesktop)
                         || m_themeFile != m_appliedThemeFile || pointersDiffer() || m_startExtras != m_appliedStartExtras
-                        || m_sounds->pending());
+                        || m_taskbar->pending() || m_sounds->pending());
 }
 
 bool DisplayProperties::eventFilter(QObject *watched, QEvent *event)
@@ -1356,8 +1378,10 @@ bool DisplayProperties::saveScreenshots(const QString &dir)
     show();
     bool ok = true;
     m_sounds->showForScreenshot();
-    const char *const names[] = {"themes", "desktop", "appearance", "pointers", "sounds", "about"};
-    for (int i = 0; i < m_tabs->count(); ++i) {
+    const char *const names[] = {"themes", "desktop", "appearance", "pointers", "taskbar", "sounds", "about"};
+    static_assert(std::size(names) == 7, "one name per tab, in their order");
+    Q_ASSERT(m_tabs->count() == int(std::size(names)));
+    for (int i = 0; i < m_tabs->count() && i < int(std::size(names)); ++i) {
         m_tabs->setCurrentIndex(i);
         QApplication::processEvents();
         ok &= grab().save(QDir(dir).filePath(QLatin1String(names[i]) + QLatin1String(".png")));

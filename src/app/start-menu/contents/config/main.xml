@@ -28,5 +28,10 @@
     <entry name="alphaSort" type="Bool">
       <default>true</default>
     </entry>
+    <!-- A search box at the foot of the program list (Taskbar and Start
+         Menu options; XPlasma writes it on apply). Off: XP's menu. -->
+    <entry name="searchBox" type="Bool">
+      <default>false</default>
+    </entry>
   </group>
 </kcfg>

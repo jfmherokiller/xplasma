@@ -378,6 +378,46 @@ private Q_SLOTS:
         QCOMPARE(render(theme).height(), 478);
     }
 
+    void searchBox()
+    {
+        // This fork's search box: off, XP's menu exactly; on, a box under All
+        // Programs that the menu grows for, typing anywhere goes into it, and
+        // its matches replace the program list.
+        if (m_themes.isEmpty())
+            QSKIP("no asset library on this machine");
+        const auto look = Look::fromStyle(m_themes + QLatin1String("/Luna/luna.msstyles"));
+        QVERIFY(look);
+        QString error;
+        const QJsonObject theme = writeStartPanel(*look, m_scratch.filePath(QStringLiteral("luna-search")), &error);
+        QVERIFY2(!theme.isEmpty(), qPrintable(error));
+        QObject *menu = nullptr;
+        const QImage plain = render(theme, &menu);
+        QVERIFY(!menu->findChild<QQuickItem *>(QStringLiteral("searchBox"))->isVisible());
+
+        const QVariantMap on{{QStringLiteral("searchEnabled"), true},
+                             {QStringLiteral("searchResults"), QVariantList{QVariantMap{{QStringLiteral("label"), QStringLiteral("Minesweeper")},
+                                                                                        {QStringLiteral("action"), QStringLiteral("close")}}}}};
+        const QImage searchable = render(theme, &menu, on);
+        auto *box = menu->findChild<QQuickItem *>(QStringLiteral("searchBox"));
+        QVERIFY(box && box->isVisible());
+        QCOMPARE(searchable.height(), plain.height());   // (room enough at XP's height: the list gives it up)
+        QSignalSpy edited(menu, SIGNAL(queryEdited(QString)));
+        auto *window = m_windows.last();
+        qobject_cast<QQuickItem *>(menu)->forceActiveFocus();
+        for (const char c : {'m', 'i', 'n', 'e'})   // (QTest::keyClicks is QWidget-only)
+            QTest::keyClick(window, c);
+        QVERIFY(!edited.isEmpty());
+        QCOMPARE(edited.last().first().toString(), QStringLiteral("mine"));
+        QVERIFY(menu->property("searching").toBool());
+        auto *results = menu->findChild<QQuickItem *>(QStringLiteral("searchResults"));
+        QVERIFY(results);
+        QCOMPARE(results->property("count").toInt(), 1);
+        QTest::keyClick(window, Qt::Key_Escape);   // clears the search, keeps the menu
+        QVERIFY(!menu->property("searching").toBool());
+        if (!m_out.isEmpty())
+            searchable.save(m_out + QLatin1String("/startmenu-search.png"));
+    }
+
     void classic()
     {
         if (m_iso.isEmpty())

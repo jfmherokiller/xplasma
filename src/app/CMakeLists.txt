@@ -47,6 +47,7 @@ add_library(xplasma-app STATIC
   startpanel.cpp
   powerdialog.cpp
   startmenu.cpp
+  taskbaroptions.cpp
   session.cpp
   xptext.cpp
   inf.cpp
@@ -119,6 +120,7 @@ add_executable(xplasma-edit
   editor/displayproperties.cpp
   editor/datetime.cpp
   editor/soundstab.cpp
+  editor/taskbartab.cpp
   editor/abouttab.cpp
   wizard/art.cpp
   editor/updatenotifier.cpp

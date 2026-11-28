@@ -95,6 +95,9 @@ Item {
         iconDelegate: nativeIcon
         canLogout: backend.canLogout
         canShutdown: backend.canShutdown
+        searchEnabled: root.launcher.searchBox ?? false
+        searchResults: backend.results
+        onQueryEdited: text => backend.query = text
         allProgramsOpen: submenu.visible && submenu.categoriesOnly
         recentFilesOpen: submenu.visible && !submenu.categoriesOnly
         onCloseProgramsRequested: submenu.back(false)
@@ -138,7 +141,7 @@ Item {
                 backend.refresh();
                 menu.resetScroll();
                 menu.forceActiveFocus();
-            } else { submenu.visible = false; }
+            } else { submenu.visible = false; menu.clearSearch(); }
         }
     }
     Component.onCompleted: root.launcher.rootModel.refresh()

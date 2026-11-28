@@ -21,6 +21,14 @@ FocusScope {
     property bool recentFilesOpen: false
     readonly property bool recentFilesHovered: recentFilesItem ? recentFilesItem.hovered : false
     property int menuOpenDelay: 400
+    // The search box (Taskbar and Start Menu options): its matches replace
+    // the program list while there's text in it.
+    property bool searchEnabled: false
+    property var searchResults: []
+    readonly property bool searching: searchEnabled && searchField.text.trim() !== ""
+    readonly property real searchHeight: searchEnabled ? 34 : 0
+    signal queryEdited(string text)
+    function clearSearch() { searchField.text = ""; }
     signal requested(var action)
     // A right-click (or the Menu key) on an entry, at (x, y) in `item`.
     signal contextRequested(var action, Item item, real x, real y)
@@ -56,7 +64,7 @@ FocusScope {
     property real maximumHeight: 100000
     readonly property real chromeHeight: metrics.headerHeight + metrics.footerHeight + frameInset[2] + frameInset[3]
     readonly property real separatorHeight: parts.proglistseparator.height + provisional.separatorGap
-    readonly property real programsFixed: parts.proglist.content[2] + parts.proglist.content[3] + metrics.moreHeight
+    readonly property real programsFixed: parts.proglist.content[2] + parts.proglist.content[3] + metrics.moreHeight + searchHeight
         + pinnedItems.length * provisional.pinnedRowHeight
     readonly property int recentShown: {
         const room = maximumHeight - chromeHeight - programsFixed - (pinnedItems.length > 0 ? separatorHeight : 0);
@@ -73,7 +81,18 @@ FocusScope {
     focus: true
     Keys.onEscapePressed: {
         if (allProgramsOpen || recentFilesOpen) closeProgramsRequested();
+        else if (searchField.text !== "") clearSearch();
         else requested("close");
+    }
+    // Type to search: printable keys anywhere in the menu go to the box.
+    Keys.onPressed: event => {
+        if (!searchEnabled || searchField.activeFocus || event.text.length !== 1
+            || event.text.charCodeAt(0) < 32 || (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)))
+            return;
+        searchField.text += event.text;
+        searchField.cursorPosition = searchField.text.length;
+        searchField.forceActiveFocus();
+        event.accepted = true;
     }
     function resetScroll() { programScroll.contentY = 0; }
     onAllProgramsOpenChanged: if (!allProgramsOpen) closeProgramsTimer.stop()
@@ -382,7 +401,7 @@ FocusScope {
         x: menu.frameInset[0]
         y: header.y + header.height
         width: menu.metrics.leftWidth
-        height: menu.bodyHeight - menu.metrics.moreHeight
+        height: menu.bodyHeight - menu.metrics.moreHeight - menu.searchHeight
         spec: menu.parts.proglist
         Flickable {
             id: programScroll
@@ -408,7 +427,7 @@ FocusScope {
                 objectName: "programEntries"
                 width: parent.width
                 Repeater {
-                    model: menu.pinnedItems
+                    model: menu.searching ? [] : menu.pinnedItems
                     delegate: Entry {
                         required property var modelData
                         required property int index
@@ -425,7 +444,7 @@ FocusScope {
                 }
                 Item {
                     width: parent.width
-                    visible: menu.pinnedItems.length > 0 && menu.recentShown > 0
+                    visible: !menu.searching && menu.pinnedItems.length > 0 && menu.recentShown > 0
                     height: visible ? menu.parts.proglistseparator.height + menu.provisional.separatorGap : 0
                     Image {
                         objectName: "pinnedSeparator"
@@ -437,7 +456,7 @@ FocusScope {
                     }
                 }
                 Repeater {
-                    model: menu.shownRecent
+                    model: menu.searching ? [] : menu.shownRecent
                     delegate: Entry {
                         required property var modelData
                         draggable: true
@@ -448,6 +467,35 @@ FocusScope {
                         onActivated: menu.requested(modelData.action)
                         onActiveFocusChanged: if (activeFocus) programScroll.reveal(this)
                     }
+                }
+                Repeater {
+                    id: searchRepeater
+                    objectName: "searchResults"
+                    model: menu.searching ? menu.searchResults : []
+                    delegate: Entry {
+                        required property var modelData
+                        width: programEntries.width
+                        height: menu.provisional.recentRowHeight
+                        iconSize: 32
+                        entryData: modelData
+                        onActivated: menu.requested(modelData.action)
+                        onActiveFocusChanged: if (activeFocus) programScroll.reveal(this)
+                        Keys.onUpPressed: event => {
+                            const previous = nextItemInFocusChain(false);
+                            if (previous === searchField || previous === more) searchField.forceActiveFocus();
+                            else previous.forceActiveFocus(Qt.BacktabFocusReason);
+                        }
+                    }
+                }
+                Label {
+                    objectName: "noResults"
+                    visible: menu.searching && menu.searchResults.length === 0
+                    width: programEntries.width
+                    leftPadding: 8; topPadding: 8
+                    elide: Text.ElideNone
+                    wrapMode: Text.Wrap
+                    text: "No items match your search."
+                    color: menu.xpColors.programText
                 }
             }
         }
@@ -558,6 +606,57 @@ FocusScope {
             interval: menu.menuOpenDelay
             onTriggered: if (moreMouse.containsMouse && menu.visible && !menu.allProgramsOpen)
                 menu.requested("all-programs")
+        }
+    }
+
+    Art {
+        id: search
+        objectName: "searchBox"
+        visible: menu.searchEnabled
+        x: programs.x
+        y: more.y + more.height
+        width: programs.width
+        height: menu.searchHeight
+        // (The All Programs strip's art: the column's own fill, in any look.)
+        spec: menu.parts.moreprograms
+        Rectangle {
+            id: searchFrame
+            anchors.fill: parent
+            anchors.leftMargin: 6; anchors.rightMargin: 8
+            anchors.topMargin: 4; anchors.bottomMargin: 6
+            color: "white"
+            border.width: 1
+            border.color: searchField.activeFocus ? menu.xpColors.highlight : "#7f9db9"   // XP's edit border
+            TextInput {
+                id: searchField
+                objectName: "searchField"
+                anchors.fill: parent
+                anchors.leftMargin: 4; anchors.rightMargin: 4
+                verticalAlignment: TextInput.AlignVCenter
+                clip: true
+                color: "black"
+                selectByMouse: true
+                font.family: menu.themeData.moreFont.family
+                font.pixelSize: menu.themeData.moreFont.pixels
+                activeFocusOnTab: true
+                Accessible.role: Accessible.EditableText
+                Accessible.name: "Search programs"
+                onTextChanged: menu.queryEdited(text)
+                Keys.onDownPressed: if (searchRepeater.count > 0) searchRepeater.itemAt(0).forceActiveFocus(Qt.TabFocusReason)
+                Keys.onReturnPressed: if (menu.searchResults.length > 0) menu.requested(menu.searchResults[0].action)
+                Keys.onEnterPressed: if (menu.searchResults.length > 0) menu.requested(menu.searchResults[0].action)
+                Keys.onEscapePressed: event => {
+                    if (text !== "") { text = ""; event.accepted = true; }
+                    else event.accepted = false;
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: searchField.text === "" && !searchField.activeFocus
+                    text: "Search programs"
+                    color: "#808080"
+                    font: searchField.font
+                }
+            }
         }
     }
 

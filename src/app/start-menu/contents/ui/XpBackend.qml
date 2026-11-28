@@ -42,6 +42,32 @@ Item {
         onCountChanged: Qt.callLater(backend.refresh)
     }
     Kicker.RecentUsageModel { id: documents; shownItems: Kicker.RecentUsageModel.OnlyDocs }
+    // The search box (Taskbar and Start Menu options): Plasma's launcher
+    // search, applications only, its matches in one list.
+    property string query: ""
+    property var results: []
+    readonly property bool searching: query.trim() !== ""
+    Kicker.RunnerModel {
+        id: runner
+        appletInterface: backend.launcher
+        favoritesModel: backend.launcher.rootModel.favoritesModel
+        runners: ["krunner_services", "krunner_systemsettings"]
+        mergeResults: true
+        query: backend.query.trim()
+        onCountChanged: Qt.callLater(backend.refreshResults)
+    }
+    readonly property var resultModel: runner.count > 0 ? runner.modelForRow(0) : null
+    onResultModelChanged: Qt.callLater(refreshResults)
+    Connections {
+        target: backend.resultModel
+        ignoreUnknownSignals: true
+        function onCountChanged() { Qt.callLater(backend.refreshResults); }
+        function onModelReset() { Qt.callLater(backend.refreshResults); }
+    }
+    function refreshResults() {
+        results = searching && resultModel ? entries(resultModel, 12, []) : [];
+    }
+    onSearchingChanged: if (!searching) results = []
 
     function role(model, row, name) {
         const id = model.KItemModels.KRoleNames.role(name);

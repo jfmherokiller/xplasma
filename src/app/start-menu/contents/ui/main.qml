@@ -28,6 +28,7 @@ PlasmoidItem {
         }
     }
     readonly property int recentCount: Plasmoid.configuration.recentCount
+    readonly property bool searchBox: Plasmoid.configuration.searchBox
     // A look with Start panel art gets XP's two-column menu.
     readonly property bool xpMenu: start.themeData.parts !== undefined
 

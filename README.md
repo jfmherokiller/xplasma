@@ -1,5 +1,11 @@
 # XPlasma
 
+> **This is a fork** of hotsocket's [XPlasma](https://tangled.org/hotsocket.fyi/xplasma)
+> with opt-in Plasma features (stacked notifications, a Start menu search
+> box, taskbar grouping and hidden tray icons) in XPlasma Properties' new
+> **Taskbar and Start Menu** tab, and an Arch package (see "Arch Linux"
+> below). Its plan and state: [FORK.md](FORK.md).
+
 Windows XP visual styles, natively, on KDE Plasma. The sequel to xp2plasma.
 
 Point it at a Windows XP `.msstyles` (Luna, Royale, Royale Noir, Zune,

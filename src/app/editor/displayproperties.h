@@ -31,6 +31,7 @@ namespace xpl::editor {
 
 class ColourButton;
 class SoundsTab;
+class TaskbarTab;
 
 class DisplayProperties : public QDialog
 {
@@ -154,6 +155,7 @@ private:
     QTimer *m_pointerTimer;
     // Sounds
     SoundsTab *m_sounds;
+    TaskbarTab *m_taskbar;
 };
 
 } // namespace xpl::editor
