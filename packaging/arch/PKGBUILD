@@ -69,6 +69,11 @@ prepare() {
   mkdir -p "xplasma/build/plasma/$_plasma_series/src"
   ln -sf "$srcdir/plasma-workspace-${_plasma_version}.tar.xz" "$srcdir/plasma-desktop-${_plasma_version}.tar.xz" \
     "xplasma/build/plasma/$_plasma_series/src/"
+  # Build trees from an earlier makepkg (no -C) name the Qt libraries of
+  # that day by full version: after a Qt update ninja can't find them.
+  # Always configure afresh (the tarballs and the git clone are kept).
+  rm -rf xplasma/build/native xplasma/build/native-qt6 xplasma/build/native-qt5 \
+    "xplasma/build/plasma/$_plasma_series/build"
 }
 
 build() {
