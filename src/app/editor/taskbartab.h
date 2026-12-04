@@ -36,7 +36,7 @@ private:
     void customize();
 
     TaskbarOptions m_options, m_applied;
-    QCheckBox *m_group, *m_hideInactive, *m_search;
+    QCheckBox *m_group, *m_hideInactive, *m_power, *m_search;
     QPushButton *m_customize;
     QRadioButton *m_balloons, *m_popups;
 };

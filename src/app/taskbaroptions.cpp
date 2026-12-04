@@ -32,6 +32,7 @@ TaskbarOptions TaskbarOptions::fromJson(const QJsonObject &o)
         if (const QString id = v.toString(); !id.isEmpty())
             t.hiddenItems << id;
     t.startSearch = o.value(QLatin1String("startSearch")).toBool(false);
+    t.showPower = o.value(QLatin1String("showPower")).toBool(false);
     return t;
 }
 
@@ -41,7 +42,8 @@ QJsonObject TaskbarOptions::toJson() const
             {QStringLiteral("groupSimilar"), groupSimilar},
             {QStringLiteral("hideInactive"), hideInactive},
             {QStringLiteral("hiddenItems"), QJsonArray::fromStringList(hiddenItems)},
-            {QStringLiteral("startSearch"), startSearch}};
+            {QStringLiteral("startSearch"), startSearch},
+            {QStringLiteral("showPower"), showPower}};
 }
 
 TaskbarOptions TaskbarOptions::saved()
@@ -77,6 +79,7 @@ bool applyWidgets(Session &session, const TaskbarOptions &o, QString *error)
                              {QStringLiteral("HIDDEN"), o.hideInactive ? o.hiddenItems : QStringList()},
                              {QStringLiteral("SEARCH"), o.startSearch},
                              {QStringLiteral("BALLOONS"), o.balloons},
+                             {QStringLiteral("POWER"), o.showPower},
                              {QStringLiteral("START"), QLatin1String(kStartPlasmoidId)}};
     return session.script(scriptFrom(QStringLiteral("taskbar-options"), values), error).has_value();
 }

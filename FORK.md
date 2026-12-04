@@ -46,6 +46,10 @@ upstream's own plan stays in PLAN.md, NOTES.md and WISHLIST.md.
     taskbar.** No QML change: the notifications fork draws balloons only
     when the taskbar theme has `widgets/xp-notify.svg`. The option renames
     it to `.svg.off` and restarts the shell.
+  - **Always show the power meter** (XP's Power Options setting): Plasma's
+    battery widget, drawn with XP's batmeter art, pinned in the tray even
+    on a desktop. Plasma hides it without a laptop battery, but it also
+    reports a UPS (or wireless devices' batteries).
   - **Start menu search box** (`searchBox` in the Start plasmoid's config):
     a box under All Programs. Typing anywhere in the menu goes into it, and
     Plasma's launcher search (applications and System Settings) replaces
@@ -84,6 +88,13 @@ upstream's own plan stays in PLAN.md, NOTES.md and WISHLIST.md.
    `_plasma_version` and the two tarball sums in the PKGBUILD from
    `src/app/overrides/forks.json` (once upstream has the series), and
    rebuild.
+
+9. **System screens in the fork.** The boot (Plymouth: an Award-style
+   BIOS POST of the PC, then XP's logo), login (SDDM) and splash screens
+   live in the user's `~/xp-theme-work/system` for now, built from the
+   ISO's art (and XPlasma Plus's SDDM QML). They could become a root
+   helper behind a "Boot and login screens" option here, generated from
+   the asset library rather than shipped (no Microsoft art in the repo).
 
 ## Not planned
 

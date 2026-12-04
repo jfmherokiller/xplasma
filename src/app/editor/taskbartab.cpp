@@ -31,12 +31,18 @@ TaskbarTab::TaskbarTab(QWidget *parent)
     layout->addWidget(taskbar);
 
     auto *tray = new QGroupBox(QStringLiteral("Notification area"));
-    auto *trayRow = new QHBoxLayout(tray);
+    auto *trayRows = new QVBoxLayout(tray);
+    auto *trayRow = new QHBoxLayout;
     m_hideInactive = new QCheckBox(QStringLiteral("&Hide inactive icons"));
     m_customize = new QPushButton(QStringLiteral("&Customize..."));
     trayRow->addWidget(m_hideInactive);
     trayRow->addStretch(1);
     trayRow->addWidget(m_customize);
+    trayRows->addLayout(trayRow);
+    m_power = new QCheckBox(QStringLiteral("Always show the &power meter (battery or UPS)"));
+    m_power->setToolTip(QStringLiteral("XP's Power Options setting: the battery icon stays beside the clock, even on a "
+                                       "desktop PC with a UPS or wireless devices."));
+    trayRows->addWidget(m_power);
     layout->addWidget(tray);
 
     auto *notices = new QGroupBox(QStringLiteral("Notifications"));
@@ -60,7 +66,7 @@ TaskbarTab::TaskbarTab(QWidget *parent)
     layout->addStretch(1);
 
     showOptions();
-    for (QCheckBox *box : {m_group, m_hideInactive, m_search})
+    for (QCheckBox *box : {m_group, m_hideInactive, m_power, m_search})
         connect(box, &QCheckBox::toggled, this, &TaskbarTab::fromWidgets);
     connect(m_balloons, &QRadioButton::toggled, this, &TaskbarTab::fromWidgets);
     connect(m_customize, &QPushButton::clicked, this, &TaskbarTab::customize);
@@ -68,11 +74,12 @@ TaskbarTab::TaskbarTab(QWidget *parent)
 
 void TaskbarTab::showOptions()
 {
-    const QSignalBlocker a(m_group), b(m_hideInactive), c(m_search), d(m_balloons), e(m_popups);
+    const QSignalBlocker a(m_group), b(m_hideInactive), c(m_search), d(m_balloons), e(m_popups), f(m_power);
     m_group->setChecked(m_options.groupSimilar);
     m_hideInactive->setChecked(m_options.hideInactive);
     m_customize->setEnabled(m_options.hideInactive);
     m_search->setChecked(m_options.startSearch);
+    m_power->setChecked(m_options.showPower);
     m_balloons->setChecked(m_options.balloons);
     m_popups->setChecked(!m_options.balloons);
 }
@@ -82,6 +89,7 @@ void TaskbarTab::fromWidgets()
     m_options.groupSimilar = m_group->isChecked();
     m_options.hideInactive = m_hideInactive->isChecked();
     m_options.startSearch = m_search->isChecked();
+    m_options.showPower = m_power->isChecked();
     m_options.balloons = m_balloons->isChecked();
     m_customize->setEnabled(m_options.hideInactive);
     Q_EMIT changed();

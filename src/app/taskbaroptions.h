@@ -29,12 +29,17 @@ struct TaskbarOptions
     // A search box at the foot of the Start menu's program list: type to
     // find programs (Plasma's launcher search; Vista's place for it).
     bool startSearch = false;
+    // XP's Power Options "Always show icon on the taskbar": the power meter
+    // (Plasma's battery widget, XP's batmeter art) in the tray even on a
+    // desktop, for a UPS or a wireless device's battery. Plasma hides it
+    // when there's no laptop battery.
+    bool showPower = false;
 
     bool isDefault() const { return *this == TaskbarOptions(); }
     bool operator==(const TaskbarOptions &o) const
     {
         return balloons == o.balloons && groupSimilar == o.groupSimilar && hideInactive == o.hideInactive
-               && hiddenItems == o.hiddenItems && startSearch == o.startSearch;
+               && hiddenItems == o.hiddenItems && startSearch == o.startSearch && showPower == o.showPower;
     }
     bool operator!=(const TaskbarOptions &o) const { return !(*this == o); }
     static TaskbarOptions fromJson(const QJsonObject &object);
